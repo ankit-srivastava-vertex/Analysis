@@ -2,6 +2,13 @@
 breakout_validation — Walk-forward validation with a random control baseline.
 =============================================================================
 
+SIGNAL UNDER TEST
+-----------------
+The picks come from ``breakout_scanner_angel.scan()`` run point-in-time on
+the cached universe (strict gates, ``use_llm=False``). Strategy and control draw
+from the same liquidity-filtered pool. ``--hc-only`` restricts the strategy to
+the scanner's ``high_conviction`` rows. The old v5 scanner is no longer used.
+
 WHY THIS MODULE EXISTS
 ----------------------
 The old evidence for this system was a single number produced by scanning a
@@ -62,7 +69,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
+import gzip
+import io
 import json
 import math
 import os
@@ -70,12 +80,12 @@ import random
 from dataclasses import dataclass, asdict
 from typing import Dict, List, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 
-import breakout_v5 as bv
+import breakout_scanner_angel as sc
+import ohlcv_cache
 from breakout_labels import (
-    LabelParams, label_outcome, summarise,
+    DEFAULT_LABEL_PARAMS, LabelParams, label_outcome, summarise,
     OUTCOME_TARGET, OUTCOME_NO_ENTRY, OUTCOME_GAP_THROUGH, OUTCOME_NO_DATA,
 )
 
@@ -86,6 +96,86 @@ REPORT_PATH = os.path.join(OUTPUT_DIR, "breakout_validation.xlsx")
 
 HOLDOUT_MONTHS = 6
 CONTROL_SEED = 20260101
+
+# Pool floors carried over from breakout_v5 so strategy and control share one universe.
+MIN_PRICE = 5.0
+MIN_AVG_TURNOVER = 500_000
+MIN_HISTORY_DAYS = sc.MIN_HISTORY_DAYS
+BENCH_TICKER = "^CRSLDX"
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DATA LOADING
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _read_cache_file(path: str) -> Optional[pd.DataFrame]:
+    """Read one ``ohlcv_cache`` gzip CSV, tolerating its ``# ohlcv_cache`` header."""
+    with gzip.open(path, "rt") as f:
+        header = f.readline()
+        if not header.startswith("# ohlcv_cache"):
+            f.seek(0)
+        df = pd.read_csv(f, parse_dates=["Date"], index_col="Date")
+    return df if not df.empty else None
+
+
+def load_cached_ohlcv() -> Tuple[Dict[str, pd.DataFrame], Optional[pd.DataFrame]]:
+    """Load every cached NSE/BSE stock plus the Nifty 500 benchmark, from disk only.
+
+    Returns ``({ticker: OHLCV}, bench_df)``. Stocks need Open/High/Low/Close/Volume,
+    positive volume, High >= Low and 30+ bars. ``bench_df`` is None if the
+    ``^CRSLDX`` series is not cached; the scanner's RS-rising gate then rejects
+    everything, so callers must treat that as fatal.
+    """
+    cache_dir = ohlcv_cache.CACHE_DIR
+    if not os.path.isdir(cache_dir):
+        print(f"  ERROR: cache directory {cache_dir} not found")
+        return {}, None
+    suffix = "__1d.csv.gz"
+    files = [f for f in os.listdir(cache_dir) if f.endswith(suffix)]
+    print(f"  Loading {len(files)} cached OHLCV files...")
+    data: Dict[str, pd.DataFrame] = {}
+    bench: Optional[pd.DataFrame] = None
+    required = ["Open", "High", "Low", "Close", "Volume"]
+    for fname in files:
+        parts = fname[:-len(suffix)].rsplit("_", 1)
+        if len(parts) != 2:
+            continue
+        ticker = parts[0]
+        is_bench = ticker == BENCH_TICKER
+        if not (is_bench or ticker.endswith(".NS") or ticker.endswith(".BO")):
+            continue
+        try:
+            df = _read_cache_file(os.path.join(cache_dir, fname))
+            if df is None:
+                continue
+            if is_bench:
+                if "Close" in df.columns:
+                    b = df[["Close"]].dropna().sort_index()
+                    bench = b[~b.index.duplicated(keep="last")]
+                continue
+            if len(df) < 30 or not all(c in df.columns for c in required):
+                continue
+            df = df[required].dropna()
+            df = df[df["Volume"] > 0]
+            df = df[df["High"] >= df["Low"]].sort_index()
+            df = df[~df.index.duplicated(keep="last")]
+            if len(df) >= 30:
+                data[ticker] = df
+        except Exception:
+            continue
+    print(f"  Loaded {len(data)} tickers with valid data")
+    return data, bench
+
+
+def slice_data(ohlcv: Dict[str, pd.DataFrame], as_of: datetime.date) -> Dict[str, pd.DataFrame]:
+    """Every ticker's bars up to and including ``as_of``, dropping short histories."""
+    ts = pd.Timestamp(as_of)
+    out = {}
+    for tk, df in ohlcv.items():
+        past = df[df.index <= ts]
+        if len(past) >= MIN_HISTORY_DAYS:
+            out[tk] = past
+    return out
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -154,7 +244,7 @@ def eligible_universe(ohlcv: Dict[str, pd.DataFrame], as_of: pd.Timestamp,
             turnover = float((tail["Close"] * tail["Volume"]).mean())
         except (IndexError, ValueError, TypeError):
             continue
-        if close < bv.P.MIN_PRICE or turnover < bv.P.MIN_AVG_TURNOVER:
+        if close < MIN_PRICE or turnover < MIN_AVG_TURNOVER:
             continue
         out.append(tk)
     return out
@@ -200,10 +290,10 @@ def _pick_resistance(df: pd.DataFrame, as_of: pd.Timestamp) -> Optional[float]:
     which is the thing being tested.
     """
     past = df[df.index <= as_of]
-    if len(past) < bv.P.MIN_HISTORY_DAYS:
+    if len(past) < MIN_HISTORY_DAYS:
         return None
     try:
-        res = bv.detect_resistance(past)
+        res = sc.detect_resistance(past)
     except Exception:
         return None
     if not res:
@@ -227,7 +317,7 @@ def _control_resistance_fallback(df: pd.DataFrame, as_of: pd.Timestamp) -> Optio
     so the control stays a genuinely unselected sample.
     """
     past = df[df.index <= as_of]
-    if len(past) < bv.P.MIN_HISTORY_DAYS:
+    if len(past) < MIN_HISTORY_DAYS:
         return None
     try:
         level = float(past["High"].tail(60).max())
@@ -237,37 +327,50 @@ def _control_resistance_fallback(df: pd.DataFrame, as_of: pd.Timestamp) -> Optio
 
 
 def point_in_time_scan(ohlcv: Dict[str, pd.DataFrame], as_of: pd.Timestamp,
-                       bench_df: Optional[pd.DataFrame]) -> List[dict]:
-    """Run the scanner as it would have run on ``as_of``, with no future data.
+                       bench_df: Optional[pd.DataFrame], symbols: List[str],
+                       hc_only: bool = False,
+                       min_score: float = sc.WATCHLIST_MIN_SCORE) -> List[dict]:
+    """Run ``breakout_scanner_angel.scan`` as it would have run on ``as_of``.
 
-    Mirrors ``breakout_v5.run_backtest`` exactly — same slicing, same RS
-    computation, same fallback — so validation scores the scanner that actually
-    runs, not a reimplementation of it. ``use_llm=False`` because LLM calls are
-    neither reproducible nor point-in-time: today's model reasoning about a
-    2024 market is leakage of a kind no backtest can undo.
+    Every series is cut at ``as_of`` before scanning, so nothing after that date
+    reaches the scanner. ``symbols`` is the liquidity-filtered pool shared with
+    the control. ``use_llm=False`` because LLM calls are neither reproducible nor
+    point-in-time: today's model reasoning about a 2024 market is leakage of a
+    kind no backtest can undo. Returns ``{ticker, resistance, score,
+    high_conviction}`` per pick; ``resistance`` is re-derived unrounded, because
+    the scanner's row rounds it to 2dp, which moves the trigger on sub-Rs10 names.
     """
-    td = as_of.date()
-    sliced = bv.slice_data(ohlcv, td)
+    if bench_df is None or bench_df.empty:
+        return []
+    ts = pd.Timestamp(as_of)
+    bench = bench_df["Close"]
+    bench = bench[bench.index <= ts]
+    sliced = {}
+    for tk in symbols:
+        df = ohlcv.get(tk)
+        if df is None:
+            continue
+        past = df[df.index <= ts]
+        if len(past) >= MIN_HISTORY_DAYS:
+            sliced[tk] = past
     if not sliced:
         return []
 
-    if bench_df is not None and not bench_df.empty:
-        bench_slice = bench_df[bench_df.index.date <= td]
-        bc = bench_slice["Close"]
-    else:
-        bench_slice, bc = pd.DataFrame(), pd.Series(dtype=float)
+    with contextlib.redirect_stdout(io.StringIO()):
+        rows, _ = sc.scan(list(sliced), sliced, bench, min_score=min_score,
+                          strict=True, use_llm=False)
 
-    ratings = bv.compute_rs_ratings(sliced, bc) if len(bc) > 60 else {}
-    if not ratings:
-        perfs = {tk: float(d["Close"].iloc[-1] / d["Close"].iloc[-min(60, len(d))] - 1)
-                 for tk, d in sliced.items() if len(d) >= 60}
-        if perfs:
-            vs = sorted(perfs.values())
-            n = len(vs)
-            ratings = {tk: round(np.searchsorted(vs, p, side="right") / n * 100, 1)
-                       for tk, p in perfs.items()}
-
-    picks, _ = bv.run_scan(sliced, bench_slice, ratings, use_llm=False)
+    picks = []
+    for r in rows:
+        if hc_only and not r.get("high_conviction"):
+            continue
+        tk = r["symbol"]
+        try:
+            R = float(sc.detect_resistance(sliced[tk])["R"])
+        except Exception:
+            R = float(r["resistance"])
+        picks.append({"ticker": tk, "resistance": R, "score": r.get("score"),
+                      "high_conviction": bool(r.get("high_conviction"))})
     return picks
 
 
@@ -275,7 +378,9 @@ def evaluate_window(ohlcv: Dict[str, pd.DataFrame], scan_dates: List[pd.Timestam
                     lp: LabelParams, rng: random.Random,
                     bench_df: Optional[pd.DataFrame] = None,
                     controls_per_pick: int = 1,
-                    verbose: bool = False) -> Tuple[List[dict], List[dict]]:
+                    verbose: bool = False, hc_only: bool = False,
+                    min_score: float = sc.WATCHLIST_MIN_SCORE
+                    ) -> Tuple[List[dict], List[dict]]:
     """Run the scanner and the matched control over a set of scan dates.
 
     Returns ``(strategy_labels, control_labels)``. For each real pick on date D,
@@ -286,8 +391,10 @@ def evaluate_window(ohlcv: Dict[str, pd.DataFrame], scan_dates: List[pd.Timestam
     strat, ctrl = [], []
 
     for i, sd in enumerate(scan_dates):
+        pool = eligible_universe(ohlcv, sd)
         try:
-            picks = point_in_time_scan(ohlcv, sd, bench_df)
+            picks = point_in_time_scan(ohlcv, sd, bench_df, pool,
+                                       hc_only=hc_only, min_score=min_score)
         except Exception as e:
             if verbose:
                 print(f"    scan failed {sd.date()}: {e}")
@@ -296,7 +403,6 @@ def evaluate_window(ohlcv: Dict[str, pd.DataFrame], scan_dates: List[pd.Timestam
         if not picks:
             continue
 
-        pool = eligible_universe(ohlcv, sd)
         picked_today = {p["ticker"] for p in picks}
         pool = [t for t in pool if t not in picked_today]
 
@@ -447,27 +553,35 @@ def journal(entry: dict):
 
 def run_validation(n_folds: int = 4, scan_every_days: int = 5,
                    controls_per_pick: int = 1, collapse: bool = False,
-                   unlock_holdout: bool = False, verbose: bool = False) -> dict:
+                   unlock_holdout: bool = False, verbose: bool = False,
+                   hc_only: bool = False,
+                   min_score: float = sc.WATCHLIST_MIN_SCORE) -> dict:
     """Walk-forward validation with a date-matched random control.
 
     The final ``HOLDOUT_MONTHS`` are excluded unless ``unlock_holdout`` is set.
     Folds are contiguous, non-overlapping time slices of everything before that.
+    The strategy is ``breakout_scanner_angel.scan`` (``hc_only`` keeps only its
+    high-conviction rows, ``min_score`` is its score floor), labelled with
+    ``DEFAULT_LABEL_PARAMS``.
     """
-    bv.load_params_json()
-    lp = bv.label_params()
+    lp = DEFAULT_LABEL_PARAMS
     rng = random.Random(CONTROL_SEED)
 
     print("\n" + "=" * 70)
-    print("  WALK-FORWARD VALIDATION")
+    print("  WALK-FORWARD VALIDATION — breakout_scanner_angel")
     print("=" * 70)
     print(f"  Label rules: {lp.fingerprint()}")
+    print(f"  Scanner:     min_score={min_score}, hc_only={hc_only}, use_llm=False")
 
-    ohlcv = bv.load_all_cached_ohlcv()
+    ohlcv, bench_df = load_cached_ohlcv()
     if not ohlcv:
         print("  No cached OHLCV data.")
         return {}
+    if bench_df is None or bench_df.empty:
+        print(f"  Benchmark {BENCH_TICKER} is not cached; the scanner's RS gate "
+              f"needs it. Aborting.")
+        return {}
     print(f"  Universe: {len(ohlcv)} tickers")
-    bench_df = bv.find_bench_ticker(ohlcv)
 
     all_dates = sorted({d for df in ohlcv.values() for d in df.index})
     if len(all_dates) < 300:
@@ -511,7 +625,8 @@ def run_validation(n_folds: int = 4, scan_every_days: int = 5,
         print(f"\n  Fold {i+1}/{n_folds}: {f_start.date()} .. {f_end.date()} "
               f"({len(dates)} scans)")
         s, c = evaluate_window(ohlcv, dates, lp, rng, bench_df,
-                               controls_per_pick, verbose)
+                               controls_per_pick, verbose,
+                               hc_only=hc_only, min_score=min_score)
         if collapse:
             s, c = collapse_episodes(s), collapse_episodes(c)
         all_strat.extend(s)
@@ -530,6 +645,9 @@ def run_validation(n_folds: int = 4, scan_every_days: int = 5,
     consistent = bool(signs) and (all(s > 0 for s in signs) or all(s < 0 for s in signs))
 
     result = {
+        "signal": "breakout_scanner_angel",
+        "hc_only": hc_only,
+        "min_score": min_score,
         "label_rules": lp.fingerprint(),
         "generated": datetime.datetime.now().isoformat(timespec="seconds"),
         "holdout_locked": not unlock_holdout,
@@ -547,6 +665,7 @@ def run_validation(n_folds: int = 4, scan_every_days: int = 5,
     print_verdict(result)
     write_report(result, all_strat, all_ctrl)
     journal({"generated": result["generated"], "label_rules": result["label_rules"],
+             "signal": result["signal"], "hc_only": hc_only, "min_score": min_score,
              "holdout_locked": result["holdout_locked"], "collapse": collapse,
              "n_folds": len(folds), "overall": asdict(overall)})
     return result
@@ -628,11 +747,16 @@ def main():
     p.add_argument("--unlock-holdout", action="store_true",
                    help="FINAL test on reserved data. Use once, after all tuning.")
     p.add_argument("--verbose", "-v", action="store_true")
+    p.add_argument("--hc-only", action="store_true",
+                   help="Test only the scanner's high_conviction picks")
+    p.add_argument("--min-score", type=float, default=sc.WATCHLIST_MIN_SCORE,
+                   help="Scanner score floor (default: the scanner's own)")
     a = p.parse_args()
 
     run_validation(n_folds=a.folds, scan_every_days=a.scan_every,
                    controls_per_pick=a.controls, collapse=a.collapse,
-                   unlock_holdout=a.unlock_holdout, verbose=a.verbose)
+                   unlock_holdout=a.unlock_holdout, verbose=a.verbose,
+                   hc_only=a.hc_only, min_score=a.min_score)
 
 
 if __name__ == "__main__":
