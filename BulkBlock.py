@@ -10,9 +10,8 @@ Two modes over the same four feeds (NSE bulk, NSE block, BSE bulk, BSE block):
 * DAILY (default) — latest trading session only. Applies two independent
   filters, writes eight Excel sheets, emails the report. This is what
   ``run_all.py`` drives and its behaviour is unchanged.
-* RANGE (``--from``/``--to``) — arbitrary historical window. Dumps RAW,
-  UNFILTERED deals into one Excel file, plus the same four scrip-filtered
-  ``watchlist_*`` views the daily run produces. No email.
+* RANGE (``--from``/``--to``) — arbitrary historical window. Applies the
+  same superstar-name and stock-watchlist filters as the daily run. No email.
 
 Each mode uses a different set of exchange endpoints, and both sets are kept
 deliberately: if one is deprecated or blocked, the other still works.
@@ -66,10 +65,10 @@ Step 3. Watch the console. Each feed prints its row count, its date span and
         its distinct-day count. A ``WARNING: coverage ends <date>`` line
         means the exchange has not published the tail of your window yet.
         Re-run later to fill it.
-Step 4. Open the workbook. Four raw sheets — nse_bulk, nse_block, bse_bulk,
-        bse_block — each holding every deal in the window, unfiltered; then
-        four ``watchlist_*`` sheets carrying only STOCK_WATCHLIST scrips over
-        that same window. Filter the raw sheets in Excel for anything else.
+Step 4. Open the workbook. Four sheets — nse_bulk, nse_block, bse_bulk,
+        bse_block — filtered by superstar client names (same as daily mode);
+        then four ``watchlist_*`` sheets carrying only STOCK_WATCHLIST scrips
+        over that same window.
 
 Notes:
   * No email is sent in range mode, and the daily workbook is never touched.
@@ -107,6 +106,14 @@ Group run (via run_all.py):
     Scenario 1 (bulk_block) — deal scraping only; no email.
     Skip with: python3 run_all.py --skip bulk_block
 
+BSE SESSION WARM-UP (Nov 2026)
+------------------------------
+BSE's api.bseindia.com now sits behind a WAF that rejects cold requests with
+403.  BSEScraper.__init__() visits the deals page on www.bseindia.com first
+to collect session cookies, then _bse_get() sends browser-accurate
+Sec-Fetch-* headers so the WAF treats API calls as legitimate CORS fetches.
+The User-Agent is kept current in the _CURRENT_UA constant.
+
 DEPENDENCIES
 ------------
 requests, pandas, openpyxl, smtplib
@@ -139,6 +146,13 @@ BSE_DAY_API = {
 }
 BSE_RANGE_API = "https://api.bseindia.com/BseIndiaAPI/api/BulkblockDeal/w"
 BSE_RANGE_TYPE = {"bulk": "1", "block": "2"}
+BSE_WARMUP_URL = "https://www.bseindia.com/markets/equity/EQReports/BulknBlockDeals.aspx"
+
+_CURRENT_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
 
 NSE_SNAPSHOT_API = "https://www.nseindia.com/api/snapshot-capital-market-largedeal"
 NSE_RANGE_API = "https://www.nseindia.com/api/historicalOR/bulk-block-short-deals"
@@ -489,7 +503,7 @@ class BSEScraper:
     def __init__(self):
         self.session = requests.Session()
         self.session.headers.update({
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'User-Agent': _CURRENT_UA,
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
             'Accept-Language': 'en-US,en;q=0.9',
             'Accept-Encoding': 'gzip, deflate, br',
@@ -500,15 +514,31 @@ class BSEScraper:
             'Sec-Fetch-Site': 'none',
             'Cache-Control': 'max-age=0',
         })
+        self._warm_bse_session()
+
+    def _warm_bse_session(self):
+        """Visit the BSE deals page to collect session cookies before API calls.
+
+        Without this warm-up, api.bseindia.com returns 403 because the WAF
+        requires cookies set by the main www.bseindia.com domain.  Retries
+        up to 3 times with backoff; a failure here is non-fatal — the API
+        calls will still attempt and may succeed if BSE relaxes the check.
+        """
+        for attempt in range(3):
+            try:
+                r = self.session.get(BSE_WARMUP_URL, timeout=20)
+                if r.status_code == 200:
+                    return
+            except Exception:
+                pass
+            time.sleep(1 + attempt)
 
     def _nse_session(self):
         """Create/refresh a requests session with NSE cookies."""
         if not hasattr(self, '_nse_sess') or self._nse_sess is None:
             s = requests.Session()
             s.headers.update({
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                              'AppleWebKit/537.36 (KHTML, like Gecko) '
-                              'Chrome/120.0.0.0 Safari/537.36',
+                'User-Agent': _CURRENT_UA,
                 'Accept': 'application/json, text/csv, */*; q=0.01',
                 'Accept-Language': 'en-US,en;q=0.9',
                 'Referer': NSE_WARMUP_URL,
@@ -607,12 +637,16 @@ class BSEScraper:
 
         BSE answers an unknown endpoint with a 200-OK HTML error page, so a
         body that will not parse as JSON has to be treated as a hard failure
-        rather than an empty result.
+        rather than an empty result.  Sends browser-accurate headers so the
+        WAF treats the request as a legitimate CORS fetch from bseindia.com.
         """
         r = self.session.get(url, params=params, timeout=timeout, headers={
             'Accept': 'application/json, text/plain, */*',
-            'Referer': 'https://www.bseindia.com/markets/equity/EQReports/BulknBlockDeals',
+            'Referer': BSE_WARMUP_URL,
             'Origin': 'https://www.bseindia.com',
+            'Sec-Fetch-Dest': 'empty',
+            'Sec-Fetch-Mode': 'cors',
+            'Sec-Fetch-Site': 'same-site',
         })
         r.raise_for_status()
         return r.json().get("Table", []) or []
@@ -889,56 +923,74 @@ class BSEScraper:
             print("="*100 + "\n")
 
     def run_range(self, from_date, to_date, out_path=None):
-        """Dump every deal in an inclusive window, plus the watchlist views.
+        """Fetch deals in an inclusive window, filtered by superstar names and
+        stock watchlist — identical filtering to the daily ``run()`` mode.
 
-        Unlike `run()` the four exchange sheets are RAW — no superstar-name
-        filter — because a historical pull is normally the input to ad-hoc
-        analysis rather than a daily alert. The four ``watchlist_*`` sheets
-        are built exactly as the daily job builds them.
-
-        Returns the sheet dict that was written, or None if nothing came back.
+        Always writes an Excel file — unmatched filters produce one-row
+        Status sheets (consistent with daily mode). Returns the sheet dict.
         """
         print(f"\n{'='*100}")
         print(f"RANGE MODE  {from_date:%d-%b-%Y} .. {to_date:%d-%b-%Y}")
         print(f"{'='*100}\n")
 
         pulled_str = f"Data pulled on {datetime.now().strftime('%d-%b-%Y %H:%M')}"
+        range_str = f"{from_date:%d-%b-%Y} to {to_date:%d-%b-%Y}"
+
+        from investor_registry import all_bulk_deal_names
+        client_names_to_filter = all_bulk_deal_names()
+
         feeds = {}
 
         print("NSE (historical CSV archive + live snapshot):")
-        feeds["nse_bulk"] = ("nse", "NSE bulk",
+        feeds["nse_bulk"] = ("nse", "NSE bulk", "clientName",
                              self.nse_deals_window("bulk_deals", from_date, to_date))
-        feeds["nse_block"] = ("nse", "NSE block",
+        feeds["nse_block"] = ("nse", "NSE block", "clientName",
                               self.nse_deals_window("block_deals", from_date, to_date))
 
         print("\nBSE (range API):")
-        feeds["bse_bulk"] = ("bse", "BSE bulk",
+        feeds["bse_bulk"] = ("bse", "BSE bulk", "Client Name",
                              self.fetch_bse_deals_range("bulk", from_date, to_date))
         time.sleep(1)
-        feeds["bse_block"] = ("bse", "BSE block",
+        feeds["bse_block"] = ("bse", "BSE block", "Client Name",
                               self.fetch_bse_deals_range("block", from_date, to_date))
 
         sheets = {}
-        for key, (_exch, label, df) in feeds.items():
+        for key, (_exch, label, name_col, df) in feeds.items():
             if df is not None and not df.empty:
-                sheets[key] = df
+                df.columns = df.columns.str.strip()
+                filtered = _match_clients(df, name_col, client_names_to_filter)
+                if filtered.empty:
+                    dr = _date_range(df)
+                    msg = (f"No deals matched filter. Total {label} deals "
+                           f"fetched: {len(df)}.")
+                    if dr:
+                        msg += f" Data date: {dr}."
+                    msg += f" {pulled_str}."
+                    sheets[key] = pd.DataFrame({"Status": [msg]})
+                else:
+                    sheets[key] = filtered
             else:
                 sheets[key] = pd.DataFrame({"Status": [
-                    f"No {label} deals returned for "
-                    f"{from_date:%d-%b-%Y} to {to_date:%d-%b-%Y}. {pulled_str}."]})
+                    f"No {label} deals returned for {range_str}. {pulled_str}."]})
 
-        for key, (exch, label, df) in feeds.items():
+        for key, (exch, label, _name_col, df) in feeds.items():
             sheets[f"watchlist_{key}"] = _watchlist_sheet(
                 df, exch, label, pulled_str, _date_range)
 
-        hits = sum(len(v) for k, v in sheets.items()
-                   if k.startswith("watchlist_") and "Status" not in v.columns)
-        print(f"\n✓ Watchlist ({len(STOCK_WATCHLIST)} stocks): {hits} deal(s) matched")
+        name_hits = sum(len(v) for k, v in sheets.items()
+                        if not k.startswith("watchlist_")
+                        and "Status" not in v.columns)
+        wl_hits = sum(len(v) for k, v in sheets.items()
+                      if k.startswith("watchlist_")
+                      and "Status" not in v.columns)
+        print(f"\n✓ Superstar filter ({len(client_names_to_filter)} names): "
+              f"{name_hits} deal(s) matched")
+        print(f"✓ Watchlist ({len(STOCK_WATCHLIST)} stocks): "
+              f"{wl_hits} deal(s) matched")
 
-        if not any(k in sheets and "Status" not in sheets[k].columns
-                   for k in feeds):
-            print("\n❌ No deals returned for this window from either exchange.")
-            return None
+        has_real = any("Status" not in v.columns for v in sheets.values())
+        if not has_real:
+            print("\n⚠  No deals matched any filter — writing Status-only sheets.")
 
         filename = out_path or (f"BULK_BLOCK_Range_{from_date:%d%m%Y}_"
                                 f"{to_date:%d%m%Y}.xlsx")
