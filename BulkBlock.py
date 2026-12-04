@@ -106,17 +106,32 @@ Group run (via run_all.py):
     Scenario 1 (bulk_block) — deal scraping only; no email.
     Skip with: python3 run_all.py --skip bulk_block
 
-BSE SESSION WARM-UP (Nov 2026)
-------------------------------
-BSE's api.bseindia.com now sits behind a WAF that rejects cold requests with
-403.  BSEScraper.__init__() visits the deals page on www.bseindia.com first
-to collect session cookies, then _bse_get() sends browser-accurate
-Sec-Fetch-* headers so the WAF treats API calls as legitimate CORS fetches.
-The User-Agent is kept current in the _CURRENT_UA constant.
+EXCHANGE SESSIONS (shared module, Dec 2026)
+-------------------------------------------
+BSE's api.bseindia.com sits behind Akamai bot protection that refuses cold
+requests with an "Access Denied" 403. All BSE and NSE session handling now
+lives in exchange_http.py, shared with ipo_listing_gainers.py and
+custom_sector_index.py so one fix covers every caller:
+
+* BSE: BSEScraper._bse_get() delegates to exchange_http.get_bse_client(), which
+  warms a session on the BSE deals page, sends browser-accurate Sec-Fetch-*
+  CORS headers, and on any failure (non-200, HTML body, timeout) discards the
+  session and retries on a fresh one, raising ExchangeFetchError with the HTTP
+  status and body start if every retry fails.
+* NSE: BSEScraper._nse_session() builds its cookie-warmed session with
+  exchange_http.new_nse_session() against the report page below. The NSE
+  behaviour (warm-up URL, cookie reset on 401/403, 429 back-off) is unchanged.
+* NSE FALLBACK (3 Dec 2026): when the NSE website firewall refuses the API
+  route (nseindia.com answered 301 -> nseindia.in -> 403 "Access Denied"),
+  nse_deals_window() also reads NSE's published daily files
+  (nsearchives.nseindia.com/content/equities/bulk.csv and block.csv: plain
+  files, no cookies, latest trading day only). Used only when the archive or the
+  live snapshot returned nothing; overlaps are removed by de-duplication. It
+  cannot backfill older days — a wider window still reports its coverage gap.
 
 DEPENDENCIES
 ------------
-requests, pandas, openpyxl, smtplib
+requests, pandas, openpyxl, smtplib, exchange_http (this repo)
 """
 
 import os
@@ -135,6 +150,8 @@ import requests
 import pandas as pd
 from datetime import datetime
 
+from exchange_http import CURRENT_UA, get_bse_client, new_nse_session
+
 
 # ─── Endpoints ─────────────────────────────────────────────────────────────
 # Two independent sets per exchange, kept on purpose: the single-day pair and
@@ -146,13 +163,6 @@ BSE_DAY_API = {
 }
 BSE_RANGE_API = "https://api.bseindia.com/BseIndiaAPI/api/BulkblockDeal/w"
 BSE_RANGE_TYPE = {"bulk": "1", "block": "2"}
-BSE_WARMUP_URL = "https://www.bseindia.com/markets/equity/EQReports/BulknBlockDeals.aspx"
-
-_CURRENT_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/131.0.0.0 Safari/537.36"
-)
 
 NSE_SNAPSHOT_API = "https://www.nseindia.com/api/snapshot-capital-market-largedeal"
 NSE_RANGE_API = "https://www.nseindia.com/api/historicalOR/bulk-block-short-deals"
@@ -184,9 +194,19 @@ NSE_CSV_COL_MAP = {
     "Security Name": "name",
     "Client Name": "clientName",
     "Buy / Sell": "buySell",
+    "Buy/Sell": "buySell",      # the daily bulk.csv/block.csv spell it without spaces
     "Quantity Traded": "qty",
     "Trade Price / Wght. Avg. Price": "watp",
     "Remarks": "remarks",
+}
+
+# NSE also publishes the LATEST session's deals as plain files on its archive
+# server. They need no cookies and are not behind the website firewall that
+# started answering 403 "Access Denied" (after a 301 to nseindia.in) on 3 Dec
+# 2026, so they are the fallback when the API route above is refused.
+NSE_DAILY_FILES = {
+    "bulk_deals": "https://nsearchives.nseindia.com/content/equities/bulk.csv",
+    "block_deals": "https://nsearchives.nseindia.com/content/equities/block.csv",
 }
 
 
@@ -500,58 +520,25 @@ def _watchlist_sheet(df, exchange, label, pulled_str, date_range):
 
 
 class BSEScraper:
+    """Fetches, filters and reports NSE + BSE bulk/block deals.
+
+    Network sessions are not owned here any more: BSE calls go through the
+    process-wide client in exchange_http, and the NSE cookie session is built
+    by exchange_http.new_nse_session()."""
+
     def __init__(self):
-        self.session = requests.Session()
-        self.session.headers.update({
-            'User-Agent': _CURRENT_UA,
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.9',
-            'Accept-Encoding': 'gzip, deflate, br',
-            'Connection': 'keep-alive',
-            'Upgrade-Insecure-Requests': '1',
-            'Sec-Fetch-Dest': 'document',
-            'Sec-Fetch-Mode': 'navigate',
-            'Sec-Fetch-Site': 'none',
-            'Cache-Control': 'max-age=0',
-        })
-        self._warm_bse_session()
-
-    def _warm_bse_session(self):
-        """Visit the BSE deals page to collect session cookies before API calls.
-
-        Without this warm-up, api.bseindia.com returns 403 because the WAF
-        requires cookies set by the main www.bseindia.com domain.  Retries
-        up to 3 times with backoff; a failure here is non-fatal — the API
-        calls will still attempt and may succeed if BSE relaxes the check.
-        """
-        for attempt in range(3):
-            try:
-                r = self.session.get(BSE_WARMUP_URL, timeout=20)
-                if r.status_code == 200:
-                    return
-            except Exception:
-                pass
-            time.sleep(1 + attempt)
+        self._bse = get_bse_client()
 
     def _nse_session(self):
-        """Create/refresh a requests session with NSE cookies."""
+        """Return the cached NSE session, building a cookie-warmed one on first
+        use (or after a caller resets ``self._nse_sess`` to None on 401/403).
+
+        The session is returned even if the warm-up never succeeded, so the
+        caller's own request reports the real error."""
         if not hasattr(self, '_nse_sess') or self._nse_sess is None:
-            s = requests.Session()
-            s.headers.update({
-                'User-Agent': _CURRENT_UA,
-                'Accept': 'application/json, text/csv, */*; q=0.01',
-                'Accept-Language': 'en-US,en;q=0.9',
-                'Referer': NSE_WARMUP_URL,
-            })
-            for attempt in range(3):
-                try:
-                    r = s.get(NSE_WARMUP_URL, timeout=20)
-                    if r.status_code == 200:
-                        self._nse_sess = s
-                        return s
-                except Exception:
-                    time.sleep(1 + attempt)
-            self._nse_sess = s  # return even without cookies
+            self._nse_sess = new_nse_session(
+                NSE_WARMUP_URL, referer=NSE_WARMUP_URL,
+                accept='application/json, text/csv, */*; q=0.01')
         return self._nse_sess
 
     def nse_largedeals(self, mode="bulk_deals"):
@@ -635,21 +622,13 @@ class BSEScraper:
     def _bse_get(self, url, params=None, timeout=60):
         """GET a BSE API and return its ``Table`` rows.
 
-        BSE answers an unknown endpoint with a 200-OK HTML error page, so a
-        body that will not parse as JSON has to be treated as a hard failure
-        rather than an empty result.  Sends browser-accurate headers so the
-        WAF treats the request as a legitimate CORS fetch from bseindia.com.
+        Delegates to the shared exchange_http BSE client, which warms its
+        session, sends browser-accurate CORS headers and retries on a fresh
+        session when BSE answers with an HTML error/"Access Denied" page. A
+        failure after every retry raises ExchangeFetchError (a RuntimeError),
+        which callers treat as a hard failure rather than an empty result.
         """
-        r = self.session.get(url, params=params, timeout=timeout, headers={
-            'Accept': 'application/json, text/plain, */*',
-            'Referer': BSE_WARMUP_URL,
-            'Origin': 'https://www.bseindia.com',
-            'Sec-Fetch-Dest': 'empty',
-            'Sec-Fetch-Mode': 'cors',
-            'Sec-Fetch-Site': 'same-site',
-        })
-        r.raise_for_status()
-        return r.json().get("Table", []) or []
+        return self._bse.get_table(url, params=params, timeout=timeout)
 
     def fetch_bse_deals_range(self, deal_type, from_date, to_date, quiet=False):
         """BSE bulk/block deals across an inclusive date window.
@@ -729,6 +708,41 @@ class BSEScraper:
                     print(f"  \u274c {label}: {e}")
         return None
 
+    def nse_deals_daily_file(self, mode, from_date, to_date):
+        """Latest session's deals from NSE's own published CSV file.
+
+        ``bulk.csv`` / ``block.csv`` on nsearchives.nseindia.com hold only the
+        most recent trading day, need no cookies and sit outside the website
+        firewall, so they still answer when the API route is refused. Rows are
+        folded onto the same column names as the other NSE feeds and cut to the
+        requested window; returns None if the file is unreachable or holds
+        nothing inside the window.
+        """
+        opt = "bulk_deals" if mode == "bulk_deals" else "block_deals"
+        label = f"NSE {opt} daily file"
+        try:
+            r = requests.get(NSE_DAILY_FILES[opt],
+                             headers={"User-Agent": CURRENT_UA}, timeout=30)
+            r.raise_for_status()
+            r.encoding = "utf-8-sig"
+            df = pd.read_csv(io.StringIO(r.text))
+        except Exception as e:
+            print(f"  ⚠️ {label}: {e}")
+            return None
+        df.columns = [str(c).replace("﻿", "").strip() for c in df.columns]
+        df = df.rename(columns=NSE_CSV_COL_MAP)
+        if "date" not in df.columns or df.empty:
+            return None
+        when = _parse_deal_dates(df["date"])
+        df = df[(when >= pd.Timestamp(from_date.date()))
+                & (when <= pd.Timestamp(to_date.date()))]
+        if df.empty:
+            print(f"  {label}: holds no rows inside the window")
+            return None
+        print(f"  ✓ {label}: {len(df)} rows "
+              f"({df['date'].iloc[0]}, from NSE's published file)")
+        return df.reset_index(drop=True)
+
     def nse_deals_window(self, mode, from_date, to_date):
         """Archive rows for the window, topped up from the live snapshot.
 
@@ -736,18 +750,34 @@ class BSEScraper:
         be missing deals the snapshot already shows. The two feeds were
         verified to agree exactly where they overlap, so concatenating and
         de-duplicating is safe — identical deals collapse to one row.
+
+        A THIRD source, NSE's published daily file (latest session only), is
+        consulted whenever the archive returned nothing or the live snapshot
+        was wanted but returned nothing — i.e. whenever the API route is being
+        refused. It overlaps the other two exactly, so de-duplication makes it
+        safe to add; it cannot backfill older days, which the coverage warning
+        will then report.
         """
         frames = []
         arch = self.nse_deals_range(mode, from_date, to_date)
-        if arch is not None and not arch.empty:
+        arch_ok = arch is not None and not arch.empty
+        if arch_ok:
             frames.append(arch)
 
-        if to_date.date() >= datetime.now().date():
+        want_snapshot = to_date.date() >= datetime.now().date()
+        snap_ok = False
+        if want_snapshot:
             snap = self.nse_largedeals(mode=mode)
             if snap is not None and not snap.empty:
                 snap = snap.copy()
                 snap.columns = snap.columns.str.strip()
                 frames.append(snap)
+                snap_ok = True
+
+        if not arch_ok or (want_snapshot and not snap_ok):
+            daily = self.nse_deals_daily_file(mode, from_date, to_date)
+            if daily is not None and not daily.empty:
+                frames.append(daily)
 
         if not frames:
             return None
@@ -761,7 +791,7 @@ class BSEScraper:
         before = len(merged)
         merged = _dedupe_deals(merged)
         if len(frames) > 1:
-            print(f"  merged archive + snapshot: {before} -> {len(merged)} "
+            print(f"  merged {len(frames)} NSE sources: {before} -> {len(merged)} "
                   f"rows after de-duplication")
         _report_coverage(merged, "date", f"NSE {mode} window", to_date)
         return merged

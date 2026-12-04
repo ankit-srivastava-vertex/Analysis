@@ -60,7 +60,13 @@ DATA SOURCES
 - NSE equity + SME masters       — symbol validation and rename resolution
 - NSE corporate-actions API      — split / bonus / demerger ex-dates
 - BSE corporate-actions API      — same, for BSE-only and BSE SME listings,
-                                   which have no record at NSE at all
+                                   which have no record at NSE at all. Called
+                                   through the shared exchange_http BSE client
+                                   (Akamai-hardened session, retries on a fresh
+                                   session). If BSE stays unreachable the run
+                                   prints ONE warning, because a BSE-only
+                                   split/bonus would then be unexplained and
+                                   mistaken for a real price collapse.
 - index_constituents.json        — user-defined sector -> stock symbol mappings
                                    (must exist in script directory)
 
@@ -85,7 +91,7 @@ Group run (via run_all.py):
 DEPENDENCIES
 ------------
 pandas, plotly, jugaad-data, yfinance, requests (via
-nse_ready_sectors.create_session)
+nse_ready_sectors.create_session), exchange_http (this repo, for BSE)
 """
 
 import json
@@ -94,8 +100,9 @@ import datetime
 import math
 import pandas as pd
 import plotly.graph_objects as go
-import requests
 from jugaad_data.nse import stock_df
+
+from exchange_http import get_bse_client, ExchangeFetchError
 
 
 # ─── Config ─────────────────────────────────────────────────────────
@@ -162,15 +169,9 @@ _CA_KEYWORDS = ("SPLIT", "SPLIT", "BONUS", "RIGHT", "DEMERG", "SCHEME OF ARRANGE
 # returns the scrip's entire history in one call, so unlike the NSE endpoints
 # there is no date window in which an event can hide.
 _BSE_CA_URL = "https://api.bseindia.com/BseIndiaAPI/api/DefaultData/w"
-# Without the Referer/Origin pair BSE serves an HTML error page, not JSON.
-_BSE_CA_HEADERS = {
-    "User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                   "AppleWebKit/537.36 (KHTML, like Gecko) "
-                   "Chrome/124.0.0.0 Safari/537.36"),
-    "Accept": "application/json, text/plain, */*",
-    "Referer": "https://www.bseindia.com/",
-    "Origin": "https://www.bseindia.com",
-}
+# Set once the "BSE unreachable" warning has been printed, so a run that asks
+# BSE about hundreds of symbols reports a block once instead of hundreds of times.
+_BSE_CA_WARNED = False
 
 # Price steps produced by textbook splits, bonuses and consolidations.  Used
 # only to grade suspicion in the audit report, never to alter a price.
@@ -318,7 +319,13 @@ def fetch_bse_corporate_actions(symbol, start, end):
 
     BSE hands back the scrip's whole history regardless of the dates asked
     for, so the range filter is applied here rather than in the query.
+
+    The call goes through the shared exchange_http BSE client, which retries on
+    a fresh warmed session. If BSE is still unreachable the function returns
+    ``[]`` (the caller then has no BSE explanation for a price step) but prints
+    one warning per run, so a block is visible rather than silent.
     """
+    global _BSE_CA_WARNED
     code = _bse_scrip_code(symbol)
     if not code:
         return []
@@ -326,9 +333,12 @@ def fetch_bse_corporate_actions(symbol, start, end):
               "segment": "0", "strSearch": "S", "strType": "C",
               "Purposecode": ""}
     try:
-        rows = requests.get(_BSE_CA_URL, params=params,
-                            headers=_BSE_CA_HEADERS, timeout=30).json()
-    except Exception:
+        rows = get_bse_client().get_json(_BSE_CA_URL, params=params, timeout=30)
+    except ExchangeFetchError as exc:
+        if not _BSE_CA_WARNED:
+            _BSE_CA_WARNED = True
+            print("  [ca] BSE corporate-action feed unreachable (%s) — BSE-only "
+                  "splits/bonuses may be unexplained this run" % exc)
         return []
     if isinstance(rows, dict):
         rows = rows.get("Table", [])

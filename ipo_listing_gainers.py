@@ -178,33 +178,77 @@ DATA SOURCES
 ------------
 * IPO master : NSE public past-issues API
     https://www.nseindia.com/api/public-past-issues?index=equities
-  Covers NSE Mainboard (securityType "EQ") and NSE SME / Emerge ("SME").
-  Mainboard IPOs that dual-list on BSE are included here too (they list on NSE
-  as well), so BSE-mainboard is effectively covered.
+  Covers NSE Mainboard (securityType "Equity", formerly "EQ" — both accepted) and
+  NSE SME / Emerge ("SME"). Mainboard IPOs that dual-list on BSE are included
+  here too (they list on NSE as well), so BSE-mainboard is effectively covered.
+  Cached 15 minutes only, so a same-day listing shows up on a second run. Any
+  securityType that is neither recognised nor deliberately ignored (DEBT, INVIT,
+  REIT, N0, N1) is reported in the Data Health sheet instead of vanishing.
+  Some listed issues carry listingDate "-" in this feed (Tata Capital, Canara
+  HSBC Life, NSDL ...); the IPOPlatform gap-fill below recovers them.
 * BSE supplement (--bse-recent) : BSE's public-issues JSON, which only ever
-  exposes the ~20 issues open RIGHT NOW.
+  exposes the ~20 issues open RIGHT NOW. Its own issue id is bridged to the real
+  scrip code through BSE's scrip master, then IPOPlatform's `bse_script_code`.
+* BSE SME back-history, and the second-source GAP-FILL : IPOPlatform's index
+  (see below). `collect_ipl_gaps` adds any listed, priced, non-REIT/InvIT IPO
+  that none of the exchange feeds gave us and that has an NSE symbol or numeric
+  BSE scrip code to price it by.
 * Prices     : repo `data_provider.download()` (Angel One -> jugaad -> yfinance),
-  fronted by `ohlcv_cache` so re-runs pull only new bars.
+  fronted by `ohlcv_cache` so re-runs pull only new bars. Price RESULTS are cached
+  by what they hold: an open 30-day window 4h, a missing price 3h, a closed
+  window 14 days (a flat 14 days used to freeze "no price data" for today's
+  listings and freeze peaks of recently listed IPOs).
+* Sessions   : every BSE/NSE call goes through `exchange_http.py` (Akamai-hardened
+  warm-up, CORS headers, rebuild-and-retry), shared with BulkBlock.py and
+  custom_sector_index.py. BSE answers a plain cold request with HTTP 403
+  "Access Denied"; that is the failure this module exists to prevent.
 
 RESILIENCE: append-only ledgers (`data/ipo/`)
 ---------------------------------------------
-Both exchange feeds are fragile: the NSE endpoint is undocumented and could be
-blocked without notice, and BSE's only ever shows the ~20 issues open right now.
-Every run therefore folds the live payload into a ledger that is never pruned,
-and the LEDGER is what feeds the screen. Consequences:
+The feeds are fragile: the NSE endpoint is undocumented and could be blocked
+without notice, BSE's only ever shows the ~20 issues open right now, and
+IPOPlatform is an unofficial third-party site. Every run therefore folds the
+live payload into a ledger that is never pruned, and the LEDGER is what feeds the
+screen. Consequences:
   * If NSE blocks the API, past IPOs (and their issue prices, which no other
     bulk source publishes) still work; only NEW listings are lost.
   * BSE-SME-only coverage GROWS with each run, since each run banks that day's
     live window. Issues that closed before the ledger existed remain missing.
 
 Ledger mechanics: `nse_past_issues.json` keyed `symbol|listingDate`,
-`bse_public_issues.json` keyed `Scrip_cd|Start_Dt`; each record carries
+`bse_public_issues.json` keyed `Scrip_cd|Start_Dt`, `ipoplatform_index.json`
+keyed `SEGMENT:id` (rows slimmed to IPL_INDEX_FIELDS); each record carries
 `_first_seen`/`_last_seen`; records are updated in place and NEVER deleted.
 Saves are atomic (write .tmp, then replace) so an interrupted run cannot leave
 a truncated ledger. A run that reaches the network prints
 `[nse] ledger +N new, M revised — T total`; a run that cannot prints a warning
 and serves the ledger alone. This is proven behaviour, not aspiration — a BSE
 timeout during testing was absorbed exactly this way.
+
+IPOPlatform INDEX (paged, not one request). The index endpoint answers HTTP 500
+to `length=5000` (and to 500+); the original single request therefore failed
+silently for ~90 days while a stale cached copy was served. It is now read in
+pages of 100 rows (newest listing first): an INCREMENTAL pass every run (a few
+pages — 2 per segment at the time of writing) and a FULL pass on first run, every
+7 days, or with --refresh-ipl, checked against the server's `recordsTotal`. BSE
+issues are recognised by the `exchange` field ("BSE SME"), not by an empty
+`nse_script_symbol` — IPOPlatform fills that with the ticker for BSE-only issues
+too, so the old test missed 39 of the 44 recent ones.
+
+DATA HEALTH (never silently stale)
+----------------------------------
+Each source reports how it was served — OK (live), WARN (live but a content
+check failed), DEGRADED / STALE (live fetch failed; older copy served, <=3 days
+/ older) or FAILED. Beside the per-source status it runs CROSS-CHECKS against
+IPOPlatform's independent list of the same window ("how many listed IPOs exist
+there that are not in this run's list?"), which catches a feed that answers fine
+but is filtered wrong — exactly how NSE's "Equity" relabel produced zero
+mainboard IPOs. The result is a console banner (after collection and at the end),
+the 'Data Health' sheet and tab, a DATA WARNING prefix on the 'All IPOs' tab
+caption when anything is not OK, and — with --strict-health — exit code 3. Price
+coverage is reported too: priced vs excluded rights/FPO vs BSE issues with no
+scrip code vs listed-today-awaiting-close (run after 4pm IST for listing-day
+closes) vs genuinely missing price data.
 
 KNOWN LIMITATIONS (stated, not hidden)
 --------------------------------------
@@ -311,6 +355,10 @@ FLAGS
   --freq-words N      default 2            words to key on (--name-key words)
   --no-ocr            off                  skip OCR; text-layer PDFs only
   --no-fetch          off                  skip the NSE anchor-filing download
+  --refresh-ipl       off                  force a FULL IPOPlatform index refresh
+                                           (otherwise incremental; full weekly)
+  --strict-health     off                  exit 3 if any source is WARN/DEGRADED/
+                                           STALE/FAILED (see Data Health sheet)
   --xlsx PATH         ./ipo_listing_gainers.xlsx
   --html PATH         ./ipo_listing_gainers.html
 
@@ -333,7 +381,16 @@ TROUBLESHOOTING
                                those rows are the suspect part, so spot-check
                                them against the filing.
   Anchor names did not update  the workbook was open in Excel during the write.
-  Feed warning + normal output the ledger covered for a failed fetch. Expected.
+  Feed warning + normal output the ledger covered for a failed fetch. Expected —
+                               but check the Data Health sheet for how old it is.
+  Data Health shows STALE/     the live fetch failed and an old copy was used.
+  DEGRADED                     Re-run; if it persists, probe the source by hand
+                               (exchange_http.py prints the HTTP status and the
+                               first bytes of the body on failure).
+  Data Health WARN on a        IPOPlatform lists IPOs the run did not collect.
+  cross-check                  Usually a new label/filter problem in the feed.
+  Listed-today IPO has no      its first close is not published yet; re-run after
+  price                        4pm IST (a missing price is retried after 3h).
   Fewer anchor names than      tesseract/poppler are not on PATH, so every
   a previous machine           scanned filing was silently skipped. Check with
                                `which pdftoppm tesseract`.
@@ -341,7 +398,8 @@ TROUBLESHOOTING
                                deleted. Frozen filings are still skipped.
 
 DEPENDENCIES: requests, pandas, pdfplumber, openpyxl (+ the repo's
-data_provider / angel_client), and optionally tesseract/poppler for scans.
+data_provider / angel_client / exchange_http), and optionally tesseract/poppler
+for scans.
 """
 from __future__ import annotations
 
@@ -374,6 +432,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import screener_client
+from exchange_http import (ExchangeFetchError, NSE_IPO_WARMUP, get_bse_client,
+                           get_nse_client, new_nse_session)
 
 try:
     from llm_client import llm_json, is_available as llm_is_available
@@ -393,22 +453,12 @@ LEDGER_DIR = SCRIPT_DIR / "data" / "ipo"
 # workbook was put there by hand and is preserved verbatim (see
 # read_extra_sheets) instead of being lost to the ExcelWriter rebuild.
 MANAGED_SHEETS = ("All IPOs", "Gainers", "Anchor Investors", "Investor Frequency",
-                  "Tracked Investors")
+                  "Tracked Investors", "Data Health")
 
+# NSE and BSE traffic goes through exchange_http (hardened sessions, retries);
+# only IPOPlatform and a few other third parties still use this plain UA.
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
-NSE_HEADERS = {
-    "User-Agent": UA,
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "en-US,en;q=0.9",
-    "Referer": "https://www.nseindia.com/",
-}
-BSE_HEADERS = {
-    "User-Agent": UA,
-    "Accept": "application/json, text/plain, */*",
-    "Referer": "https://www.bseindia.com/",
-    "Origin": "https://www.bseindia.com",
-}
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 
 # ───────────────────────────── data model ──────────────────────────────────
@@ -430,6 +480,10 @@ class IPO:
     peak_date: date | None = None
     peak_pct: float | None = None
     note: str = ""
+    # True for an issue that cannot be priced yet (a BSE issue with no scrip code
+    # because it has not listed): it stays in the sheet with its `note`, but no
+    # price lookup is attempted against BSE's internal issue id.
+    skip_price: bool = False
 
 
 @dataclass
@@ -467,6 +521,14 @@ def cache_set(key: str, value) -> None:
         _cache_path(key).write_text(json.dumps(value, default=str))
     except Exception:
         pass
+
+
+def cache_age_hours(key: str) -> "float | None":
+    """Hours since `key` was written, or None if it has never been cached."""
+    p = _cache_path(key)
+    if not p.exists():
+        return None
+    return (time.time() - p.stat().st_mtime) / 3600.0
 
 
 # ─────────────────────── append-only source ledgers ────────────────────────
@@ -537,6 +599,108 @@ def _bse_ledger_key(r: dict) -> str:
     return f"{code}|{str(r.get('Start_Dt') or '').strip()}" if code else ""
 
 
+def _ledger_last_live(store: dict) -> "date | None":
+    """The most recent day any record in `store` was confirmed by a LIVE fetch.
+
+    Every merge stamps `_last_seen`, so the max of that field is the last day the
+    live feed actually answered — which is the true age of the data being served,
+    unlike the file's modification time (a no-op re-save would refresh that)."""
+    best = None
+    for v in store.values():
+        if not isinstance(v, dict):
+            continue
+        try:
+            d = date.fromisoformat(str(v.get("_last_seen") or ""))
+        except ValueError:
+            continue
+        if best is None or d > best:
+            best = d
+    return best
+
+
+# ───────────────────────────── data health ─────────────────────────────────
+# Every feed this script depends on can fail SOFTLY: the ledgers and caches serve
+# the last good copy and the run still exits 0. That resilience is deliberate —
+# but it hid a 90-day-old IPOPlatform index behind one stderr line. Each source
+# therefore reports here how it was served, and the run ends with a banner, a
+# "Data Health" workbook sheet and HTML tab, and (with --strict-health) a
+# non-zero exit code when anything is stale.
+#
+#   OK        live fetch succeeded this run
+#   WARN      live fetch succeeded but a content check failed (a segment that
+#             should have rows is empty, an unknown security type appeared, an
+#             IPO that exists elsewhere is missing here)
+#   DEGRADED  live fetch failed; serving a copy no older than HEALTH_STALE_DAYS
+#   STALE     live fetch failed; the copy served is older than that (or undated)
+#   FAILED    live fetch failed and there is nothing to serve
+HEALTH_STALE_DAYS = 3
+HEALTH: "dict[str, dict]" = {}
+_HEALTH_BAD = ("WARN", "DEGRADED", "STALE", "FAILED")
+
+
+def health_record(source: str, *, live_ok: bool, rows: int,
+                  newest: "date | str | None" = None,
+                  last_live: "date | None" = None,
+                  detail: str = "", warn: str = "") -> None:
+    """Record how `source` was served this run (see the status key above).
+
+    `last_live` is the last day a live fetch is known to have succeeded; it sets
+    how stale a fallback copy is. `warn` is a content-check failure message; it
+    downgrades an otherwise-OK source to WARN."""
+    age = (date.today() - last_live).days if last_live else None
+    if live_ok:
+        status = "WARN" if warn else "OK"
+        age = 0
+    elif rows <= 0:
+        status = "FAILED"
+    elif age is None or age > HEALTH_STALE_DAYS:
+        status = "STALE"
+    else:
+        status = "DEGRADED"
+    msg = "; ".join(x for x in (detail, warn) if x)
+    HEALTH[source] = {
+        "Source": source, "Status": status, "Rows": int(rows),
+        "Newest Record": str(newest) if newest else "",
+        "Last Live Fetch": last_live.isoformat() if last_live else "",
+        "Age (days)": age, "Detail": msg,
+    }
+
+
+def health_frame() -> pd.DataFrame:
+    """The health registry as a DataFrame, problems first."""
+    cols = ["Source", "Status", "Rows", "Newest Record", "Last Live Fetch",
+            "Age (days)", "Detail"]
+    if not HEALTH:
+        return pd.DataFrame(columns=cols)
+    order = {"FAILED": 0, "STALE": 1, "DEGRADED": 2, "WARN": 3, "OK": 4}
+    rows = sorted(HEALTH.values(), key=lambda r: (order.get(r["Status"], 9),
+                                                 r["Source"]))
+    return pd.DataFrame(rows, columns=cols)
+
+
+def health_problems() -> "list[dict]":
+    """Every source that is not plainly OK."""
+    return [r for r in HEALTH.values() if r["Status"] in _HEALTH_BAD]
+
+
+def health_print(title: str = "DATA HEALTH") -> None:
+    """Print the registry as a banner; problems are flagged with '!!'."""
+    if not HEALTH:
+        return
+    bad = health_problems()
+    print("\n" + "=" * 78)
+    print(f"  {title}" + (f"  —  {len(bad)} SOURCE(S) NEED ATTENTION" if bad else
+                          "  —  all sources live and consistent"))
+    print("=" * 78)
+    for r in health_frame().to_dict("records"):
+        flag = "!!" if r["Status"] in _HEALTH_BAD else "  "
+        age = "" if r["Age (days)"] is None else f" age {r['Age (days)']}d"
+        print(f" {flag} {r['Status']:<9} {r['Source']:<38} {r['Rows']:>6} rows{age}")
+        if r["Detail"]:
+            print(f"      {r['Detail']}")
+    print("=" * 78 + "\n")
+
+
 # ───────────────────────────── parsing ─────────────────────────────────────
 def parse_date(raw: str) -> date | None:
     if not raw or raw.strip() in ("-", ""):
@@ -569,46 +733,71 @@ def parse_price(raw_price: str, price_range: str = "") -> float | None:
 
 # ────────────────────────── NSE IPO master ─────────────────────────────────
 def nse_session() -> requests.Session:
-    s = requests.Session()
-    s.headers.update(NSE_HEADERS)
-    for u in ("https://www.nseindia.com",
-              "https://www.nseindia.com/market-data/all-upcoming-issues-ipo"):
-        try:
-            s.get(u, timeout=20)
-            time.sleep(0.4)
-        except Exception:
-            pass
-    return s
+    """A cookie-warmed NSE session for the anchor-filing and IPO-detail calls.
+
+    Built by exchange_http.new_nse_session(): it visits the NSE root (which
+    answers 403 to a cold client but is harmless) and the IPO page that actually
+    hands back the cookies, retrying the round if neither answered 200."""
+    return new_nse_session(("https://www.nseindia.com", NSE_IPO_WARMUP),
+                           referer="https://www.nseindia.com/")
+
+
+# NSE's past-issues feed is one cheap call, and a listing that appears after the
+# cache was written would otherwise be invisible for hours (a 6h cache hid
+# same-day listings from a second run). Keep it short.
+NSE_FEED_TTL_SECONDS = 15 * 60
 
 
 def fetch_nse_past_issues() -> list[dict]:
     """Live feed folded into the append-only ledger, and the LEDGER is returned.
     If NSE ever blocks the endpoint we still serve every record captured so far
-    — crucially the issue prices, which no other bulk source publishes."""
+    — crucially the issue prices, which no other bulk source publishes.
+
+    The live call goes through the shared exchange_http NSE client (cookie
+    warm-up, rebuild-and-retry on 401/403/429 or an HTML body). Records how it
+    was served in the data-health registry."""
     store = _ledger_load(NSE_LEDGER)
-    fresh = cache_get("nse_past_issues", ttl_seconds=6 * 3600)
+    fresh = cache_get("nse_past_issues", ttl_seconds=NSE_FEED_TTL_SECONDS)
+    live_ok, err = fresh is not None, ""
     if fresh is None:
         try:
-            s = nse_session()
-            r = s.get("https://www.nseindia.com/api/public-past-issues?index=equities",
-                      timeout=30)
-            r.raise_for_status()
-            fresh = r.json()
+            fresh = get_nse_client().get_json(
+                "https://www.nseindia.com/api/public-past-issues?index=equities")
             if not isinstance(fresh, list) or not fresh:
                 raise ValueError(f"unexpected payload: {type(fresh).__name__}")
             cache_set("nse_past_issues", fresh)
+            live_ok = True
         except Exception as e:
+            err = str(e)
             if not store:
+                health_record("NSE IPO feed", live_ok=False, rows=0, detail=err)
                 raise                      # no live feed AND no history: fatal
             print(f"  [nse] live feed unavailable ({e}); serving ledger only — "
                   f"{len(store)} record(s), no new IPOs this run.", file=sys.stderr)
             fresh = None
+    added = updated = 0
     if fresh:
         added, updated = _ledger_merge(store, fresh, _nse_ledger_key)
         _ledger_save(NSE_LEDGER, store)
         if added or updated:
             print(f"  [nse] ledger +{added} new, {updated} revised — {len(store)} total.")
+    newest = max((d for d in (parse_date(str(v.get("listingDate") or ""))
+                              for v in store.values()) if d), default=None)
+    health_record("NSE IPO feed", live_ok=live_ok, rows=len(store), newest=newest,
+                  last_live=_ledger_last_live(store),
+                  detail=(f"+{added} new, {updated} revised" if live_ok
+                          else f"live fetch failed: {err[:140]}"))
     return list(store.values())
+
+
+# NSE labels each issue with a `securityType`. It used to send "EQ" for mainboard
+# and silently switched to "Equity", which a strict ("EQ","SME") test turned into
+# ZERO mainboard IPOs with no error. Normalise instead, and report any label we
+# do not recognise so the next change is noticed.
+_NSE_MAINBOARD_TYPES = {"EQ", "EQUITY"}
+_NSE_SME_TYPES = {"SME"}
+_NSE_IGNORED_TYPES = {"DEBT", "INVIT", "REIT", "N0", "N1"}
+_NSE_UNKNOWN_TYPES: "dict[str, int]" = {}
 
 
 def collect_nse_ipos(start: date, end: date) -> list[IPO]:
@@ -617,8 +806,15 @@ def collect_nse_ipos(start: date, end: date) -> list[IPO]:
         ld = parse_date(r.get("listingDate", ""))
         if ld is None or ld < start or ld > end:
             continue
-        sec = (r.get("securityType") or "").upper()
-        if sec not in ("EQ", "SME"):
+        sec = (r.get("securityType") or "").strip().upper()
+        if sec in _NSE_MAINBOARD_TYPES:
+            sec = "EQ"
+        elif sec in _NSE_SME_TYPES:
+            sec = "SME"
+        else:
+            if sec not in _NSE_IGNORED_TYPES:
+                _NSE_UNKNOWN_TYPES[sec or "(blank)"] = (
+                    _NSE_UNKNOWN_TYPES.get(sec or "(blank)", 0) + 1)
             continue
         sym = (r.get("symbol") or "").upper().strip()
         # Drop NCDs/bonds NSE tags as SME with digit-leading symbols.
@@ -663,14 +859,14 @@ def fetch_bse_public_issues() -> list[dict]:
     So every run snapshots that window into the ledger, which is what actually
     accumulates BSE-SME-only history over time."""
     store = _ledger_load(BSE_LEDGER)
+    live_ok, err, added = False, "", 0
     try:
-        s = requests.Session()
-        s.headers.update(BSE_HEADERS)
-        s.get("https://www.bseindia.com/", timeout=20)
-        r = s.get("https://api.bseindia.com/BseIndiaAPI/api/GetPublicIssue/w?flag=&Type=",
-                  timeout=25)
-        rows = r.json().get("Table", [])
-    except Exception as e:
+        rows = get_bse_client().get_table(
+            "https://api.bseindia.com/BseIndiaAPI/api/GetPublicIssue/w?flag=&Type=",
+            timeout=25)
+        live_ok = True
+    except ExchangeFetchError as e:
+        err = str(e)
         print(f"  [bse] live feed unavailable: {e}", file=sys.stderr)
         rows = []
     if rows:
@@ -678,19 +874,41 @@ def fetch_bse_public_issues() -> list[dict]:
         _ledger_save(BSE_LEDGER, store)
         print(f"  [bse] live window {len(rows)} row(s); ledger +{added} new — "
               f"{len(store)} total.")
-    elif store:
+    elif store and not live_ok:
         print(f"  [bse] serving ledger only — {len(store)} record(s).", file=sys.stderr)
+    newest = max((d for d in (parse_date(str(v.get("End_Dt") or "")[:10])
+                              for v in store.values()) if d), default=None)
+    # An empty-but-successful answer is still a LIVE answer; only a failure
+    # leaves the ledger standing in, and `_ledger_last_live` is then its age.
+    health_record("BSE public-issue window", live_ok=live_ok, rows=len(store),
+                  newest=newest,
+                  last_live=date.today() if live_ok else _ledger_last_live(store),
+                  detail=(f"{len(rows)} open now, +{added} new to ledger" if live_ok
+                          else f"live fetch failed: {err[:140]}"))
     return list(store.values())
 
 
 def collect_bse_recent(start: date, end: date, have_names: set[str]) -> list[IPO]:
     """Fold in BSE-only issues from the accumulated public-issue ledger. Coverage
     starts from the first run that captured a given issue: BSE publishes no
-    back-history, so anything that closed before this ledger existed is absent."""
+    back-history, so anything that closed before this ledger existed is absent.
+
+    The feed's own issue id is NOT a scrip code, so each issue is bridged to its
+    real code by name: first through BSE's scrip master, then — when that call
+    is blocked or the issue is too new for it — through IPOPlatform's
+    `bse_script_code`. An issue that neither can resolve is kept in the sheet
+    with an explanatory note and is NOT priced (looking up an internal id such
+    as "4836" against Yahoo only produces noise)."""
     out: list[IPO] = []
     master = bse_scrip_master()
     by_name = {_bse_name_key(v["name"]): (c, v["id"]) for c, v in master.items()
                if v["name"]}
+    ipl_code_by_name: dict[str, str] = {}
+    for r in _ipl_index_rows():
+        code = str(r.get("bse_script_code") or "").strip()
+        if code.isdigit() and str(r.get("exchange") or "").upper().startswith("BSE"):
+            ipl_code_by_name[_bse_name_key(_html.unescape(
+                str(r.get("company_name") or "")))] = code
     for row in fetch_bse_public_issues():
         # The feed is every public issue, not every IPO: a typical window is 8
         # IPOs among 24 rows, the rest rights issues, buybacks, offers-to-buy,
@@ -711,7 +929,11 @@ def collect_bse_recent(start: date, end: date, have_names: set[str]) -> list[IPO
         # `Scrip_cd` here is the feed's own issue id (4707), NOT the BSE scrip
         # code (544856) — only the scrip master can bridge the two, and only
         # once the issue has actually listed.
-        scrip, ticker = by_name.get(_bse_name_key(name), ("", ""))
+        nkey = _bse_name_key(name)
+        scrip, ticker = by_name.get(nkey, ("", ""))
+        if not scrip:
+            scrip = ipl_code_by_name.get(nkey, "")
+            ticker = master.get(scrip, {}).get("id", "") if scrip else ""
         out.append(IPO(
             company=name,
             symbol=ticker or scrip or code,
@@ -720,6 +942,10 @@ def collect_bse_recent(start: date, end: date, have_names: set[str]) -> list[IPO
             segment="BSE (recent)",
             exchange_suffix=".BO",
             quote_symbol=f"{scrip}.BO" if scrip else "",
+            note="" if scrip else ("BSE issue not resolved to a scrip code yet "
+                                   "(not listed, or no source has its code) — "
+                                   "not priced"),
+            skip_price=not scrip,
         ))
     return out
 
@@ -733,21 +959,35 @@ def bse_scrip_master() -> dict:
     that returns 4,975 rows and none of them. They sit in MTF (12,671 rows,
     groups M and MT), which is where a numeric code becomes a readable ticker:
     544568 -> ZAPPFRESH."""
-    rows = cache_get("bse_scrip_master_mtf", ttl_seconds=7 * 24 * 3600)
+    key = "bse_scrip_master_mtf"
+    rows = cache_get(key, ttl_seconds=7 * 24 * 3600)
+    live_ok, err = rows is not None, ""
     if rows is None:
         try:
-            s = requests.Session()
-            s.headers.update(BSE_HEADERS)
-            s.get("https://www.bseindia.com/", timeout=20)
-            r = s.get("https://api.bseindia.com/BseIndiaAPI/api/ListofScripData/w",
-                      params={"Group": "", "Scripcode": "", "industry": "",
-                              "segment": "MTF", "status": "Active"}, timeout=40)
-            rows = r.json()
-        except Exception as e:
+            rows = get_bse_client().get_json(
+                "https://api.bseindia.com/BseIndiaAPI/api/ListofScripData/w",
+                params={"Group": "", "Scripcode": "", "industry": "",
+                        "segment": "MTF", "status": "Active"}, timeout=40)
+            live_ok = isinstance(rows, list) and bool(rows)
+        except ExchangeFetchError as e:
+            err = str(e)
             print(f"  [bse] scrip master unavailable: {e}", file=sys.stderr)
             rows = []
         if isinstance(rows, list) and rows:
-            cache_set("bse_scrip_master_mtf", rows)
+            cache_set(key, rows)
+        else:
+            # An expired copy is far better than no code->ticker map at all:
+            # without one every BSE issue falls back to BSE's internal issue id
+            # and cannot be priced.
+            rows = cache_get(key, ttl_seconds=10 ** 9) or []
+    age_h = cache_age_hours(key)
+    cached_on = (date.today() - timedelta(days=int(age_h // 24))
+                 if age_h is not None else None)
+    health_record("BSE scrip master", live_ok=live_ok,
+                  rows=len(rows) if isinstance(rows, list) else 0,
+                  last_live=cached_on,
+                  detail=("" if live_ok else
+                          f"live fetch failed, using cached copy: {err[:120]}"))
     out: dict[str, dict] = {}
     for row in rows if isinstance(rows, list) else []:
         code = str(row.get("SCRIP_CD") or "").strip()
@@ -770,16 +1010,19 @@ def collect_bse_sme(start: date, end: date, have_names: set[str]) -> list[IPO]:
 
     Neither exchange can supply these: the NSE feed never sees a BSE-only
     listing, and BSE's own public-issue API serves only the window open right
-    now. IPOPlatform's index does carry them — `ipl_index()` simply drops them,
-    because it keys on `nse_script_symbol` and a BSE-only issue has none."""
+    now. IPOPlatform's index does carry them.
+
+    A BSE-listed row is recognised by its `exchange` field ("BSE SME"), NOT by an
+    empty `nse_script_symbol`: IPOPlatform fills that field with the ticker even
+    for BSE-only issues (39 of 44 recent ones), so the old "no NSE symbol" test
+    skipped almost all of them. Duplicates against the NSE feed are still
+    removed through `have_names`."""
     master = bse_scrip_master()
     by_isin = {v["isin"]: c for c, v in master.items() if v["isin"]}
     by_id = {v["id"].upper(): c for c, v in master.items() if v["id"]}
     by_name = {_bse_name_key(v["name"]): c for c, v in master.items() if v["name"]}
     out: list[IPO] = []
     for row in _ipl_index_rows():
-        if str(row.get("nse_script_symbol") or "").strip():
-            continue
         if not str(row.get("exchange") or "").upper().startswith("BSE"):
             continue
         # `ipo_year` holds the listing DATE despite its name — verified against
@@ -833,36 +1076,87 @@ def _download(symbol: str, start: date, end: date) -> pd.DataFrame | None:
 
 
 def compute_returns(ipo: IPO, window_days: int) -> IPO:
+    """Fill in an IPO's listing-day and peak returns from price history.
+
+    Results are cached on disk, but how long a cached result may be trusted
+    depends on what it holds — a flat 14 days froze two kinds of wrong answer:
+
+      * a priced result whose peak window is STILL OPEN (listed < `window_days`
+        ago) is trusted for 4 hours: new highs would otherwise be invisible;
+      * a result with NO price is trusted for 3 hours: it is usually a listing
+        whose close has not been published yet, or a transient provider
+        failure, and a re-run later in the day must retry it;
+      * a closed window, an IPO old enough that missing data will not appear, and
+        the deterministic "already trading before listing" exclusion keep the
+        long 14-day trust.
+
+    An IPO flagged `skip_price` (a BSE issue with no resolvable scrip code) is
+    never looked up. A BSE SME issue is looked up on its numeric scrip code and,
+    if that yields no bars (Yahoo and Angel know the newer ones only by ticker),
+    on its alphabetic ticker + ".BO"."""
+    if ipo.skip_price:
+        return ipo
     quote = ipo.quote_symbol or ipo.symbol
-    key = f"ret_v2_{quote}_{ipo.listing_date:%Y%m%d}_{window_days}"
+    # v3: the ticker fallback below changes what can be priced, so every result
+    # cached under v2 (above all the stored "no price data" ones) is discarded.
+    key = f"ret_v3_{quote}_{ipo.listing_date:%Y%m%d}_{window_days}"
+    today = date.today()
+    window_closed = ipo.listing_date + timedelta(days=window_days + 1) <= today
+    old_enough = ipo.listing_date + timedelta(days=window_days + 15) <= today
     cached = cache_get(key, ttl_seconds=14 * 24 * 3600)
     if cached is not None:
-        ipo.listing_close = cached.get("lc")
-        ipo.listing_pct = cached.get("lp")
-        ipo.peak_close = cached.get("pc")
-        ipo.peak_date = parse_date(cached.get("pd") or "")
-        ipo.peak_pct = cached.get("pp")
-        ipo.note = cached.get("note", "")
-        return ipo
+        has_price = cached.get("lc") is not None
+        deterministic = str(cached.get("note", "")).startswith("already trading")
+        age_h = cache_age_hours(key) or 0.0
+        trust_h = (14 * 24 if deterministic or (window_closed if has_price
+                                                else old_enough)
+                   else (4 if has_price else 3))
+        if age_h <= trust_h:
+            ipo.listing_close = cached.get("lc")
+            ipo.listing_pct = cached.get("lp")
+            ipo.peak_close = cached.get("pc")
+            ipo.peak_date = parse_date(cached.get("pd") or "")
+            ipo.peak_pct = cached.get("pp")
+            ipo.note = cached.get("note", "")
+            return ipo
 
     reported = ipo.listing_date
     start = reported - timedelta(days=12)
     end = reported + timedelta(days=window_days + 15)
-    df = _download(quote, start, end)
+
+    # A BSE SME issue is quoted on its numeric scrip code first, but the newer
+    # ones exist on Yahoo (and in Angel's index) only under the alphabetic
+    # ticker — 545010.BO returns nothing where WISCON.BO returns the full
+    # history — so the ticker is the second candidate. A reused ticker cannot
+    # slip through: the "already trading before listing" check below rejects it.
+    candidates = [quote]
+    sym = ipo.symbol.strip()
+    if ipo.quote_symbol and sym and not sym.isdigit():
+        alt = sym if sym.upper().endswith((".NS", ".BO")) else sym + ipo.exchange_suffix
+        if alt.upper() != quote.upper():
+            candidates.append(alt)
+
+    df = None
+    for cand in candidates:
+        df = _download(cand, start, end)
+        if df is not None and not df.empty:
+            break
 
     # yfinance fallback (handles BSE-only via .BO and NSE gaps).
     if df is None or df.empty:
-        try:
-            import yfinance as yf  # type: ignore
-            yf_sym = (quote if quote.endswith((".NS", ".BO"))
-                      else quote + ipo.exchange_suffix)
-            hist = yf.Ticker(yf_sym).history(
-                start=start.strftime("%Y-%m-%d"), end=end.strftime("%Y-%m-%d"))
-            if hist is not None and not hist.empty:
-                hist = hist.rename(columns=str.title)
-                df = hist[["Open", "High", "Low", "Close", "Volume"]]
-        except Exception:
-            df = None
+        import yfinance as yf  # type: ignore
+        for cand in candidates:
+            try:
+                yf_sym = (cand if cand.endswith((".NS", ".BO"))
+                          else cand + ipo.exchange_suffix)
+                hist = yf.Ticker(yf_sym).history(
+                    start=start.strftime("%Y-%m-%d"), end=end.strftime("%Y-%m-%d"))
+                if hist is not None and not hist.empty:
+                    hist = hist.rename(columns=str.title)
+                    df = hist[["Open", "High", "Low", "Close", "Volume"]]
+                    break
+            except Exception:
+                df = None
 
     def _save():
         cache_set(key, {"lc": ipo.listing_close, "lp": ipo.listing_pct,
@@ -3701,6 +3995,44 @@ IPL_INDEX_URL = IPL_BASE + "/main-board/index"
 IPL_PARENT_URL = IPL_BASE + "/parent/datatable"
 IPL_INVESTED_URL = IPL_BASE + "/invested-ipos"
 
+# THE INDEX IS PAGED, NOT FETCHED IN ONE REQUEST. The original single request
+# asked for `length=5000`; the server answers HTTP 500 ("Server Error") from
+# about 500 rows up and is happy at <=400 (measured Dec 2026). That failure was
+# invisible: `_ipl_get` served the cached copy, which grew 90 days stale. The
+# index now pages at 100 rows (~1.1 MB each), newest listing first, into an
+# append-only LEDGER like the NSE and BSE ones:
+#   * every run   — INCREMENTAL: pages from the top until a page is entirely
+#                   older than IPL_INCREMENTAL_DAYS (a few requests),
+#   * every IPL_FULL_REFRESH_DAYS days, on first run, or with --refresh-ipl —
+#                   FULL: every page, cross-checked against `recordsTotal`.
+# Rows are slimmed to IPL_INDEX_FIELDS (an index row is ~11 KB, nearly all of it
+# prose nothing here reads), so the ledger stays ~1-2 MB.
+IPL_INDEX_PAGE = 100
+IPL_INDEX_LEDGER = "ipoplatform_index.json"
+IPL_FULL_REFRESH_DAYS = 7
+IPL_INCREMENTAL_DAYS = 60
+IPL_INDEX_FIELDS = (
+    "id", "company_name", "company_link", "exchange", "nse_script_symbol",
+    "bse_script_code", "bse_script_id", "isin", "ipo_year", "offer_price",
+    "upper_price_band", "lower_price_band", "anchor_investor_shares_offered",
+    "ipo_type", "ipo_opening_date", "ipo_closing_date", "listing_price",
+    "status", "updated_at",
+)
+_IPL_META_KEY = "__meta__"
+_IPL_FORCE_FULL = False
+# Failures on the cached (non-index) endpoints, for the health report.
+_IPL_STATS = {"failed": 0, "stale_served": 0, "max_stale_days": 0, "last_error": ""}
+
+
+def _ipl_headers(ajax: bool) -> dict:
+    """Request headers for ipoplatform.com; the DataTables endpoints want the
+    XHR marker and an on-site Referer, plain page fetches do not."""
+    h = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
+    if ajax:
+        h["X-Requested-With"] = "XMLHttpRequest"
+        h["Referer"] = IPL_BASE + "/ipo-insights/exchange-wise-ipos"
+    return h
+
 
 def _ipl_get(url: str, params: dict | None = None,
              ttl_hours: float = IPL_TTL_HOURS) -> str:
@@ -3722,23 +4054,28 @@ def _ipl_get(url: str, params: dict | None = None,
         stale = fp.read_text(encoding="utf-8")
         if time.time() - fp.stat().st_mtime < ttl_hours * 3600:
             return stale
-    headers = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
-    if params is not None:
-        headers["X-Requested-With"] = "XMLHttpRequest"
-        headers["Referer"] = IPL_BASE + "/ipo-insights/exchange-wise-ipos"
+    headers = _ipl_headers(ajax=params is not None)
+
+    def _failed(why: str) -> str:
+        """Log, count and (if a cached copy exists) serve it — loudly: the age
+        of that copy is what the health report needs to flag."""
+        _IPL_STATS["failed"] += 1
+        _IPL_STATS["last_error"] = f"{url.split('.com')[-1]}: {why}"[:160]
+        if stale:
+            _IPL_STATS["stale_served"] += 1
+            age_d = int((time.time() - fp.stat().st_mtime) // 86400)
+            _IPL_STATS["max_stale_days"] = max(_IPL_STATS["max_stale_days"], age_d)
+        print(f"  [ipoplatform] {url}: {why}"
+              f"{' — serving the cached copy' if stale else ''}", file=sys.stderr)
+        return stale
+
     try:
         r = requests.get(url, headers=headers, params=params, timeout=90)
     except requests.RequestException as exc:
-        print(f"  [ipoplatform] {url}: {exc}"
-              f"{' — serving the cached copy' if stale else ''}",
-              file=sys.stderr)
-        return stale
+        return _failed(str(exc))
     time.sleep(IPL_DELAY)
     if r.status_code != 200:
-        print(f"  [ipoplatform] {url}: HTTP {r.status_code}"
-              f"{' — serving the cached copy' if stale else ''}",
-              file=sys.stderr)
-        return stale
+        return _failed(f"HTTP {r.status_code}")
     try:
         fp.write_text(r.text, encoding="utf-8")
     except OSError:
@@ -3777,29 +4114,158 @@ def _ipl_num(text: str) -> float | None:
         return None
 
 
+def _ipl_listing_date(row: dict) -> str:
+    """ISO listing date of an index row, or '' if it has none yet. (`ipo_year`
+    holds the listing DATE despite its name — verified against first-traded
+    bars; upcoming issues leave it blank.)"""
+    d = str(row.get("ipo_year") or "")[:10]
+    return d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else ""
+
+
+def _ipl_fetch_index_page(seg: str, start: int) -> dict:
+    """One page of the IPOPlatform index for `seg`, starting at row `start`.
+
+    Deliberately bypasses `_ipl_get`: no disk cache and, above all, NO stale
+    fallback. The index must be live or loudly absent — a quietly reused page
+    is how a 90-day-old copy went unnoticed. Retries 3 times with back-off and
+    raises ExchangeFetchError if the page still will not load."""
+    params = {"draw": 1, "start": start, "length": IPL_INDEX_PAGE,
+              "ipo_type": seg, "selected_exchange": "all",
+              "search[value]": "", "search[regex]": "false"}
+    last = ""
+    for attempt in range(3):
+        try:
+            r = requests.get(IPL_INDEX_URL, headers=_ipl_headers(ajax=True),
+                             params=params, timeout=90)
+        except requests.RequestException as exc:
+            last = f"{type(exc).__name__}: {str(exc)[:80]}"
+        else:
+            if r.status_code == 200:
+                try:
+                    j = r.json()
+                except ValueError:
+                    last = "body is not JSON"
+                else:
+                    if isinstance(j, dict) and isinstance(j.get("data"), list):
+                        return j
+                    last = "response has no 'data' list"
+            else:
+                last = f"HTTP {r.status_code}"
+        time.sleep(IPL_DELAY * (attempt + 2))
+    raise ExchangeFetchError(f"IPOPlatform index {seg} start={start}: {last}")
+
+
+def _ipl_sync_segment(seg: str, store: dict, full: bool) -> tuple:
+    """Page the live index for `seg` into `store`; returns (rows, pages, total).
+
+    The index is sorted newest-listing-first, so an INCREMENTAL pass stops at the
+    first page whose newest listing is already older than IPL_INCREMENTAL_DAYS.
+    A FULL pass reads every page. Both stop when `recordsTotal` is reached.
+    Rows are slimmed to IPL_INDEX_FIELDS and merged by id; nothing is ever
+    removed from `store`. Pages merged before an error are kept (the exception
+    propagates after they are in `store`)."""
+    stamp = date.today().isoformat()
+    cutoff = (date.today() - timedelta(days=IPL_INCREMENTAL_DAYS)).isoformat()
+    start = fetched = pages = 0
+    total = None
+    while True:
+        j = _ipl_fetch_index_page(seg, start)
+        data = j["data"]
+        pages += 1
+        total = j.get("recordsTotal", total)
+        for raw in data:
+            if raw.get("id") is None:
+                continue
+            slim = {k: raw.get(k) for k in IPL_INDEX_FIELDS if k in raw}
+            slim["_seg"] = seg
+            key = f"{seg}:{raw['id']}"
+            prev = store.get(key) or {}
+            store[key] = {**prev, **slim,
+                          "_first_seen": prev.get("_first_seen", stamp),
+                          "_last_seen": stamp}
+        fetched += len(data)
+        start += len(data)
+        if not data:
+            break
+        try:
+            if total is not None and start >= int(total):
+                break
+        except (TypeError, ValueError):
+            pass
+        if not full:
+            dated = [d for d in map(_ipl_listing_date, data) if d]
+            if dated and max(dated) < cutoff:
+                break
+        time.sleep(IPL_DELAY)
+    return fetched, pages, total
+
+
 @lru_cache(maxsize=1)
 def _ipl_index_rows() -> tuple:
-    """Every raw index row IPOPlatform serves, both segments (~2,300).
+    """Every index row IPOPlatform has ever served us, both segments (~2,400).
+
+    Backed by the append-only ledger `data/ipo/ipoplatform_index.json` (see the
+    IPL_INDEX_* comment block): a daily incremental page-in plus a full refresh
+    every IPL_FULL_REFRESH_DAYS days. If IPOPlatform is down the ledger is
+    served, and the data-health report says how old it is.
 
     Kept separate from `ipl_index` because that view is keyed on the NSE symbol
-    and so cannot represent the 600-odd BSE-SME-only issues, which have none."""
-    rows: list[dict] = []
+    and so cannot represent BSE-only issues."""
+    store = _ledger_load(IPL_INDEX_LEDGER)
+    raw_meta = store.pop(_IPL_META_KEY, None)
+    meta: dict = raw_meta if isinstance(raw_meta, dict) else {}
+    today = date.today()
     for seg in ("SME", "Mainboard"):
-        body = _ipl_get(IPL_INDEX_URL, {
-            "draw": 1, "start": 0, "length": 5000, "ipo_type": seg,
-            "selected_exchange": "all", "search[value]": "",
-            "search[regex]": "false"})
-        if not body:
-            continue
+        have = sum(1 for v in store.values() if v.get("_seg") == seg)
         try:
-            data = json.loads(body).get("data") or []
-        except json.JSONDecodeError:
-            print(f"  [ipoplatform] index for {seg} was not JSON", file=sys.stderr)
-            continue
-        for row in data:
-            row["_seg"] = seg
-            rows.append(row)
-    return tuple(rows)
+            full_age = (today - date.fromisoformat(meta.get(f"full_{seg}", ""))).days
+        except ValueError:
+            full_age = None
+        full = (_IPL_FORCE_FULL or have == 0 or full_age is None
+                or full_age >= IPL_FULL_REFRESH_DAYS)
+        live_ok, detail, warn, total = True, "", "", None
+        try:
+            n, pages, total = _ipl_sync_segment(seg, store, full)
+            meta[f"live_{seg}"] = today.isoformat()
+            if full:
+                meta[f"full_{seg}"] = today.isoformat()
+            detail = f"{'full' if full else 'incremental'} refresh, {pages} page(s), {n} row(s) read"
+        except ExchangeFetchError as exc:
+            live_ok, detail = False, f"live fetch failed: {str(exc)[:150]}"
+            print(f"  [ipoplatform] {exc}", file=sys.stderr)
+        seg_rows = [v for v in store.values() if v.get("_seg") == seg]
+        try:
+            if live_ok and full and total is not None and len(seg_rows) < int(total):
+                warn = f"ledger holds {len(seg_rows)} rows but IPOPlatform reports {total}"
+        except (TypeError, ValueError):
+            pass
+        try:
+            seen = date.fromisoformat(meta.get(f"live_{seg}", ""))
+        except ValueError:
+            seen = None
+        health_record(f"IPO Platform index ({seg})", live_ok=live_ok,
+                      rows=len(seg_rows),
+                      newest=max((_ipl_listing_date(v) for v in seg_rows), default="") or None,
+                      last_live=seen, detail=detail, warn=warn)
+    _ledger_save(IPL_INDEX_LEDGER, {**store, _IPL_META_KEY: meta})
+    return tuple(store.values())
+
+
+def ipl_health_record_pages() -> None:
+    """Record the health of IPOPlatform's cached endpoints (investor registers,
+    per-issue anchor pages), which `_ipl_get` serves stale when a fetch fails.
+    Call once, after every page the run needs has been requested."""
+    failed = _IPL_STATS["failed"]
+    stale = _IPL_STATS["stale_served"]
+    detail = ""
+    if failed:
+        detail = (f"{failed} request(s) failed, {stale} answered from a cached copy "
+                  f"(oldest {_IPL_STATS['max_stale_days']}d); last: {_IPL_STATS['last_error']}")
+    health_record("IPO Platform pages & registers", live_ok=(failed == 0),
+                  rows=len(list(IPL_CACHE_DIR.glob("*.html"))) if IPL_CACHE_DIR.exists() else 0,
+                  last_live=(date.today() - timedelta(days=_IPL_STATS["max_stale_days"])
+                             if failed else None),
+                  detail=detail or "all requests answered live or from a fresh cache")
 
 
 @lru_cache(maxsize=1)
@@ -3831,7 +4297,10 @@ def ipl_index() -> dict:
 @lru_cache(maxsize=1)
 def ipl_bse_index() -> dict:
     """`_bse_name_key(company)` -> the same record shape `ipl_index` returns, for
-    the ~670 BSE-SME issues that have no NSE symbol to be keyed on.
+    the ~670 BSE-SME issues, which `ipl_index` cannot always key on a symbol (a
+    row is BSE-listed when its `exchange` is "BSE SME" — NOT when its
+    `nse_script_symbol` is empty, which IPOPlatform fills with the ticker for
+    BSE-only issues as well).
 
     Needed because both of `ipl_resolve`'s paths read `ipl_index`, so a BSE-only
     issue resolved to None and `_apply_ipoplatform` skipped it before it even
@@ -3846,8 +4315,8 @@ def ipl_bse_index() -> dict:
     out: dict[str, dict] = {}
     clash: set[str] = set()
     for row in _ipl_index_rows():
-        if str(row.get("nse_script_symbol") or "").strip():
-            continue
+        # Keyed on the `exchange` field, not on a missing `nse_script_symbol`
+        # (IPOPlatform fills that with the ticker for BSE-only issues too).
         if not str(row.get("exchange") or "").upper().startswith("BSE"):
             continue
         name = _html.unescape(str(row.get("company_name") or ""))
@@ -5764,7 +6233,8 @@ def write_workbook(all_df: pd.DataFrame, gainers_df: pd.DataFrame,
                    anchors_df: pd.DataFrame, freq_df: pd.DataFrame,
                    out_xlsx: Path,
                    tracked_df: "pd.DataFrame | None" = None,
-                   profile_df: "pd.DataFrame | None" = None) -> None:
+                   profile_df: "pd.DataFrame | None" = None,
+                   health_df: "pd.DataFrame | None" = None) -> None:
     """Write the managed workbook.
 
       Sheet 1 'All IPOs'           — every IPO in the window, qualified or not.
@@ -5773,12 +6243,20 @@ def write_workbook(all_df: pd.DataFrame, gainers_df: pd.DataFrame,
                                      amount invested, shares, price.
       Sheet 4 'Investor Frequency' — how often each investor recurs.
       Sheet 5 'Tracked Investors'  — watchlist participation, outcome-blind.
+      'Investor Profiles'          — LLM profiles (only when generated).
+      'Data Health'                — one row per data source: how it was served
+                                     this run, how old it is, and any content
+                                     check that failed (see health_record).
 
     Sheet 3 is MERGED upstream, never overwritten, so rows already in the file
     keep their place and their hand-typed corrections.
 
     Any OTHER sheet found in the file — one you added by hand — is snapshotted
-    before the rewrite and restored afterwards (values only, no formatting)."""
+    before the rewrite and restored afterwards (values only, no formatting). A
+    snapshotted sheet whose name matches a sheet written THIS run is dropped in
+    favour of the fresh one; without that, 'Investor Profiles' (written by this
+    function but not in MANAGED_SHEETS) was re-appended as a duplicate
+    'Investor Profiles1' on every second run."""
     from openpyxl.utils import get_column_letter
     from openpyxl.styles import Alignment
 
@@ -5798,6 +6276,8 @@ def write_workbook(all_df: pd.DataFrame, gainers_df: pd.DataFrame,
             managed.append(("Tracked Investors", tracked_df))
         if profile_df is not None and not profile_df.empty:
             managed.append(("Investor Profiles", profile_df))
+        if health_df is not None:
+            managed.append(("Data Health", health_df))
         for sheet, d in managed:
             d.to_excel(xw, sheet_name=sheet, index=False)
         for sheet, d in managed:
@@ -5820,6 +6300,9 @@ def write_workbook(all_df: pd.DataFrame, gainers_df: pd.DataFrame,
             letter = get_column_letter(col)
             for r in range(2, len(anchors_df) + 2):
                 ws[f"{letter}{r}"].number_format = fmt
+        written = {sheet[:31] for sheet, _ in managed}
+        extra_sheets = {n: r for n, r in extra_sheets.items()
+                        if n[:31] not in written}
         for name, rows in extra_sheets.items():
             ws = xw.book.create_sheet(title=name[:31])
             for row in rows:
@@ -6856,6 +7339,143 @@ def write_html(tabs: "list[tuple]", out_html: Path) -> None:
     out_html.write_text(page, encoding="utf-8")
 
 
+# ───────────────────── second-source gap fill & cross-checks ─────────────────
+# REITs and InvITs are "IPOs" on IPOPlatform but trade as units, not equity; NSE
+# files them under their own security types and this screen deliberately skips
+# them, so they must not count as missing equity IPOs.
+_TRUST_NAME = re.compile(r"\b(reit|invit|trust)\b", re.I)
+
+
+def _ipl_uncovered(ipos: "list[IPO]", start: date, end: date) -> tuple:
+    """IPOPlatform's listed, priced, non-trust IPOs in [start, end] that none of
+    `ipos` covers; returns (expected_by_segment, uncovered_rows).
+
+    A listing is COVERED if its NSE symbol, BSE scrip code or normalised company
+    name matches one of our IPOs. Each uncovered row is returned with the keys
+    `_name`, `_ld` (date), `_price`, `_sym`, `_code` added."""
+    today = date.today()
+    syms = {i.symbol.upper() for i in ipos}
+    names = {re.sub(r"\s+", " ", i.company.lower()).replace(" limited", "").strip()
+             for i in ipos}
+    bse_keys = {_bse_name_key(i.company) for i in ipos}
+    codes = {i.quote_symbol.split(".")[0] for i in ipos if i.quote_symbol}
+    expected = {"SME": 0, "Mainboard": 0}
+    uncovered: list[dict] = []
+    for row in _ipl_index_rows():
+        ld = _ipl_listing_date(row)
+        seg = row.get("_seg")
+        if not ld or seg not in expected:
+            continue
+        d = date.fromisoformat(ld)
+        if d < start or d > min(end, today):
+            continue
+        price = (_ipl_num(row.get("offer_price"))
+                 or _ipl_num(row.get("upper_price_band")))
+        name = _html.unescape(str(row.get("company_name") or "")).strip()
+        if not price or _TRUST_NAME.search(name):
+            continue
+        expected[seg] += 1
+        sym = str(row.get("nse_script_symbol") or "").strip().upper()
+        code = str(row.get("bse_script_code") or "").strip()
+        norm = re.sub(r"\s+", " ", name.lower()).replace(" limited", "").strip()
+        if not ((sym and sym in syms) or norm in names
+                or _bse_name_key(name) in bse_keys
+                or (code.isdigit() and code in codes)):
+            uncovered.append({**row, "_name": name, "_ld": d, "_price": float(price),
+                              "_sym": sym, "_code": code})
+    return expected, uncovered
+
+
+def collect_ipl_gaps(ipos: "list[IPO]", start: date, end: date) -> "list[IPO]":
+    """Listed IPOs the exchange feeds missed, filled in from IPOPlatform.
+
+    Why this exists: NSE's past-issues file carries `listingDate = "-"` for some
+    issues that HAVE listed (Tata Capital, Canara HSBC Life, Aegis Vopak, NSDL,
+    NSE itself, two SMEs), and `collect_nse_ipos` — which needs a date — drops
+    them. IPOPlatform has the real listing date and final offer price. A row is
+    only filled when it can be priced: an NSE symbol (-> .NS) or a numeric BSE
+    scrip code (-> .BO). Anything else stays in the cross-check as a visible
+    miss rather than being guessed at."""
+    _, uncovered = _ipl_uncovered(ipos, start, end)
+    out: list[IPO] = []
+    for row in uncovered:
+        sym, code = row["_sym"], row["_code"]
+        if sym:
+            suffix, quote = ".NS", ""
+        elif code.isdigit():
+            suffix, quote = ".BO", f"{code}.BO"
+        else:
+            continue
+        exch = str(row.get("exchange") or "").upper()
+        if row["_seg"] == "Mainboard":
+            segment = "Mainboard"
+        elif exch.startswith("BSE"):
+            segment = "BSE SME"
+        else:
+            segment = "NSE SME"
+        out.append(IPO(company=row["_name"], symbol=sym or code,
+                       listing_date=row["_ld"], issue_price=row["_price"],
+                       segment=segment, exchange_suffix=suffix,
+                       quote_symbol=quote))
+    return out
+
+
+def health_cross_checks(ipos: "list[IPO]", start: date, end: date) -> None:
+    """Compare what we collected with IPOPlatform's independent list of the same
+    window, and record any listed IPO that exists there but not here.
+
+    This catches the failure mode a per-feed check cannot: a feed that answers
+    fine but is being FILTERED wrong (NSE relabelling mainboard "Equity" produced
+    zero mainboard IPOs while every fetch succeeded). Run it AFTER
+    `collect_ipl_gaps`: whatever is still missing is something that could not be
+    filled (no symbol, no scrip code). A handful of misses is tolerated (name
+    spelling differs between sources); more than max(2, 5%) is a WARN."""
+    expected, uncovered = _ipl_uncovered(ipos, start, end)
+    missing: "dict[str, list[str]]" = {"SME": [], "Mainboard": []}
+    for row in uncovered:
+        missing[row["_seg"]].append(f"{row['_name']} ({row['_ld']})")
+    for seg in ("Mainboard", "SME"):
+        n_exp, miss = expected[seg], missing[seg]
+        tol = max(2, int(0.05 * n_exp))
+        health_record(
+            f"Cross-check: {seg} IPOs vs IPO Platform", live_ok=True, rows=n_exp,
+            detail=f"{n_exp - len(miss)} of {n_exp} IPOs listed in the window are in this run's IPO list",
+            warn=(f"{len(miss)} IPO Platform listing(s) missing here, e.g. "
+                  f"{'; '.join(miss[:4])}") if len(miss) > tol else "")
+    if _NSE_UNKNOWN_TYPES:
+        seen = ", ".join(f"{k} x{v}" for k, v in sorted(_NSE_UNKNOWN_TYPES.items()))
+        health_record("NSE security-type labels", live_ok=True,
+                      rows=sum(_NSE_UNKNOWN_TYPES.values()),
+                      warn=f"unrecognised securityType in the window: {seen} — "
+                           "add to _NSE_MAINBOARD_TYPES/_NSE_SME_TYPES or _NSE_IGNORED_TYPES")
+    else:
+        health_record("NSE security-type labels", live_ok=True, rows=0,
+                      detail="every securityType in the window is recognised")
+
+
+def health_pricing(ipos: "list[IPO]") -> None:
+    """Record how many IPOs ended up priced, and why the rest were not.
+
+    Separates the legitimate (rights/FPO/relisting exclusions, BSE issues with no
+    scrip code yet, a listing whose first close has not been published) from the
+    suspect — a listed IPO with no price, which is a data problem."""
+    today = date.today()
+    unpriced = [i for i in ipos if i.listing_close is None]
+    legit = [i for i in unpriced if i.note.startswith("already trading")]
+    nocode = [i for i in unpriced if i.skip_price]
+    today_ = [i for i in unpriced if i.listing_date >= today and not i.skip_price]
+    skip = {id(i) for i in legit + nocode + today_}
+    suspect = [i for i in unpriced if id(i) not in skip]
+    detail = (f"{len(ipos) - len(unpriced)} priced; {len(legit)} excluded as "
+              f"rights/FPO/relisting; {len(nocode)} BSE issues without a scrip code; "
+              f"{len(today_)} listed today awaiting a close")
+    if today_ and datetime.now().hour < 16:
+        detail += " (run after 4pm IST for listing-day closes)"
+    health_record("Price coverage", live_ok=True, rows=len(ipos), detail=detail,
+                  warn=(f"{len(suspect)} listed IPO(s) have no price data: "
+                        f"{', '.join(i.symbol for i in suspect[:8])}") if suspect else "")
+
+
 # ─────────────────────────────── main ──────────────────────────────────────
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
@@ -6922,7 +7542,17 @@ def main() -> int:
                          "per-investor profile tab.")
     ap.add_argument("--no-llm", action="store_true",
                     help="Skip LLM anchor extraction fallback and investor profiling")
+    ap.add_argument("--refresh-ipl", action="store_true",
+                    help="Force a FULL refresh of the IPOPlatform index ledger "
+                         "(every page) instead of the usual incremental one. "
+                         "Done automatically weekly and on first run.")
+    ap.add_argument("--strict-health", action="store_true",
+                    help="Exit with code 3 if any data source is WARN, DEGRADED, "
+                         "STALE or FAILED (see the Data Health sheet), instead "
+                         "of finishing quietly with exit code 0.")
     args = ap.parse_args()
+    global _IPL_FORCE_FULL
+    _IPL_FORCE_FULL = bool(args.refresh_ipl)
 
     start = parse_date(args.start)
     end = parse_date(args.end)
@@ -6955,6 +7585,20 @@ def main() -> int:
         ipos += bse
         print(f"      BSE live supplement: {len(bse)}")
 
+    # Second source: anything IPOPlatform lists as a priced, listed IPO that the
+    # exchange feeds above did not give us (e.g. NSE rows with no listing date).
+    gaps = collect_ipl_gaps(ipos, start, end)
+    if gaps:
+        ipos += gaps
+        print(f"      IPOPlatform gap-fill (missing from the exchange feeds): "
+              f"{len(gaps)}")
+        for gp in gaps[:10]:
+            print(f"        + {gp.symbol:<12} {gp.listing_date}  {gp.segment:<9} "
+                  f"{gp.company[:50]}")
+
+    health_cross_checks(ipos, start, end)
+    health_print("DATA HEALTH (feeds)")
+
     ipos.sort(key=lambda x: x.listing_date, reverse=True)
     if args.limit:
         ipos = ipos[:args.limit]
@@ -6968,6 +7612,7 @@ def main() -> int:
             if done % 25 == 0 or done == len(ipos):
                 print(f"      {done}/{len(ipos)}")
 
+    health_pricing(ipos)
     thr = args.threshold
 
     def _peaked_on_listing_day(i: IPO) -> bool:
@@ -7125,8 +7770,11 @@ def main() -> int:
         print("\n[LLM] Generating investor profiles ...")
         profile_df = llm_investor_profile(freq_df)
 
+    ipl_health_record_pages()
+    health_df = health_frame()
     write_workbook(all_df, df, merged, anchors_df, freq_df, xlsx_path,
-                   tracked_df=tracked_df, profile_df=profile_df)
+                   tracked_df=tracked_df, profile_df=profile_df,
+                   health_df=health_df)
 
     key_note = (("Spelling and suffix variants of one investor share a row; "
                  "different schemes of the same house do not."
@@ -7140,8 +7788,15 @@ def main() -> int:
                   "means IPOPlatform does not list that investor, so the rate "
                   "is unknown rather than perfect.")
 
+    bad_sources = health_problems()
+    health_warning = (
+        f"DATA WARNING — {len(bad_sources)} source(s) need attention "
+        f"({', '.join(r['Source'] for r in bad_sources[:3])}"
+        f"{'…' if len(bad_sources) > 3 else ''}); see the Data Health tab. "
+        if bad_sources else "")
     tabs = [
         ("All IPOs",
+         health_warning +
          f"Every IPO listed {start} .. {end} that the feeds report, NSE and "
          f"BSE SME alike — {len(all_df)} in all, of which {len(winners)} "
          f"cleared {thr:.0f}%. Same two returns as the Gainers tab; "
@@ -7173,6 +7828,14 @@ def main() -> int:
             "many of those cleared the bar. A zero means the investor anchored "
             "nothing in the window, not that it is unknown.",
             tracked_df, None, ["Investor", "Symbols", "Qualified Symbols"], True))
+    tabs.append((
+        "Data Health",
+        "How each data source was served this run. OK = fetched live; WARN = "
+        "fetched but a cross-check failed; DEGRADED / STALE = the live fetch "
+        f"failed and an older copy (<= {HEALTH_STALE_DAYS} days / older) was "
+        "used; FAILED = nothing available. 'Age (days)' is the age of the data "
+        "actually used.",
+        health_df, None, ["Source", "Status"]))
     tabs.append(
         ("Investor Profile",
          f"{len(profiles)} anchor investors, grouped exactly as the Investor "
@@ -7200,6 +7863,12 @@ def main() -> int:
                                "display.width", 200,
                                "display.max_colwidth", 40):
             print(df.to_string(index=False))
+    health_print("DATA HEALTH (final)")
+    if args.strict_health and health_problems():
+        print("--strict-health: exiting 3 because "
+              f"{len(health_problems())} source(s) are not healthy.",
+              file=sys.stderr)
+        return 3
     return 0
 
 
