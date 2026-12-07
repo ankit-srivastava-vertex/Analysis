@@ -409,6 +409,83 @@ def create_individual_dual_chart(all_rs_primary, all_rs_secondary,
     return fig
 
 
+_DUAL_NOTE = """
+<h3>What this tab shows</h3>
+<p>One small chart per sector, each answering the same question from two angles:
+<b>is this sector beating the market, and does the answer change depending on
+<i>which</i> market you measure against?</b> Every panel plots the sector's
+relative strength (RS) against two benchmarks at once. __SECTOR_DESC__</p>
+
+<h3>The two lines</h3>
+<table class="dn">
+ <tr><th style="width:150px">Line</th><th>Measured against</th><th>What it tells you</th></tr>
+ <tr><td><span class="sw" style="background:#1565C0"></span><b>Blue</b></td>
+     <td><b>__P__</b> &mdash; the broad market. Its weight is dominated by large caps.</td>
+     <td>Is the sector beating the market overall? This is the primary line and the one the
+     ranking sheets use.</td></tr>
+ <tr><td><span class="sw" style="background:#EF6C00"></span><b>Orange</b></td>
+     <td><b>__S__</b> &mdash; mid and small caps only (no large caps).</td>
+     <td>Is the sector beating the mid/small-cap segment? A tougher or easier test depending on
+     whether mid/small caps are currently in favour.</td></tr>
+ <tr><td><b>Dashed grey line</b></td><td>Zero</td>
+     <td>Neutral. Above it the sector has outperformed that benchmark; below it, underperformed.</td></tr>
+</table>
+<p><b>Units:</b> a reading of <code>+10</code> means the sector has gained about 10% more than
+that benchmark; <code>&minus;10</code> means about 10% less. Both lines start from the
+same first date on the chart, so the reading is cumulative out/under-performance <i>since that
+date</i>, not a level that means anything on its own.</p>
+
+<h3>How to read a panel</h3>
+<table class="dn">
+ <tr><th>What you see</th><th>What it means</th></tr>
+ <tr><td>Both lines above zero and rising</td>
+     <td><b>Genuine leader.</b> Beating large caps and mid/small caps, and the lead is still
+     widening. The strongest picture.</td></tr>
+ <tr><td>Both lines above zero but flat or falling</td>
+     <td><b>Stale leader.</b> It earned its lead earlier; momentum has gone. Do not chase.</td></tr>
+ <tr><td>Blue above zero, orange below</td>
+     <td>Beats the broad market but lags mid/small caps. The sector is outpaced by the
+     mid/small-cap rally, not weak in absolute terms.</td></tr>
+ <tr><td>Orange above zero, blue below</td>
+     <td>Beats mid/small caps but lags the large-cap-heavy market. Usually a large-cap-led
+     market where mid/small caps are the laggards.</td></tr>
+ <tr><td>Both lines below zero and falling</td>
+     <td><b>Laggard</b> against either yardstick. Avoid.</td></tr>
+ <tr><td>Both lines below zero but turning up</td>
+     <td>Possible early recovery. Confirm on the Stage Analysis tab before acting.</td></tr>
+</table>
+
+<h3>The gap between blue and orange</h3>
+<p>The distance between the two lines is <b>not about the sector</b>. It reflects how
+__P__ and __S__ have performed against <i>each other</i>, so it is similar in every
+panel. <b>Blue above orange</b> means __S__ has outperformed __P__ since the chart
+started (a mid/small-cap-led market); <b>orange above blue</b> means the reverse. What
+differs panel to panel is where the <i>pair</i> sits relative to zero, and that is the
+sector's own story.</p>
+
+<h3>Things to keep in mind</h3>
+<ul>
+ <li><b>Read the slope, not the height.</b> The baseline is the first bar on the chart, so the
+ level shifts if the window start moves. The direction over the last few weeks is the useful
+ part. For a window-independent gate use the <i>Stage Analysis</i> tab's Mansfield RS.</li>
+ <li><b>Each panel has its own vertical scale.</b> Compare the shape and its position against
+ the zero line, not the height of one panel against another.</li>
+ <li><b>All panels share the same date axis.</b> A sector with a short history appears as a
+ short line on a full-width chart.</li>
+ <li>Hover over any line for the exact date and RS value; the legend sits above the first row.</li>
+</ul>
+"""
+
+
+def dual_chart_note(primary_name="Nifty 500", secondary_name="Nifty MidSmall 400",
+                    sector_desc=""):
+    """HTML explanation shown under the per-sector dual-benchmark grid."""
+    return (_DUAL_NOTE
+            .replace("__P__", primary_name)
+            .replace("__S__", secondary_name)
+            .replace("__SECTOR_DESC__", sector_desc))
+
+
 # ─── Output ──────────────────────────────────────────────────────────────────
 
 def save_to_excel(all_rs, all_indices, ranking_df, output_file,
@@ -449,18 +526,23 @@ def save_chart_html(fig, output_file):
 def save_combined_chart_html(sections, output_file):
     """Write multiple figures into ONE tabbed standalone HTML file.
 
-    sections: list of (tab_label, fig).  Plotly.js is loaded once; each
-    figure lives in its own tab panel.  Switching tabs fires a resize so
-    charts that were rendered hidden lay out correctly.
+    sections: list of (tab_label, fig) or (tab_label, fig, note_html).  Plotly.js
+    is loaded once; each figure lives in its own tab panel, with the optional
+    note rendered beneath it.  Switching tabs fires a resize so charts that
+    were rendered hidden lay out correctly.
     """
     panels = []
     buttons = []
-    for i, (label, fig) in enumerate(sections):
+    for i, section in enumerate(sections):
+        label, fig = section[0], section[1]
+        note = section[2] if len(section) > 2 else ""
         div = fig.to_html(
             full_html=False,
             include_plotlyjs=("cdn" if i == 0 else False),
             config={"responsive": True},
         )
+        if note:
+            div += '<div class="tab-note">%s</div>' % note
         active = " active" if i == 0 else ""
         panels.append(
             '<div id="panel-%d" class="tab-panel%s">%s</div>' % (i, active, div)
@@ -487,6 +569,21 @@ def save_combined_chart_html(sections, output_file):
   .tab-btn.active {{ background: #1565C0; color: #fff; border-color: #1565C0; }}
   .tab-panel {{ display: none; }}
   .tab-panel.active {{ display: block; }}
+  .tab-note {{ max-width: 1100px; margin: 8px auto 40px; padding: 4px 24px 18px;
+              font-size: 13px; line-height: 1.6; color: #333;
+              border-top: 2px solid #e0e0e0; }}
+  .tab-note h3 {{ margin: 18px 0 6px; font-size: 15px; color: #1565C0; }}
+  .tab-note p {{ margin: 0 0 8px; }}
+  .tab-note ul {{ margin: 0 0 8px; padding-left: 20px; }}
+  .tab-note li {{ margin-bottom: 4px; }}
+  .tab-note code {{ background: #f2f4f6; border-radius: 3px; padding: 0 4px; }}
+  .tab-note table.dn {{ width: 100%; border-collapse: collapse; font-size: 12.5px;
+                       margin: 6px 0 10px; }}
+  .tab-note table.dn th {{ background: #e3f2fd; border: 1px solid #ccc;
+                          padding: 6px 9px; text-align: left; }}
+  .tab-note table.dn td {{ border: 1px solid #ddd; padding: 5px 9px; vertical-align: top; }}
+  .tab-note .sw {{ display: inline-block; width: 26px; height: 4px; border-radius: 2px;
+                  vertical-align: middle; margin-right: 8px; }}
 </style>
 </head>
 <body>
@@ -626,7 +723,10 @@ def run(constituents_file=None, output_prefix=None):
         fig2 = create_rs_chart(all_rs2, all_indices, benchmark_name=s_name)
         fig3 = create_individual_dual_chart(all_rs, all_rs2, p_name, s_name)
         sections.append(("RS vs %s" % s_name, fig2))
-        sections.append(("Per-CustomSector (%s vs %s)" % (p_name, s_name), fig3))
+        sections.append(("Per-CustomSector (%s vs %s)" % (p_name, s_name), fig3,
+                         dual_chart_note(p_name, s_name,
+                                         "Each sector here is an equal-weighted basket of hand-picked "
+                                         "stocks from <code>index_constituents.json</code>.")))
     else:
         print("  WARN: %s data unavailable; combined chart shows %s only"
               % (s_name, p_name))

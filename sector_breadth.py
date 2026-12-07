@@ -4,9 +4,9 @@ sector_breadth.py — sector-level market breadth for the "Breadth" tab
 
 SUMMARY
 -------
-Renders a standalone HTML page with five sub-tabbed views. Each sub-tab is a
-small-multiples grid holding one separate line chart per NSE sector, plus a
-NIFTY 500 benchmark panel, and carries its own explainer block describing what
+Renders a standalone HTML page with six sub-tabbed views. The first five are
+small-multiples grids holding one separate line chart per NSE sector, plus a
+NIFTY 500 benchmark panel; each carries its own explainer block describing what
 the metric is and how to read it:
 
   1. % stocks above 200-EMA  — primary trend participation
@@ -14,6 +14,40 @@ the metric is and how to read it:
   3. % stocks above 20-EMA   — short-term stretch / timing
   4. New 52-week highs       — leadership expansion
   5. Advance-Decline line    — cumulative net participation
+  6. Valuation               — median / weighted / mean trailing P/E per sector,
+                               then the comparative RS of every sector in a table
+
+The sixth tab is a valuation and relative-strength reference rather than a
+breadth time series. Its P/E section (``_build_pe_panel``) comes from a single
+Tickertape query and covers the same sector set as the other tabs; if no P/E
+data can be fetched or cached the section shows a notice instead.
+
+P/E: three averages are shown side by side because one is misleading.
+  * Median P/E   — the typical stock; immune to outliers; the headline bar.
+  * Weighted P/E — total market cap / total earnings of the profitable members;
+                   what the sector as a whole costs, large caps dominate it.
+  * Mean P/E     — the plain average, computed only over P/E <= PE_CAP because
+                   one micro-cap at P/E 900 would drag a small sector's mean far
+                   above anything its members trade at.
+Loss-making members (P/E missing or <= 0) are excluded from every statistic and
+counted per sector. Source: Tickertape's public screener endpoint (the one
+``fii_stake_tracker`` uses): one paginated query returns ``ttmPe`` and market
+cap for ~5,900 stocks in ~30 calls, matched on the NSE ticker and cached to
+``.cache/tickertape_pe.csv`` for PE_CACHE_HOURS (stale cache is used if a
+refresh fails). It is a snapshot with no history; ``ttmPe`` is trailing, so
+cyclicals look cheapest at the earnings peak; and sectors are not comparable on
+P/E alone (banks structurally trade on low multiples, software on high ones).
+
+Its RS section (comparative RS from Sector Momentum + NSE Sector RS) cannot be
+built here: NSE Sector RS runs after this scenario. ``build_html`` therefore
+writes a placeholder between ``RS_START``/``RS_END`` markers and ``run_all``
+calls ``inject_rs_tables`` once every scenario has finished. Run standalone, the
+placeholder stays and says so. The table is click-to-sort. Comparative RS levels
+are anchored to an arbitrary window start, so only the change is comparable
+across sectors: ``RS Week 4`` is four calendar weeks before ``RS Week 0`` (five
+snapshots, four gaps), hence the 4-week delta, which is also the default sort.
+The level-comparable Mansfield RS table lives in stage_analysis.html (sub-tab
+"Stage Analysis"), built from the same Stage Sectors frame as the workbook.
 
 The three EMA sub-tabs share a fixed 0-100 y-range so sectors stay comparable
 at a glance. The new-highs and A-D sub-tabs autoscale per panel, because a
@@ -80,19 +114,31 @@ Each sub-tab renders its own detailed explainer above the grid (see the
 """
 
 import os
+import re
 import sys
 import math
+import time
 import datetime as dt
+from html import escape as _escape
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import requests
 from plotly.subplots import make_subplots
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from portfolio.premarket_dashboard import compute_sector_breadth  # noqa: E402
+from portfolio.premarket_dashboard import (  # noqa: E402
+    compute_sector_breadth, _fetch_all_sectors, _fetch_nifty500,
+)
+
+# Delimit the part of the Valuation tab that run_all fills in after every
+# scenario has finished (see inject_rs_tables).
+RS_START = "<!--RS_START-->"
+RS_END = "<!--RS_END-->"
 
 # Display window (calendar days). Matches premarket_dashboard's own breadth
 # lookback so both share the identical download window and cache entries.
@@ -429,12 +475,518 @@ function showBreadthTab(i){
 """
 
 
-def build_html(df: pd.DataFrame, out_path: str) -> str:
-    """Render the five sub-tabbed per-sector chart grids to a standalone file.
+# ─── Valuation tab: P/E data ─────────────────────────────────────────────────
 
-    Each sub-tab carries its own explainer block above the grid describing what
-    the metric is, what it measures and how to read it, because every one of
-    these metrics fails silently when misread.
+PE_CACHE_DIR = os.path.join(SCRIPT_DIR, ".cache")
+PE_CACHE = os.path.join(PE_CACHE_DIR, "tickertape_pe.csv")
+PE_CACHE_HOURS = 6
+
+TT_API_URL = "https://api.tickertape.in/screener/query"
+TT_PAGE_SIZE = 200
+TT_DELAY = 0.3
+TT_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                   "AppleWebKit/537.36 (KHTML, like Gecko) "
+                   "Chrome/120.0.0.0 Safari/537.36"),
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+}
+TT_FIELDS = ["sid", "name", "ticker", "mrktCapf", "ttmPe"]
+
+# The simple mean ignores multiples above this; median and weighted P/E do not
+# need a cap (see module docstring).
+PE_CAP = 200.0
+
+# A median off two stocks is an anecdote. Sectors with fewer usable P/Es than
+# this are listed in the table but not charted.
+MIN_PE_STOCKS = 3
+
+PE_COLOUR_NSE, PE_COLOUR_CUSTOM = "#1565c0", "#ef6c00"
+
+
+def _pe_fetch_remote() -> pd.DataFrame:
+    """Page through the whole Tickertape universe, largest market cap first."""
+    sess = requests.Session()
+    sess.headers.update(TT_HEADERS)
+    match = {"mrktCapf": {"g": 0}}
+    rows, offset, total = [], 0, None
+    while True:
+        payload = {"match": match, "sortBy": "mrktCapf", "sortOrder": -1,
+                   "project": TT_FIELDS, "offset": offset, "count": TT_PAGE_SIZE}
+        page = None
+        for attempt in range(3):
+            try:
+                resp = sess.post(TT_API_URL, json=payload, timeout=30)
+                resp.raise_for_status()
+                body = resp.json()
+                if not body.get("success"):
+                    raise RuntimeError("success=false")
+                page = body["data"]
+                break
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(1.5 * (attempt + 1))
+        results = page.get("results", [])
+        if total is None:
+            total = page.get("stats", {}).get("count", 0)
+        for item in results:
+            stock = item.get("stock", {}) or {}
+            ratios = stock.get("advancedRatios", {}) or {}
+            info = stock.get("info", {}) or {}
+            rows.append({
+                "Ticker": str(info.get("ticker") or "").strip().upper(),
+                "Name": info.get("name", ""),
+                "MCapCr": ratios.get("mrktCapf"),
+                "PE": ratios.get("ttmPe"),
+            })
+        if len(results) < TT_PAGE_SIZE or len(rows) >= total:
+            break
+        offset += TT_PAGE_SIZE
+        time.sleep(TT_DELAY)
+
+    df = pd.DataFrame(rows)
+    df = df[df["Ticker"] != ""]
+    # Sorted by market cap descending, so keeping the first duplicate keeps the
+    # main listing when two records share a ticker.
+    return df.drop_duplicates("Ticker", keep="first").reset_index(drop=True)
+
+
+def load_pe_universe(verbose: bool = True) -> pd.DataFrame:
+    """Return Ticker/Name/MCapCr/PE for the listed universe, cached on disk."""
+    fresh = (os.path.exists(PE_CACHE) and
+             (time.time() - os.path.getmtime(PE_CACHE)) < PE_CACHE_HOURS * 3600)
+    if fresh:
+        return pd.read_csv(PE_CACHE)
+    try:
+        if verbose:
+            print("  [pe] Fetching P/E for the listed universe (Tickertape) ...")
+        df = _pe_fetch_remote()
+        if df.empty:
+            raise RuntimeError("empty response")
+        os.makedirs(PE_CACHE_DIR, exist_ok=True)
+        df.to_csv(PE_CACHE, index=False)
+        if verbose:
+            print("  [pe] %d stocks fetched" % len(df))
+        return df
+    except Exception as e:
+        if os.path.exists(PE_CACHE):
+            print("  [pe] Refresh failed (%s); using stale cache" % e)
+            return pd.read_csv(PE_CACHE)
+        print("  [pe] Refresh failed (%s) and no cache; P/E section skipped" % e)
+        return pd.DataFrame()
+
+
+# ─── Valuation tab: P/E statistics ───────────────────────────────────────────
+
+def _pe_stats(symbols, pe_by_sym: pd.DataFrame) -> dict:
+    """P/E statistics for one set of symbols (see module docstring)."""
+    syms = [s for s in symbols if s]
+    matched = pe_by_sym.reindex(syms).dropna(how="all")
+    pe = pd.to_numeric(matched["PE"], errors="coerce")
+    mcap = pd.to_numeric(matched["MCapCr"], errors="coerce")
+    ok = pe.notna() & mcap.notna() & (pe > 0) & (mcap > 0) & np.isfinite(pe)
+    pe_v, mcap_v = pe[ok], mcap[ok]
+    n_valid = int(ok.sum())
+
+    out = {
+        "Members": len(syms),
+        "WithPE": n_valid,
+        "LossMaking": int(len(matched) - n_valid),
+        "NoData": int(len(syms) - len(matched)),
+        "Median": np.nan, "Weighted": np.nan, "Mean": np.nan, "MeanN": 0,
+        "Capped": 0,
+    }
+    if n_valid:
+        out["Median"] = float(pe_v.median())
+        out["Weighted"] = float(mcap_v.sum() / (mcap_v / pe_v).sum())
+        capped = pe_v[pe_v <= PE_CAP]
+        out["Mean"] = float(capped.mean()) if len(capped) else np.nan
+        out["MeanN"] = int(len(capped))
+        out["Capped"] = int(n_valid - len(capped))
+    return out
+
+
+def sector_pe_table(sectors: dict, benchmark_syms, pe_df: pd.DataFrame) -> pd.DataFrame:
+    """One row per sector (plus the NIFTY 500 benchmark), with its P/E stats."""
+    by_sym = pe_df.set_index("Ticker")[["PE", "MCapCr"]]
+    rows = [dict(Sector=BENCHMARK, Group="Benchmark", **_pe_stats(benchmark_syms, by_sym))]
+    for name, syms in sectors.items():
+        group = "Custom" if name.startswith(CUSTOM_PREFIX) else "NSE"
+        rows.append(dict(Sector=name, Group=group, **_pe_stats(syms, by_sym)))
+    df = pd.DataFrame(rows)
+
+    bm = df.loc[df["Sector"] == BENCHMARK, "Median"]
+    bm_med = float(bm.iloc[0]) if len(bm) and pd.notna(bm.iloc[0]) else np.nan
+    df["VsBench%"] = (df["Median"] / bm_med - 1) * 100 if pd.notna(bm_med) else np.nan
+    return df
+
+
+# ─── Valuation tab: P/E rendering ────────────────────────────────────────────
+
+_PE_EXPLAIN = """<b>What it is.</b> The current trailing-twelve-month P/E of each
+sector &mdash; how many rupees the market pays today for one rupee of the
+sector's last-four-quarter profit. Three averages are shown because no single
+one is honest for P/E.
+<b>The three markers.</b> The <b>bar is the median</b>: the typical stock, immune
+to outliers, and the number to read first. The <b>diamond is the weighted P/E</b>:
+total market cap divided by total earnings, so it is the multiple you pay for the
+sector as a whole and large companies dominate it. The <b>cross is the simple
+mean</b>, the plain average most people mean by &ldquo;average P/E&rdquo;, computed
+only over members with P/E &le; __CAP__ because a single P/E of 900 drags a small
+sector's mean far above anything its stocks actually trade at.
+<b>How to read it.</b> Diamond well <i>above</i> the bar = the biggest companies are
+the expensive ones. Diamond well <i>below</i> = the large caps are cheap and the tail
+is where the froth is. Cross far above bar = a few extreme multiples are inflating
+the average. The dashed line is the NIFTY 500 median; bars to its right are at a
+premium to the market.
+<b>Watch out.</b> (1) <b>Do not rank sectors on P/E alone.</b> Banks and NBFCs
+structurally trade on low multiples and software or consumer names on high ones, so
+the useful comparison is a sector against its own normal range &mdash; and our data
+holds today's snapshot only, with no history. (2) P/E is trailing, so cyclicals look
+cheapest at the earnings peak and dearest at the trough. (3) Loss-making members
+have no P/E and are left out; the count is in the table. (4) A sector with few
+usable P/Es is not charted."""
+
+
+def _pe_label(sector: str, row, label_fn) -> str:
+    return "%s (%d/%d)" % (label_fn(sector), row["WithPE"], row["Members"])
+
+
+def _pe_bar_figure(df: pd.DataFrame, bench_median: float, colour: str, label_fn) -> go.Figure:
+    """Horizontal bars (median) with weighted-P/E diamonds and mean-P/E crosses."""
+    d = df[df["WithPE"] >= MIN_PE_STOCKS].sort_values("Median", ascending=True)
+    labels = [_pe_label(r["Sector"], r, label_fn) for _, r in d.iterrows()]
+    custom = d[["Median", "Weighted", "Mean", "WithPE", "Members", "LossMaking",
+                "NoData", "Capped", "VsBench%"]].to_numpy()
+    hover = ("<b>%{y}</b><br>Median P/E: %{customdata[0]:.1f}"
+             "<br>Weighted P/E: %{customdata[1]:.1f}"
+             "<br>Mean P/E (&le; " + str(int(PE_CAP)) + "): %{customdata[2]:.1f}"
+             "<br>vs NIFTY 500 median: %{customdata[8]:+.0f}%"
+             "<br>stocks with P/E: %{customdata[3]:.0f} of %{customdata[4]:.0f}"
+             "<br>loss-making: %{customdata[5]:.0f} &middot; no data: %{customdata[6]:.0f}"
+             " &middot; above cap: %{customdata[7]:.0f}<extra></extra>")
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        y=labels, x=d["Median"], orientation="h", name="Median P/E",
+        marker=dict(color=colour), customdata=custom, hovertemplate=hover,
+        text=["%.1f" % v for v in d["Median"]], textposition="inside",
+        insidetextanchor="end", textfont=dict(color="#ffffff", size=11),
+        cliponaxis=False,
+    ))
+    fig.add_trace(go.Scatter(
+        y=labels, x=d["Weighted"], mode="markers", name="Weighted P/E",
+        marker=dict(symbol="diamond", size=10, color="#212121",
+                    line=dict(color="#fff", width=1)),
+        customdata=custom, hovertemplate=hover,
+    ))
+    fig.add_trace(go.Scatter(
+        y=labels, x=d["Mean"], mode="markers",
+        name="Mean P/E (\u2264 %d)" % int(PE_CAP),
+        marker=dict(symbol="x", size=9, color="#c62828", line=dict(width=2)),
+        customdata=custom, hovertemplate=hover,
+    ))
+    if pd.notna(bench_median):
+        line = dict(color="#757575", width=1.5, dash="dash")
+        fig.add_vline(x=bench_median, line=line)
+        # Legend-only entry: a vline annotation collides with the legend.
+        fig.add_trace(go.Scatter(
+            x=[None], y=[None], mode="lines", line=line,
+            name="NIFTY 500 median %.1f" % bench_median))
+    fig.update_layout(
+        template="plotly_white", height=max(180, 26 * len(d) + 110),
+        margin=dict(l=190, r=50, t=50, b=40), hovermode="closest",
+        xaxis=dict(title="P/E (x)", rangemode="tozero"),
+        # Fixed-width entries: this chart is first laid out inside a hidden tab, where
+        # Plotly measures legend text as ~0px wide and then caches that, so auto-sized
+        # entries overlap once the tab is shown.
+        legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0, font=dict(size=11),
+                    entrywidthmode="pixels", entrywidth=190),
+        bargap=0.35,
+    )
+    return fig
+
+
+def _pe_fmt(v, nd=1):
+    return "&mdash;" if v is None or (isinstance(v, float) and math.isnan(v)) else ("%.*f" % (nd, v))
+
+
+def _pe_table_html(df: pd.DataFrame, label_fn) -> str:
+    d = df.copy()
+    d["_k"] = d["Median"].fillna(-1)
+    d = d.sort_values(["Group", "_k"], ascending=[True, False])
+    group_name = {"Benchmark": "Benchmark", "NSE": "NSE Industry", "Custom": "Curated (C:)"}
+    head = ("<tr><th>Sector</th><th>Group</th><th>Stocks</th><th>With P/E</th>"
+            "<th>Loss-making</th><th>No data</th><th>Median P/E</th>"
+            "<th>Weighted P/E</th><th>Mean P/E (&le; %d)</th><th>Median vs N500</th></tr>"
+            % int(PE_CAP))
+    body = []
+    for _, r in d.iterrows():
+        vs = r["VsBench%"]
+        cls = "" if pd.isna(vs) or r["Group"] == "Benchmark" else (" up" if vs > 0 else " dn")
+        thin = ' class="thin"' if r["WithPE"] < MIN_PE_STOCKS else ""
+        body.append(
+            "<tr%s><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td>"
+            "<td><b>%s</b></td><td>%s</td><td>%s</td><td class=\"%s\">%s</td></tr>"
+            % (thin, label_fn(r["Sector"]), group_name[r["Group"]], r["Members"],
+               r["WithPE"], r["LossMaking"], r["NoData"], _pe_fmt(r["Median"]),
+               _pe_fmt(r["Weighted"]), _pe_fmt(r["Mean"]), cls.strip(),
+               "&mdash;" if pd.isna(vs) or r["Group"] == "Benchmark" else "%+.0f%%" % vs))
+    return '<table class="pe-table">%s%s</table>' % (head, "".join(body))
+
+
+_PE_CSS = """<style>
+ .pe-h{margin:14px 8px 2px;font-size:14px;font-weight:700;color:#0d47a1}
+ .pe-table{border-collapse:collapse;margin:8px 8px 18px;font-size:12px;width:calc(100% - 16px)}
+ .pe-table th{background:#e3f2fd;border:1px solid #ccc;padding:5px 8px;text-align:right}
+ .pe-table th:first-child,.pe-table th:nth-child(2){text-align:left}
+ .pe-table td{border:1px solid #e0e0e0;padding:4px 8px;text-align:right;background:#fff}
+ .pe-table td:first-child,.pe-table td:nth-child(2){text-align:left}
+ .pe-table tr.thin td{color:#9e9e9e}
+ .pe-table td.up{color:#c62828}.pe-table td.dn{color:#2e7d32}
+</style>"""
+
+
+def _build_pe_panel(sectors: dict, benchmark_syms, label_fn=lambda s: s,
+                    verbose: bool = True):
+    """HTML body for the P/E section of the "Valuation" tab, or ``None`` if no P/E data.
+
+    `sectors` maps sector name -> symbols and must already be restricted to the
+    sectors the rest of the page shows, so every tab lists the same set.
+    """
+    pe_df = load_pe_universe(verbose=verbose)
+    if pe_df.empty:
+        return None
+
+    table = sector_pe_table(sectors, benchmark_syms, pe_df)
+    bm = table[table["Sector"] == BENCHMARK].iloc[0]
+    bench_median = bm["Median"]
+
+    if verbose:
+        n_with = int((table[table["Sector"] != BENCHMARK]["WithPE"] >= MIN_PE_STOCKS).sum())
+        print("  [pe] %d of %d sectors have >= %d usable P/Es; NIFTY 500 median %.1f, "
+              "weighted %.1f" % (n_with, len(table) - 1, MIN_PE_STOCKS,
+                                 bench_median, bm["Weighted"]))
+
+    parts = [_PE_CSS, '<div class="explain">%s</div>'
+             % _PE_EXPLAIN.replace("__CAP__", str(int(PE_CAP)))]
+    for group, title, colour in (("NSE", "NSE Industry buckets", PE_COLOUR_NSE),
+                                 ("Custom", "Curated sectors (C:)", PE_COLOUR_CUSTOM)):
+        sub = table[table["Group"] == group]
+        if (sub["WithPE"] >= MIN_PE_STOCKS).sum() == 0:
+            continue
+        fig = _pe_bar_figure(sub, bench_median, colour, label_fn)
+        parts.append('<div class="pe-h">%s &mdash; median P/E</div>' % title)
+        parts.append(fig.to_html(full_html=False, include_plotlyjs=False,
+                                 config={"displaylogo": False}))
+    parts.append('<div class="pe-h">All sectors &mdash; detail</div>')
+    parts.append(_pe_table_html(table, label_fn))
+    return "".join(parts)
+
+
+# ─── Valuation tab: RS table ─────────────────────────────────────────────────
+
+# Sheet column -> header shown, oldest snapshot first so time reads left to right.
+_WEEK_COLS = [("RS Week 4", "4w ago"), ("RS Week 3", "3w ago"),
+              ("RS Week 2", "2w ago"), ("RS Week 1", "1w ago"),
+              ("RS Week 0", "Now")]
+
+_RS_CSS = """<style>
+ .rs-h{margin:22px 8px 2px;font-size:14px;font-weight:700;color:#0d47a1}
+ .rs-sub{margin:0 8px 6px;font-size:12px;line-height:1.55;color:#546e7a}
+ .rs-table{border-collapse:collapse;margin:6px 8px 12px;font-size:12px;width:calc(100% - 16px)}
+ .rs-table th{background:#e3f2fd;border:1px solid #ccc;padding:5px 8px;text-align:right;
+   cursor:pointer;user-select:none;white-space:nowrap}
+ .rs-table th.l,.rs-table td.l{text-align:left}
+ .rs-table th:hover{background:#cfe6fb}
+ .rs-table th[data-asc="1"]::after{content:" \\25B2";font-size:9px}
+ .rs-table th[data-asc="0"]::after{content:" \\25BC";font-size:9px}
+ .rs-table td{border:1px solid #e0e0e0;padding:4px 8px;text-align:right;background:#fff}
+ .rs-table td.l{white-space:normal}
+ .rs-table td.pos{color:#2e7d32;font-weight:600}
+ .rs-table td.neg{color:#c62828;font-weight:600}
+ .rs-table td.mute{color:#9e9e9e}
+</style>"""
+
+_RS_JS = """<script>
+function rsSort(th){
+  var t=th.closest('table'),i=th.cellIndex,asc=th.dataset.asc!=='1';
+  Array.prototype.forEach.call(t.tHead.rows[0].cells,function(c){delete c.dataset.asc;});
+  th.dataset.asc=asc?'1':'0';
+  var rows=Array.prototype.slice.call(t.tBodies[0].rows);
+  rows.sort(function(a,b){
+    var x=a.cells[i].dataset.v,y=b.cells[i].dataset.v;
+    if(x===''&&y==='') return 0;
+    if(x==='') return 1;
+    if(y==='') return -1;
+    var nx=Number(x),ny=Number(y);
+    var r=(isNaN(nx)||isNaN(ny))?x.localeCompare(y):nx-ny;
+    return asc?r:-r;
+  });
+  rows.forEach(function(r){t.tBodies[0].appendChild(r);});
+}
+</script>"""
+
+
+def _cell_esc(v) -> str:
+    return "" if v is None or (isinstance(v, float) and pd.isna(v)) else _escape(str(v))
+
+
+def _num_cell(v, nd=1, signed=True, colour=True) -> str:
+    """Right-aligned numeric cell carrying its raw value for sorting."""
+    if v is None or pd.isna(v):
+        return '<td class="mute" data-v="">&mdash;</td>'
+    v = float(v)
+    txt = ("%+.*f" if signed else "%.*f") % (nd, v)
+    cls = (" pos" if v > 0 else " neg" if v < 0 else "") if colour else ""
+    return '<td class="%s" data-v="%s">%s</td>' % (cls.strip(), v, txt)
+
+
+def _text_cell(v, left=True) -> str:
+    txt = _cell_esc(v)
+    return '<td class="%s" data-v="%s">%s</td>' % ("l" if left else "", txt, txt)
+
+
+def _trend_cell(v) -> str:
+    """Arrow-tagged trend text such as '↑ 8.7' or '↓ 10.8'."""
+    s = _cell_esc(v)
+    if not s:
+        return '<td class="mute" data-v="">&mdash;</td>'
+    num = "".join(ch for ch in s if ch.isdigit() or ch in ".-")
+    try:
+        val = float(num) * (1 if "\u2191" in s else -1)
+    except ValueError:
+        val = ""
+    cls = "pos" if "\u2191" in s else "neg" if "\u2193" in s else ""
+    return '<td class="%s" data-v="%s">%s</td>' % (cls, val, s)
+
+
+def _rs_header(cols) -> str:
+    cells = "".join('<th class="%s" onclick="rsSort(this)">%s</th>' % ("l" if left else "", label)
+                    for label, left in cols)
+    return "<thead><tr>%s</tr></thead>" % cells
+
+
+def _comparative_table(rank_df) -> str:
+    """Comparative RS per sector from the merged ``Sector RS Ranking`` sheet."""
+    if rank_df is None or len(rank_df) == 0:
+        return ('<div class="rs-sub">Sector Momentum / NSE Sector RS did not run, so '
+                'comparative RS is unavailable.</div>')
+
+    df = rank_df.copy()
+    for col, _ in _WEEK_COLS:
+        df[col] = pd.to_numeric(df.get(col), errors="coerce")
+    df["_d4"] = df["RS Week 0"] - df["RS Week 4"]
+    df["_src"] = df["Source"].map({"NSE Official": 0, "Custom Sector": 1}).fillna(2)
+    df = df.sort_values(["_src", "_d4"], ascending=[True, False], na_position="last")
+
+    cols = ([("Source", True), ("Sector", True)] + [(lab, False) for _, lab in _WEEK_COLS]
+            + [("&Delta;4w", False), ("10D trend", True), ("20D trend", True),
+               ("Status", True)])
+    rows = []
+    for _, r in df.iterrows():
+        weeks = "".join(_num_cell(r[c], 1) for c, _ in _WEEK_COLS)
+        rows.append("<tr>%s%s%s%s%s%s%s</tr>" % (
+            _text_cell(r.get("Source")), _text_cell(r.get("Sector")), weeks,
+            _num_cell(r["_d4"], 1), _trend_cell(r.get("10D Trend")),
+            _trend_cell(r.get("20D Trend")), _text_cell(r.get("RS Status"))))
+    return ('<table class="rs-table" id="rs-comparative">%s<tbody>%s</tbody></table>'
+            % (_rs_header(cols), "".join(rows)))
+
+
+def _build_rs_html(rank_df) -> str:
+    """HTML for the comparative-RS section, including styles and the sort script."""
+    n_rank = 0 if rank_df is None else len(rank_df)
+    return "".join([
+        _RS_CSS, _RS_JS,
+        '<div class="rs-h" id="val-comparative">Comparative RS &mdash; Sector Momentum + NSE '
+        'Sector RS (%d sectors)</div>' % n_rank,
+        '<div class="rs-sub"><b>What it is.</b> Each sector&rsquo;s cumulative out- or '
+        'under-performance against the NIFTY 500 since the chart window began, sampled '
+        'weekly (0 = in line). <b>The level is anchored to an arbitrary start date, so do not '
+        'compare it across sectors; compare the change.</b> &Delta;4w = Now &minus; 4w ago, '
+        'where the baseline cancels. Sorted within each source by &Delta;4w, not by level. '
+        'The 10D and 20D trends are the same change over 10 and 20 sessions; agreement '
+        'between them is confirmation. For the level-comparable Mansfield RS of every '
+        'sector, see the <b>Stage Analysis</b> tab &rarr; <b>Stage Analysis</b> sub-tab. '
+        'Click any header to re-sort.</div>',
+        _comparative_table(rank_df),
+    ])
+
+
+# ─── Valuation tab: assembly ─────────────────────────────────────────────────
+
+_VAL_NAV = (
+    '<div class="val-nav">Jump to: '
+    '<button onclick="valJump(\'val-pe\')">P/E by sector</button>'
+    '<button onclick="valJump(\'val-comparative\')">Comparative RS</button></div>'
+    '<style>.val-nav{margin:6px 8px 2px;font-size:12px;color:#546e7a}'
+    '.val-nav button{margin-left:6px;padding:3px 10px;border:1px solid #b0bec5;'
+    'background:#fff;border-radius:12px;cursor:pointer;font-size:12px;color:#1565c0}'
+    '.val-nav button:hover{background:#e3f2fd}</style>'
+    '<script>function valJump(id){var e=document.getElementById(id);'
+    'if(e){e.scrollIntoView({behavior:"smooth",block:"start"});}}</script>'
+)
+
+
+def _rs_placeholder() -> str:
+    """Marker block standing in for the RS table until run_all injects it."""
+    return (RS_START
+            + '<div class="rs-pending explain" id="val-comparative"><b>RS table not built.</b> '
+            'It needs the Sector Momentum and NSE Sector RS scenarios, so it is filled in '
+            'by <code>run_all.py</code> after every scenario finishes. This page was '
+            'generated on its own.</div>'
+            + RS_END)
+
+
+def inject_rs_tables(html_path: str, rank_df) -> bool:
+    """Replace the RS placeholder in a finished breadth page with the comparative-RS table.
+
+    `rank_df` is the merged ``Sector RS Ranking`` sheet; ``None`` (its scenarios
+    were skipped or failed) renders a notice instead. Returns ``False`` and
+    leaves the file untouched if the markers are missing.
+    """
+    with open(html_path, encoding="utf-8") as fh:
+        doc = fh.read()
+    pattern = re.compile(re.escape(RS_START) + r".*?" + re.escape(RS_END), re.DOTALL)
+    if not pattern.search(doc):
+        print("  [breadth] RS placeholder not found in %s; table not injected"
+              % os.path.basename(html_path))
+        return False
+    block = RS_START + _build_rs_html(rank_df) + RS_END
+    doc = pattern.sub(lambda _m: block, doc, count=1)
+    with open(html_path, "w", encoding="utf-8") as fh:
+        fh.write(doc)
+    return True
+
+
+def _pe_panel_body(df: pd.DataFrame) -> str | None:
+    """HTML for the P/E section of the Valuation sub-tab, restricted to the sectors in `df`.
+
+    Never raises: a P/E failure must not take the breadth charts down with it.
+    """
+    try:
+        shown = set(df["Sector"].unique()) - {BENCHMARK}
+        sectors = {k: v for k, v in
+                   _fetch_all_sectors(min_stocks=MIN_SECTOR_STOCKS).items()
+                   if k in shown}
+        return _build_pe_panel(sectors, _fetch_nifty500(),
+                               label_fn=lambda s: SHORT_NAMES.get(s, s))
+    except Exception as e:
+        print("  [pe] Valuation tab skipped (%s: %s)" % (type(e).__name__, e))
+        return None
+
+
+def build_html(df: pd.DataFrame, out_path: str) -> str:
+    """Render the six sub-tabbed views to a standalone file.
+
+    Tabs 1-5 are per-sector chart grids; each carries its own explainer block
+    above the grid describing what the metric is, what it measures and how to
+    read it, because every one of these metrics fails silently when misread.
+    Tab 6 (Valuation) is always present: the sector P/E snapshot (see
+    ``_build_pe_panel``) followed by an RS placeholder that ``inject_rs_tables``
+    replaces once the Sector RS scenarios have run.
     """
     df = _prepare(df)
     buttons, panels = [], []
@@ -448,6 +1000,15 @@ def build_html(df: pd.DataFrame, out_path: str) -> str:
                        % (active, i, label))
         panels.append('<div class="subtab-panel%s"><div class="explain">%s</div>%s</div>'
                       % (active, explain, div))
+
+    pe_body = _pe_panel_body(df) or (
+        '<div class="explain"><b>P/E unavailable.</b> The Tickertape query failed and no '
+        'cached copy exists, so the valuation charts are skipped this run.</div>')
+    i = len(PANELS)
+    buttons.append('<button class="subtab-btn" onclick="showBreadthTab(%d)">'
+                   'Valuation</button>' % i)
+    panels.append('<div class="subtab-panel">%s<div id="val-pe">%s</div>%s</div>'
+                  % (_VAL_NAV, pe_body, _rs_placeholder()))
 
     sizes = df.groupby("Sector")["Members"].last()
     sec_sizes = sizes.drop(labels=[BENCHMARK], errors="ignore")

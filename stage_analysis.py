@@ -346,10 +346,12 @@ OUTPUT (default prefix: stage_analysis)
     Stage Sectors      — every sector, current stage, Mansfield RS, ranked
     Stage Stocks       — stocks inside Stage-2 sectors, ranked
     Stage Transitions  — every stage change at the latest completed week
-- stage_analysis.html   — 3 sub-tabs:
+- stage_analysis.html   — 4 sub-tabs:
     1. Sector Stage Heatmap  — sectors x weeks, cell coloured by stage
     2. Market Stage Mix      — % of sectors in each stage over time
     3. Sector Mansfield RS   — RS lines, zero = in line with Nifty 500
+    4. Stage Analysis        — every sector in a click-to-sort table: stage, sub-stage,
+                               Mansfield RS, RS rising, weeks in stage, action, warnings
 
 USAGE
 -----
@@ -374,6 +376,7 @@ import sys
 import argparse
 import datetime as dt
 import math
+from html import escape as html_escape
 
 import numpy as np
 import pandas as pd
@@ -1600,7 +1603,7 @@ columns you need are:</p>
 &middot; <b><code>RS Week 2</code></b> &middot; <b><code>RS Week 3</code></b>
 &middot; <b><code>RS Week 4</code></b> &middot; <code>10D Trend</code> &middot; <code>20D Trend</code>
 &middot; <code>RS Status</code> &middot; <code>Change %</code></p>
-<p><code>RS Week 0</code> = today. <code>RS Week 4</code> = five weeks ago. The sheet arrives
+<p><code>RS Week 0</code> = today. <code>RS Week 4</code> = four weeks ago. The sheet arrives
 <b>sorted by <code>RS Week 0</code> descending</b>.</p>
 
 <h4>Do NOT just take the top of the sheet</h4>
@@ -1609,8 +1612,8 @@ start, so it is a <b>record of the past</b>, not a statement about now. Worse, t
 baskets each start on the first date their constituents all have data, so two rows in the
 <code>Custom Sector</code> block may not even share a baseline.</p>
 
-<h4>The actual rule: use the 5-week delta</h4>
-<p class="eq">&Delta;<sub>5w</sub> = <code>RS Week 0</code> &minus; <code>RS Week 4</code></p>
+<h4>The actual rule: use the 4-week delta</h4>
+<p class="eq">&Delta;<sub>4w</sub> = <code>RS Week 0</code> &minus; <code>RS Week 4</code></p>
 <p><b>The arbitrary baseline cancels in the subtraction.</b> That single arithmetic step makes
 the number window-independent and genuinely comparable across every row on the sheet. This is
 the column you sort on.</p>
@@ -1619,10 +1622,10 @@ the column you sort on.</p>
 <p>Keep a sector only if <b>all three</b> hold:</p>
 <ol>
  <li><code>RS Week 0</code> <b>&gt; 0</b> &mdash; it is ahead of Nifty 500, not behind it</li>
- <li><b>&Delta;<sub>5w</sub> &gt; 0</b> &mdash; the lead is <i>still widening</i></li>
+ <li><b>&Delta;<sub>4w</sub> &gt; 0</b> &mdash; the lead is <i>still widening</i></li>
  <li><code>20D Trend</code> shows <b>&uarr;</b> &mdash; independent 20-day confirmation</li>
 </ol>
-<p>Then sort the survivors by &Delta;<sub>5w</sub> descending and take the <b>top 4&ndash;6</b>.</p>
+<p>Then sort the survivors by &Delta;<sub>4w</sub> descending and take the <b>top 4&ndash;6</b>.</p>
 <p><code>10D Trend</code> is a tie-breaker, not a filter. It is the same calculation over a
 shorter window, so it turns first. <code>10D</code> and <code>20D</code> both <b>&uarr;</b>
 means the lead is widening and still accelerating &mdash; prefer these. <code>10D</code>
@@ -1633,7 +1636,7 @@ The reverse (<code>10D</code> <b>&uarr;</b>, <code>20D</code> <b>&darr;</b>) is 
 
 <h4>Reading it &mdash; illustrative numbers</h4>
 <table class="rt">
- <tr><th>Sector</th><th>Wk4</th><th>Wk3</th><th>Wk2</th><th>Wk1</th><th>Wk0</th><th>&Delta;5w</th><th>Verdict</th></tr>
+ <tr><th>Sector</th><th>Wk4</th><th>Wk3</th><th>Wk2</th><th>Wk1</th><th>Wk0</th><th>&Delta;4w</th><th>Verdict</th></tr>
  <tr><td>Nifty Capital Goods</td><td>+2.1</td><td>+3.4</td><td>+5.0</td><td>+6.2</td><td><b>+8.1</b></td><td><b>+6.0</b></td>
      <td class="ok">Shortlist &mdash; modest level, steepest climb</td></tr>
  <tr><td>Nifty Pharma</td><td>+19.4</td><td>+19.1</td><td>+18.8</td><td>+18.5</td><td><b>+18.2</b></td><td><b>&minus;1.2</b></td>
@@ -1644,7 +1647,7 @@ The reverse (<code>10D</code> <b>&uarr;</b>, <code>20D</code> <b>&darr;</b>) is 
      <td class="no">Reject &mdash; below zero and going nowhere</td></tr>
 </table>
 <p>Pharma is the whole point of the exercise. Sorted by <code>RS Week 0</code> it is your #1
-sector. Read left-to-right, it has been losing ground for five straight weeks.</p>
+sector. Read left-to-right, it has been losing ground for four straight weeks.</p>
 
 <h4>The <code>Source</code> column</h4>
 <p>Do this <b>within</b> each <code>Source</code> group, not across it:</p>
@@ -1675,7 +1678,7 @@ one is buried at row 40, that is your answer already.</p>
      <td>The price/Nifty-500 ratio is above its own 52-week average &mdash; outperforming
      <i>right now</i>, on a self-anchoring baseline</td></tr>
  <tr><td><b><code>RS Rising</code></b></td><td><b>TRUE</b></td>
-     <td>Set at <code>stage_analysis.py:1116</code> as &ldquo;RS now &gt; RS five weeks ago&rdquo;</td></tr>
+     <td>Set in <code>_profile()</code> as &ldquo;RS now &gt; RS four weeks ago&rdquo;</td></tr>
  <tr><td><b><code>Action</code></b></td><td>starts with <b>BUY</b> or <b>HOLD</b></td>
      <td>The verdict, already gated on RS</td></tr>
 </table>
@@ -1715,11 +1718,11 @@ from a high = the fade, whatever the level.</p>
 <h3>Putting Step 1 and Step 2 together</h3>
 <table class="rt">
  <tr><th>Step 1 (Sector RS Ranking)</th><th>Step 2 (Stage Sectors)</th><th>What it is</th><th>Do</th></tr>
- <tr><td>RS Wk0 &gt; 0, &Delta;5w &gt; 0</td><td>Stage 2, Mansfield &gt; 0, RS Rising TRUE</td>
+ <tr><td>RS Wk0 &gt; 0, &Delta;4w &gt; 0</td><td>Stage 2, Mansfield &gt; 0, RS Rising TRUE</td>
      <td><b>Confirmed leader</b></td><td class="ok">Go to Stage Stocks</td></tr>
- <tr><td>RS Wk0 <b>high</b>, &Delta;5w &le; 0</td><td>Mansfield &le; 0 <b>or</b> RS Rising FALSE</td>
+ <tr><td>RS Wk0 <b>high</b>, &Delta;4w &le; 0</td><td>Mansfield &le; 0 <b>or</b> RS Rising FALSE</td>
      <td><b>Stale leader</b> &mdash; the Pharma row above</td><td class="no">Skip. This is the exact trap</td></tr>
- <tr><td>RS Wk0 &lt; 0 or ~0, &Delta;5w &gt; 0</td><td>Stage 2 (or 1B), Mansfield &gt; 0, Rising TRUE</td>
+ <tr><td>RS Wk0 &lt; 0 or ~0, &Delta;4w &gt; 0</td><td>Stage 2 (or 1B), Mansfield &gt; 0, Rising TRUE</td>
      <td><b>Emerging leader</b> &mdash; turning up, has not recouped the window deficit yet</td>
      <td class="warn">Best risk/reward. Size small, watch <code>Sub</code> for 1B&rarr;2A</td></tr>
  <tr><td>RS Wk0 &gt; 0</td><td>Stage 3 or 4</td>
@@ -1855,9 +1858,113 @@ function showStageTab(i){
 """
 
 
+def _num_td(v, nd=1, signed=True, colour=True) -> str:
+    """Right-aligned numeric cell carrying its raw value for click-to-sort."""
+    if v is None or pd.isna(v):
+        return '<td class="mute" data-v="">&mdash;</td>'
+    v = float(v)
+    txt = ("%+.*f" if signed else "%.*f") % (nd, v)
+    cls = ("pos" if v > 0 else "neg" if v < 0 else "") if colour else ""
+    return '<td class="%s" data-v="%s">%s</td>' % (cls, v, txt)
+
+
+def _text_td(v, cls: str = "l") -> str:
+    txt = "" if v is None or (isinstance(v, float) and pd.isna(v)) else html_escape(str(v))
+    return '<td class="%s" data-v="%s">%s</td>' % (cls, txt, txt)
+
+
+_STAGE_TABLE_CSS = """<style>
+ .st-sub{margin:4px 8px 8px;font-size:12px;line-height:1.55;color:#546e7a}
+ .st-table{border-collapse:collapse;margin:6px 8px 12px;font-size:12px;width:calc(100% - 16px)}
+ .st-table th{background:#e3f2fd;border:1px solid #ccc;padding:5px 8px;text-align:right;
+   cursor:pointer;user-select:none;white-space:nowrap}
+ .st-table th.l,.st-table td.l{text-align:left}
+ .st-table th:hover{background:#cfe6fb}
+ .st-table th[data-asc="1"]::after{content:" \\25B2";font-size:9px}
+ .st-table th[data-asc="0"]::after{content:" \\25BC";font-size:9px}
+ .st-table td{border:1px solid #e0e0e0;padding:4px 8px;text-align:right;background:#fff}
+ .st-table td.pos{color:#2e7d32;font-weight:600}
+ .st-table td.neg{color:#c62828;font-weight:600}
+ .st-table td.mute{color:#9e9e9e}
+ .st-chip{display:inline-block;padding:1px 7px;border-radius:9px;color:#fff;font-weight:600;font-size:11px}
+</style>"""
+
+_STAGE_TABLE_JS = """<script>
+function stSort(th){
+  var t=th.closest('table'),i=th.cellIndex,asc=th.dataset.asc!=='1';
+  Array.prototype.forEach.call(t.tHead.rows[0].cells,function(c){delete c.dataset.asc;});
+  th.dataset.asc=asc?'1':'0';
+  var rows=Array.prototype.slice.call(t.tBodies[0].rows);
+  rows.sort(function(a,b){
+    var x=a.cells[i].dataset.v,y=b.cells[i].dataset.v;
+    if(x===''&&y==='') return 0;
+    if(x==='') return 1;
+    if(y==='') return -1;
+    var nx=Number(x),ny=Number(y);
+    var r=(isNaN(nx)||isNaN(ny))?x.localeCompare(y):nx-ny;
+    return asc?r:-r;
+  });
+  rows.forEach(function(r){t.tBodies[0].appendChild(r);});
+}
+</script>"""
+
+
+def _stage_table_html(sector_df: pd.DataFrame) -> str:
+    """Click-to-sort table of every sector's stage and Mansfield RS.
+
+    Built from the same frame as the ``Stage Sectors`` sheet, so the page and
+    the workbook cannot disagree. Initial order is the sheet's: Stage 2 first,
+    then Mansfield RS descending.
+    """
+    cols = [("Rank", False), ("Sector", True), ("Group", True), ("Stage", True),
+            ("Sub", True), ("Mansfield RS", False), ("RS rising", True),
+            ("Weeks in stage", False), ("Action", True), ("Warnings", True)]
+    head = "".join('<th class="%s" onclick="stSort(this)">%s</th>' % ("l" if left else "", lab)
+                   for lab, left in cols)
+    rows = []
+    for _, r in sector_df.iterrows():
+        sector = str(r.get("Sector", ""))
+        group = "Curated (C:)" if sector.startswith("C: ") else "NSE Industry"
+        stage_name = str(r.get("Stage Name", ""))
+        stage_no = int(stage_name[0]) if stage_name[:1].isdigit() else 0
+        chip = '<span class="st-chip" style="background:%s">%s</span>' % (
+            STAGE_COLORS.get(stage_no, "#9e9e9e"), html_escape(stage_name))
+        rising = r.get("RS Rising")
+        rising_txt = "&mdash;" if pd.isna(rising) else ("Yes" if bool(rising) else "No")
+        rising_cls = "mute" if pd.isna(rising) else ("pos" if bool(rising) else "neg")
+        cells = [
+            _num_td(r.get("Rank"), 0, signed=False, colour=False),
+            _text_td(sector),
+            _text_td(group),
+            '<td class="l" data-v="%s">%s</td>' % (html_escape(stage_name), chip),
+            _text_td(r.get("Sub")),
+            _num_td(r.get("Mansfield RS"), 1),
+            '<td class="l %s" data-v="%s">%s</td>' % (rising_cls, rising_txt, rising_txt),
+            _num_td(r.get("Weeks in Stage"), 0, signed=False, colour=False),
+            _text_td(r.get("Action")),
+            _text_td(r.get("Warnings")),
+        ]
+        rows.append("<tr>%s</tr>" % "".join(cells))
+    return (_STAGE_TABLE_CSS + _STAGE_TABLE_JS
+            + '<div class="st-sub"><b>Mansfield RS &mdash; %d sectors.</b> Weekly sector price '
+              'divided by the NIFTY 500, compared with its own 52-week average: <b>0 = matched '
+              'the market over the past year</b>, above 0 = outperforming, below 0 = lagging. '
+              'The zero line means the same thing every day, so the level is comparable across '
+              'sectors. <b>RS rising</b> = higher than four weeks ago. Ordered as in the '
+              'Stage Sectors sheet: Stage 2 first, then by Mansfield RS. Click any header to '
+              're-sort.</div>' % len(sector_df)
+            + '<table class="st-table"><thead><tr>%s</tr></thead><tbody>%s</tbody></table>'
+              % (head, "".join(rows)))
+
+
 def build_html(sectors: list, mat: pd.DataFrame, as_of, out_path: str,
-               n_stocks: int) -> str:
-    """Render the three sub-tabbed stage views to a standalone HTML file."""
+               n_stocks: int, sector_df: pd.DataFrame | None = None) -> str:
+    """Render the sub-tabbed stage views to a standalone HTML file.
+
+    Three chart sub-tabs always render. When `sector_df` (the Stage Sectors
+    sheet) is given, a fourth "Stage Analysis" sub-tab adds the sortable
+    sector table.
+    """
     figs = [
         ("Sector Stage Heatmap", _heatmap_figure(mat)),
         ("Market Stage Mix", _mix_figure(mat)),
@@ -1872,6 +1979,11 @@ def build_html(sectors: list, mat: pd.DataFrame, as_of, out_path: str,
         buttons.append('<button class="subtab-btn%s" onclick="showStageTab(%d)">%s</button>'
                        % (active, i, label))
         panels.append('<div class="subtab-panel%s">%s</div>' % (active, div))
+
+    if sector_df is not None and len(sector_df):
+        buttons.append('<button class="subtab-btn" onclick="showStageTab(%d)">'
+                       'Stage Analysis</button>' % len(figs))
+        panels.append('<div class="subtab-panel">%s</div>' % _stage_table_html(sector_df))
 
     counts = pd.Series([r["Stage"] for r in sectors]).value_counts()
     mix = " · ".join("%d in Stage %d" % (int(counts.get(s, 0)), s) for s in (2, 1, 3, 4))
@@ -2189,7 +2301,8 @@ def run(output_prefix: str | None = None,
     mat = _stage_matrix([r for r in sectors
                          if r["Name"] in list(sector_df["Sector"])])
     mat = mat.reindex(columns=list(sector_df["Sector"]))
-    html_path = build_html(sectors, mat, as_of, prefix + ".html", len(stocks))
+    html_path = build_html(sectors, mat, as_of, prefix + ".html", len(stocks),
+                           sector_df=sector_df)
 
     if write_excel:
         xlsx = prefix + ".xlsx"

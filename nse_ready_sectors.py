@@ -96,7 +96,7 @@ import pandas as pd
 import requests
 
 from sector_momentum import (
-    compute_rs, create_rs_chart, create_individual_dual_chart,
+    compute_rs, create_rs_chart, create_individual_dual_chart, dual_chart_note,
     save_combined_chart_html, save_to_excel, rs_trend_label, TREND_WINDOWS,
     BASE_VALUE,
 )
@@ -547,7 +547,10 @@ def run(output_prefix=None):
         fig2 = create_rs_chart(all_rs2, all_indices, benchmark_name=s_disp)
         fig3 = create_individual_dual_chart(all_rs, all_rs2, p_disp, s_disp)
         sections.append(("RS vs %s" % s_disp, fig2))
-        sections.append(("Per-Sector (%s vs %s)" % (p_disp, s_disp), fig3))
+        sections.append(("Per-Sector (%s vs %s)" % (p_disp, s_disp), fig3,
+                         dual_chart_note(p_disp, s_disp,
+                                         "Each sector here is an official NSE sectoral index "
+                                         "(free-float weighted), so the lines are the true index RS.")))
     else:
         print("  WARN: %s data unavailable; combined chart shows %s only"
               % (s_disp, p_disp))

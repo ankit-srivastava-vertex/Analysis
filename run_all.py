@@ -513,7 +513,10 @@ def run_sector_breadth():
     """Run sector-level market breadth. Returns empty sheets + chart path.
 
     Chart-only by design (no Excel output requested), so the sheets dict is
-    always empty and only the HTML feeds the "Breadth" tab.
+    always empty and only the HTML feeds the "Breadth" tab. The page leaves a
+    placeholder for the Valuation sub-tab's comparative-RS table; `main()` fills
+    it via `sector_breadth.inject_rs_tables` once the Sector RS scenarios have
+    produced their sheets.
     """
     from sector_breadth import run as breadth_run
     prefix = os.path.join(SCRIPT_DIR, "sector_breadth")
@@ -806,6 +809,22 @@ def main():
     else:
         unified_excel_path = None
         print("  No unified Excel data to write.")
+
+    # The Breadth tab's Valuation sub-tab shows the comparative-RS table. It
+    # needs the merged Sector RS Ranking, which only exists once every scenario
+    # has finished, so it is injected now rather than built inside the scenario.
+    breadth_chart = results.get("sector_breadth", ({}, None))[1]
+    if breadth_chart and os.path.exists(breadth_chart):
+        try:
+            from sector_breadth import inject_rs_tables
+            ok = inject_rs_tables(breadth_chart,
+                                  unified_sheets.get("Sector RS Ranking"))
+            if ok:
+                print("  \u2713 RS table added to the Breadth tab (Valuation)")
+        except Exception as e:
+            errors.append("breadth RS table: %s" % e)
+            print("  \u2717 Breadth RS table FAILED: %s" % e)
+            traceback.print_exc()
 
     # ── Build Combined Chart ─────────────────────────────────────────
     combined_chart_path = build_combined_chart(chart_files)

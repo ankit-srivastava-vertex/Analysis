@@ -11,9 +11,6 @@ Public surface:
         DataFrame[Open,High,Low,Close,Volume] indexed by Timestamp.
   - angel_download_many(tickers, start, end, max_workers=RATE_LIMIT_PER_SEC) -> dict
         Bulk fetch, rate-limit safe.
-  - angel_quotes(tickers, mode="FULL") -> dict
-        Batched snapshot quotes (<=50 tokens per request), including
-        split/bonus-adjusted 52-week high and low.
   - get_angel_session() -> (api_key, jwt_token)  (lazy, auto-relogin)
   - refresh_token(force=False) -> bool
   - INDEX_OVERRIDES: dict of synthetic index tickers → (exch, token, name)
@@ -695,27 +692,13 @@ def _angel_download_raw(ticker: str,
 
     frames = []
     win_end = end_d
-    empty_streak = 0
-    failed = False
     for _ in range(_MAX_CHUNKS):
         win_start = max(start_d, win_end - datetime.timedelta(days=cap - 1))
-        df, ok = _angel_fetch_window_ex(ticker, win_start, win_end,
-                                        interval_const, retries)
-        if not ok:
-            # A failed call says nothing about whether older bars exist. Keep
-            # walking back and flag the result so the cache does not record a
-            # head watermark that would make this truncation permanent.
-            failed = True
-            empty_streak = 0
-        elif df is not None and not df.empty:
+        df = _angel_fetch_window(ticker, win_start, win_end, interval_const, retries)
+        if df is not None and not df.empty:
             frames.append(df)
-            empty_streak = 0
-        else:
-            # A genuinely empty window can be a trading suspension, so require
-            # two in a row before concluding history has ended.
-            empty_streak += 1
-            if frames and empty_streak >= 2:
-                break
+        elif frames:
+            break  # walked past the start of available history
         if win_start <= start_d:
             break
         win_end = win_start - datetime.timedelta(days=1)
@@ -723,10 +706,7 @@ def _angel_download_raw(ticker: str,
     if not frames:
         return _empty_df()
     out = pd.concat(frames).sort_index()
-    out = out[~out.index.duplicated(keep="last")]
-    if failed:
-        out.attrs["incomplete"] = True
-    return out
+    return out[~out.index.duplicated(keep="last")]
 
 
 def _angel_fetch_window(ticker: str,
@@ -735,28 +715,12 @@ def _angel_fetch_window(ticker: str,
                         interval_const: str,
                         retries: int = 2) -> pd.DataFrame:
     """One getCandleData call for a window already within Angel's span cap."""
-    return _angel_fetch_window_ex(ticker, start, end, interval_const, retries)[0]
-
-
-def _angel_fetch_window_ex(ticker: str,
-                        start,
-                        end,
-                        interval_const: str,
-                        retries: int = 2):
-    """One getCandleData call, as ``(frame, ok)``.
-
-    ``ok`` is True when the vendor answered, even if it answered with no bars.
-    It is False when the call failed (timeout, rate limit, auth, bad response).
-    Callers need that distinction: an empty answer means there is no data for
-    the window, whereas a failure means nothing at all and must not be read as
-    the end of available history.
-    """
     fromdate = _to_date_str(start)
     todate = _to_date_str(end).replace("09:15", "15:30")
 
     exch, tok = _parse_ticker(ticker)
     if not tok:
-        return _empty_df(), False
+        return _empty_df()
 
     historicParam = {
         "exchange":    exch,
@@ -780,20 +744,20 @@ def _angel_fetch_window_ex(ticker: str,
                     if attempt < retries:
                         time.sleep(0.3)
                         continue
-                    return _empty_df(), False
+                    return _empty_df()
             except Exception:
                 if attempt < retries:
                     time.sleep(0.5 * (attempt + 1)
                                + random.uniform(0.0, 0.25))
                     continue
-                return _empty_df(), False
+                return _empty_df()
 
             if resp is None or not isinstance(resp, dict):
                 if attempt < retries:
                     time.sleep(0.5 * (attempt + 1)
                                + random.uniform(0.0, 0.25))
                     continue
-                return _empty_df(), False
+                return _empty_df()
 
             if not resp.get("status"):
                 err_code = str(resp.get("errorcode", "")).upper()
@@ -807,7 +771,7 @@ def _angel_fetch_window_ex(ticker: str,
                         time.sleep((1.5 ** attempt)
                                    + random.uniform(0.0, 0.5))
                         continue
-                    return _empty_df(), False
+                    return _empty_df()
                 # Auth error — refresh token first, then full re-login
                 if (_is_auth_error_msg(err_code + " " + err_msg)
                         and attempt < retries):
@@ -817,22 +781,22 @@ def _angel_fetch_window_ex(ticker: str,
                     time.sleep(0.5 * (attempt + 1)
                                + random.uniform(0.0, 0.25))
                     continue
-                return _empty_df(), False
+                return _empty_df()
 
             data = resp.get("data") or []
             _rate_limiter.report_success()
             if not data:
-                return _empty_df(), True          # vendor answered: no bars here
+                return _empty_df()
             df = pd.DataFrame(
                 data, columns=["Date", "Open", "High", "Low", "Close", "Volume"],
             )
             df["Date"] = pd.to_datetime(df["Date"]).dt.tz_localize(None)
             df = df.set_index("Date").sort_index()
             df = df[~df.index.duplicated(keep="last")]
-            return df, True
+            return df
         finally:
             _rate_limiter.release()
-    return _empty_df(), False
+    return _empty_df()
 
 
 def angel_download_many(tickers,
@@ -870,103 +834,6 @@ def angel_download_many(tickers,
             if done % 50 == 0 or done == len(futs):
                 print("    %d/%d (%.1fs, usable=%d)"
                       % (done, len(futs), time.time() - t0, len(out)))
-    return out
-
-
-# Angel rejects a quote request carrying more than 50 tokens with AB4029;
-# well past that the WAF returns an HTML error page instead of JSON.
-QUOTE_BATCH_MAX = 50
-
-
-def angel_quotes(tickers, mode: str = "FULL", retries: int = 2) -> dict:
-    """Batched market-data snapshot. Returns {ticker: quote dict}.
-
-    Where angel_download spends one getCandleData call per symbol, this uses
-    getMarketData, which accepts up to QUOTE_BATCH_MAX tokens per request
-    across all exchanges combined. FULL mode includes '52WeekHigh' and
-    '52WeekLow' (adjusted for splits and bonuses, matching the candle series),
-    so a whole-market level screen costs ~54 requests rather than ~2,700.
-
-    Tickers that fail to resolve, or that Angel returns as unfetched, are
-    omitted rather than reported with null values.
-    """
-    out = {}
-    if not tickers:
-        return out
-    _load_scrip_master()
-
-    # Keyed by (exchange, token) because the same token can exist on NSE and BSE.
-    owner = {}
-    pending = []
-    for t in tickers:
-        try:
-            exch, tok = _parse_ticker(t)
-        except Exception:
-            continue
-        if not exch or not tok:
-            continue
-        key = (exch, str(tok))
-        if key in owner:
-            continue
-        owner[key] = t
-        pending.append(key)
-
-    for i in range(0, len(pending), QUOTE_BATCH_MAX):
-        chunk = pending[i:i + QUOTE_BATCH_MAX]
-        by_exch = {}
-        for exch, tok in chunk:
-            by_exch.setdefault(exch, []).append(tok)
-
-        for attempt in range(retries + 1):
-            _rate_limiter.acquire()
-            try:
-                try:
-                    obj = _ensure_session()
-                    resp, timed_out = _call_with_timeout(
-                        obj.getMarketData, mode, by_exch)
-                    if timed_out:
-                        _reset_session()
-                        if attempt < retries:
-                            time.sleep(0.3)
-                            continue
-                        break
-                except Exception:
-                    if attempt < retries:
-                        time.sleep(0.5 * (attempt + 1)
-                                   + random.uniform(0.0, 0.25))
-                        continue
-                    break
-
-                if not isinstance(resp, dict) or not resp.get("status"):
-                    err_code = str((resp or {}).get("errorcode", "")).upper()
-                    err_msg = str((resp or {}).get("message", ""))
-                    if err_code in _RATE_LIMIT_ERR_CODES:
-                        _rate_limiter.report_rate_limited()
-                        if attempt < retries:
-                            time.sleep((1.5 ** attempt)
-                                       + random.uniform(0.0, 0.5))
-                            continue
-                        break
-                    if (_is_auth_error_msg(err_code + " " + err_msg)
-                            and attempt < retries):
-                        if _try_refresh_access_token() or refresh_token(force=False):
-                            continue
-                    if attempt < retries:
-                        time.sleep(0.5 * (attempt + 1)
-                                   + random.uniform(0.0, 0.25))
-                        continue
-                    break
-
-                _rate_limiter.report_success()
-                for rec in (resp.get("data") or {}).get("fetched") or []:
-                    key = (str(rec.get("exchange", "")).upper(),
-                           str(rec.get("symbolToken", "")))
-                    name = owner.get(key)
-                    if name:
-                        out[name] = rec
-                break
-            finally:
-                _rate_limiter.release()
     return out
 
 
