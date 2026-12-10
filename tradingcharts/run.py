@@ -100,7 +100,7 @@ NOTES
   - This project is INDEPENDENT of run_all.py (the main Analysis pipeline).
     It does not generate any output files or interact with the Output/ folder.
   - It is a real-time interactive tool, not a batch report generator.
-  - The parent venv (../venv/) has all required packages pre-installed.
+  - The parent venv (../.venv/ on Python 3.11, falling back to ../venv/) has all required packages pre-installed.
   - Works offline for cached/local data; needs internet for live symbol fetch.
 ================================================================================
 """
@@ -109,17 +109,17 @@ import sys
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VENV_DIR = os.path.join(os.path.dirname(HERE), "venv")
+# .venv (Python 3.11) first: stage_analysis.py needs 3.10+ syntax; venv is the legacy 3.9 fallback.
+VENV_DIRS = [os.path.join(os.path.dirname(HERE), name) for name in (".venv", "venv")]
 
 
 def _get_python():
-    """Return venv python if available, else current interpreter."""
-    if sys.platform == "win32":
-        venv_py = os.path.join(VENV_DIR, "Scripts", "python.exe")
-    else:
-        venv_py = os.path.join(VENV_DIR, "bin", "python3")
-    if os.path.isfile(venv_py):
-        return venv_py
+    """Return the first available venv python (.venv, then venv), else current interpreter."""
+    rel = ("Scripts", "python.exe") if sys.platform == "win32" else ("bin", "python3")
+    for venv_dir in VENV_DIRS:
+        venv_py = os.path.join(venv_dir, *rel)
+        if os.path.isfile(venv_py):
+            return venv_py
     return sys.executable
 
 

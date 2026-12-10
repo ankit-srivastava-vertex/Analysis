@@ -414,10 +414,10 @@ _POPULAR_SYMBOLS = [
     "IOC", "HDFCLIFE", "SBILIFE", "ICICIPRULI", "BAJAJFINSV",
 ]
 
-# Index name → internal ticker mapping. Used ONLY by the Relative Strength
-# indicator's benchmark fetch (entries route through Angel via
-# INDEX_OVERRIDES in angel_client.py). Direct index charting is not
-# supported — see the gate at the top of api_historical.
+# Index name → internal ticker mapping. Charted directly and used by the
+# Relative Strength benchmark fetch (entries route through Angel via
+# INDEX_OVERRIDES in angel_client.py). Names not listed here (and any other
+# ^ticker) are not chartable — see the gate at the top of api_historical.
 _INDEX_YF_MAP = {
     "NIFTY 50":           "^NSEI",
     "NIFTY 500":          "^CRSLDX",
@@ -428,7 +428,34 @@ _INDEX_YF_MAP = {
     "NIFTY SMALLCAP 100": "^NSESML100",
     "NIFTY MIDSMALL 400": "^NSEMS400",
     "FINNIFTY":           "^NSEFIN",
+    "SENSEX":             "^BSESN",
+    "BANKEX":             "^BSEBANKEX",
+    "NIFTY 100":          "^CNX100",
+    "NIFTY 200":          "^CNX200",
+    "NIFTY NEXT 50":      "^NSMIDCP",
+    "NIFTY MIDCAP 50":    "^NSEMDCP50",
+    "NIFTY SMALLCAP 50":  "^NSESML50",
+    "NIFTY IT":           "^CNXIT",
+    "NIFTY PHARMA":       "^CNXPHARMA",
+    "NIFTY FMCG":         "^CNXFMCG",
+    "NIFTY AUTO":         "^CNXAUTO",
+    "NIFTY METAL":        "^CNXMETAL",
+    "NIFTY REALTY":       "^CNXREALTY",
+    "NIFTY ENERGY":       "^CNXENERGY",
+    "NIFTY INFRA":        "^CNXINFRA",
+    "NIFTY MEDIA":        "^CNXMEDIA",
+    "NIFTY PSE":          "^CNXPSE",
+    "NIFTY MNC":          "^CNXMNC",
+    "NIFTY SERVICES SECTOR": "^CNXSERVICE",
+    "NIFTY CONSUMPTION":  "^CNXCONSUM",
+    "NIFTY COMMODITIES":  "^CNXCMDT",
+    "NIFTY PSU BANK":     "^CNXPSUBANK",
+    "NIFTY PVT BANK":     "^NSEPVTBANK",
+    "NIFTY CPSE":         "^NSECPSE",
 }
+
+# Legacy ^tickers saved in old pane state resolve to their index name.
+_INDEX_CANON = {v: k for k, v in _INDEX_YF_MAP.items()}
 
 
 _all_symbols_cache = None
@@ -461,7 +488,7 @@ def _get_symbol_list():
                 continue
             base = sym.split("-", 1)[0]
             all_syms.add(base)
-        _all_symbols_cache = sorted(all_syms) + _custom_index_symbols()
+        _all_symbols_cache = list(_INDEX_YF_MAP) + sorted(all_syms) + _custom_index_symbols()
         return _all_symbols_cache
     except Exception:
         pass
@@ -932,17 +959,18 @@ def api_historical():
     symbol = request.args.get("symbol", "RELIANCE").strip()
     interval = request.args.get("interval", "1d").strip()
     days = int(request.args.get("days", "90"))
+    symbol = _INDEX_CANON.get(symbol.upper(), symbol)
 
     # Custom equal-weight indices (CIDX:<name>) are daily+ only: there are no
     # time-aligned intraday bars across constituents to synthesize from.
     if symbol.upper().startswith("CIDX:") and interval in (
             "1m", "5m", "10m", "15m", "30m", "1h"):
-        return jsonify({"candles": []})
+        return jsonify({"candles": [],
+                        "note": "Custom indices are daily and above only. Switch to 1D, 1W or 1M."})
 
-    # Direct index charting removed: ^-tickers and non-benchmark index names
-    # resolve to nothing, same as an unknown symbol. RS-benchmark names
-    # (_INDEX_YF_MAP) still resolve — the Relative Strength indicator needs
-    # their closes. CIDX: names match none of these, so they pass through.
+    # Index names not in _INDEX_YF_MAP and unmapped ^-tickers resolve to
+    # nothing, same as an unknown symbol. CIDX: names match none of these,
+    # so they pass through.
     if _is_index_symbol(symbol):
         return jsonify({"candles": []})
 
