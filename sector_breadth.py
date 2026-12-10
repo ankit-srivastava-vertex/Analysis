@@ -717,19 +717,19 @@ def _pe_table_html(df: pd.DataFrame, label_fn) -> str:
     d["_k"] = d["Median"].fillna(-1)
     d = d.sort_values(["Group", "_k"], ascending=[True, False])
     group_name = {"Benchmark": "Benchmark", "NSE": "NSE Industry", "Custom": "Curated (C:)"}
-    head = ("<tr><th>Sector</th><th>Group</th><th>Stocks</th><th>With P/E</th>"
+    head = ("<tr><th class=\"sn\">S.No</th><th>Sector</th><th>Group</th><th>Stocks</th><th>With P/E</th>"
             "<th>Loss-making</th><th>No data</th><th>Median P/E</th>"
             "<th>Weighted P/E</th><th>Mean P/E (&le; %d)</th><th>Median vs N500</th></tr>"
             % int(PE_CAP))
     body = []
-    for _, r in d.iterrows():
+    for n, (_, r) in enumerate(d.iterrows(), 1):
         vs = r["VsBench%"]
         cls = "" if pd.isna(vs) or r["Group"] == "Benchmark" else (" up" if vs > 0 else " dn")
         thin = ' class="thin"' if r["WithPE"] < MIN_PE_STOCKS else ""
         body.append(
-            "<tr%s><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td>"
+            "<tr%s><td class=\"sn\">%d</td><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td>"
             "<td><b>%s</b></td><td>%s</td><td>%s</td><td class=\"%s\">%s</td></tr>"
-            % (thin, label_fn(r["Sector"]), group_name[r["Group"]], r["Members"],
+            % (thin, n, label_fn(r["Sector"]), group_name[r["Group"]], r["Members"],
                r["WithPE"], r["LossMaking"], r["NoData"], _pe_fmt(r["Median"]),
                _pe_fmt(r["Weighted"]), _pe_fmt(r["Mean"]), cls.strip(),
                "&mdash;" if pd.isna(vs) or r["Group"] == "Benchmark" else "%+.0f%%" % vs))
@@ -740,9 +740,10 @@ _PE_CSS = """<style>
  .pe-h{margin:14px 8px 2px;font-size:14px;font-weight:700;color:#0d47a1}
  .pe-table{border-collapse:collapse;margin:8px 8px 18px;font-size:12px;width:calc(100% - 16px)}
  .pe-table th{background:#e3f2fd;border:1px solid #ccc;padding:5px 8px;text-align:right}
- .pe-table th:first-child,.pe-table th:nth-child(2){text-align:left}
+ .pe-table th:nth-child(-n+3){text-align:left}
  .pe-table td{border:1px solid #e0e0e0;padding:4px 8px;text-align:right;background:#fff}
- .pe-table td:first-child,.pe-table td:nth-child(2){text-align:left}
+ .pe-table td:nth-child(-n+3){text-align:left}
+ .pe-table th.sn,.pe-table td.sn{text-align:center;width:44px;color:#78909c}
  .pe-table tr.thin td{color:#9e9e9e}
  .pe-table td.up{color:#c62828}.pe-table td.dn{color:#2e7d32}
 </style>"""
@@ -800,6 +801,9 @@ _RS_CSS = """<style>
    cursor:pointer;user-select:none;white-space:nowrap}
  .rs-table th.l,.rs-table td.l{text-align:left}
  .rs-table th:hover{background:#cfe6fb}
+ .rs-table th.sn,.rs-table td.sn{text-align:center;width:44px;color:#78909c}
+ .rs-table th.sn{cursor:default}
+ .rs-table th.sn:hover{background:#e3f2fd}
  .rs-table th[data-asc="1"]::after{content:" \\25B2";font-size:9px}
  .rs-table th[data-asc="0"]::after{content:" \\25BC";font-size:9px}
  .rs-table td{border:1px solid #e0e0e0;padding:4px 8px;text-align:right;background:#fff}
@@ -824,7 +828,7 @@ function rsSort(th){
     var r=(isNaN(nx)||isNaN(ny))?x.localeCompare(y):nx-ny;
     return asc?r:-r;
   });
-  rows.forEach(function(r){t.tBodies[0].appendChild(r);});
+  rows.forEach(function(r,n){t.tBodies[0].appendChild(r);r.cells[0].textContent=n+1;});
 }
 </script>"""
 
@@ -863,13 +867,16 @@ def _trend_cell(v) -> str:
 
 
 def _rs_header(cols) -> str:
-    cells = "".join('<th class="%s" onclick="rsSort(this)">%s</th>' % ("l" if left else "", label)
-                    for label, left in cols)
+    cells = '<th class="sn">S.No</th>' + "".join(
+        '<th class="%s" onclick="rsSort(this)">%s</th>' % ("l" if left else "", label)
+        for label, left in cols)
     return "<thead><tr>%s</tr></thead>" % cells
 
 
 def _comparative_table(rank_df) -> str:
-    """Comparative RS per sector from the merged ``Sector RS Ranking`` sheet."""
+    """Comparative RS per sector from the merged ``Sector RS Ranking`` sheet.
+
+    The leading S.No column is not sortable; ``rsSort`` renumbers it after every re-sort."""
     if rank_df is None or len(rank_df) == 0:
         return ('<div class="rs-sub">Sector Momentum / NSE Sector RS did not run, so '
                 'comparative RS is unavailable.</div>')
@@ -877,7 +884,11 @@ def _comparative_table(rank_df) -> str:
     df = rank_df.copy()
     for col, _ in _WEEK_COLS:
         df[col] = pd.to_numeric(df.get(col), errors="coerce")
-    df["_d4"] = df["RS Week 0"] - df["RS Week 4"]
+    # Prefer the sheet's own change column (unrounded inputs); the subtraction is only a fallback.
+    if "RS Change 4w" in df.columns:
+        df["_d4"] = pd.to_numeric(df["RS Change 4w"], errors="coerce")
+    else:
+        df["_d4"] = df["RS Week 0"] - df["RS Week 4"]
     df["_src"] = df["Source"].map({"NSE Official": 0, "Custom Sector": 1}).fillna(2)
     df = df.sort_values(["_src", "_d4"], ascending=[True, False], na_position="last")
 
@@ -885,10 +896,10 @@ def _comparative_table(rank_df) -> str:
             + [("&Delta;4w", False), ("10D trend", True), ("20D trend", True),
                ("Status", True)])
     rows = []
-    for _, r in df.iterrows():
+    for n, (_, r) in enumerate(df.iterrows(), 1):
         weeks = "".join(_num_cell(r[c], 1) for c, _ in _WEEK_COLS)
-        rows.append("<tr>%s%s%s%s%s%s%s</tr>" % (
-            _text_cell(r.get("Source")), _text_cell(r.get("Sector")), weeks,
+        rows.append('<tr><td class="sn">%d</td>%s%s%s%s%s%s%s</tr>' % (
+            n, _text_cell(r.get("Source")), _text_cell(r.get("Sector")), weeks,
             _num_cell(r["_d4"], 1), _trend_cell(r.get("10D Trend")),
             _trend_cell(r.get("20D Trend")), _text_cell(r.get("RS Status"))))
     return ('<table class="rs-table" id="rs-comparative">%s<tbody>%s</tbody></table>'

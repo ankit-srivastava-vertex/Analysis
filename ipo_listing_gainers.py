@@ -7132,6 +7132,27 @@ HTML_SHELL = """<!DOCTYPE html>
   table.dt.frz tbody tr td:first-child { background:#fff; }
   table.dt.frz tbody tr.alt td:first-child { background:#fafbfd; }
   table.dt.frz tbody tr:hover td:first-child { background:#eaf2fb; }
+  /* S.No column: fixed width so a frozen label column can pin right behind it.
+     Renumbered by redraw() so it always counts the rows currently shown. */
+  th.sn, td.sn { width:56px; min-width:56px; max-width:56px; padding-left:8px;
+                 padding-right:8px; text-align:right; color:#6b7280;
+                 font-variant-numeric:tabular-nums; }
+  thead th.sn, table.dt thead th.sn { color:#fff; cursor:default; }
+  table.dt thead th.sn:hover { background:#1F4E79; }
+  table.sn.frz thead th:first-child,
+  table.sn.frz tbody td:first-child { box-shadow:none; }
+  table.sn tbody tr.grp td:first-child { font-weight:400; color:#6b7280; }
+  table.sn tbody tr.grp td:nth-child(2) { font-weight:600; color:#1F4E79; }
+  table.sn.frz thead th:nth-child(2),
+  table.sn.frz tbody td:nth-child(2) { position:sticky; left:56px;
+                                       box-shadow:1px 0 0 #d7dee8; }
+  table.sn.frz tbody td:nth-child(2) { background:#fff; z-index:1; }
+  table.sn.frz tbody tr:nth-child(even) td:nth-child(2) { background:#fafbfd; }
+  table.sn.frz tbody tr:hover td:nth-child(2) { background:#eaf2fb; }
+  table.sn.frz thead th:nth-child(2) { z-index:3; }
+  table.dt.sn.frz tbody tr td:nth-child(2) { background:#fff; }
+  table.dt.sn.frz tbody tr.alt td:nth-child(2) { background:#fafbfd; }
+  table.dt.sn.frz tbody tr:hover td:nth-child(2) { background:#eaf2fb; }
 </style>
 </head>
 <body>
@@ -7153,14 +7174,20 @@ function cellVal(td) {
 // after any sort or filter has changed which rows sit next to each other.
 function redraw(tbl) {
   const ci = tbl.dataset.collapse === '' ? -1 : Number(tbl.dataset.collapse);
-  let prev = null, n = 0;
+  const sn = tbl.classList.contains('sn');
+  let prev = null, n = 0, g = 0;
   for (const r of tbl.tBodies[0].rows) {
     if (r.style.display === 'none') continue;
     r.classList.toggle('alt', n % 2 === 1);
     n++;
-    if (ci < 0) continue;
+    if (ci < 0) {
+      if (sn) r.cells[0].textContent = n;
+      continue;
+    }
     const td = r.cells[ci], v = cellVal(td), head = v !== prev;
     prev = v;
+    // With a collapse column S.No counts the groups, so it is blank wherever the name is.
+    if (sn) r.cells[0].textContent = head ? ++g : '';
     r.classList.toggle('grp', head);
     td.classList.toggle('rep', !head);
     td.textContent = head ? v : '';
@@ -7216,8 +7243,15 @@ document.querySelectorAll('table.dt').forEach(redraw);
 
 
 def _df_to_html(df: pd.DataFrame, collapse_col: str | None = None,
-                table_id: str = "", freeze: bool = False) -> str:
+                table_id: str = "", freeze: bool = False,
+                serial: bool = False) -> str:
     """Render a DataFrame as a plain HTML table.
+
+    `serial` prepends an unsortable S.No column that redraw() renumbers over the
+    rows currently shown, so it stays 1..n through any sort or filter. With a
+    `collapse_col` it numbers the groups instead (blank where the value is
+    blanked). Every column index the script sees (sort, filter, collapse) is
+    shifted by one.
 
     Written by hand rather than via DataFrame.to_html because that renders NaN
     as the literal string 'nan' and right-alignment cannot be driven per cell.
@@ -7231,8 +7265,9 @@ def _df_to_html(df: pd.DataFrame, collapse_col: str | None = None,
     sortable and filterable."""
     if df is None or df.empty:
         return '<div class="empty">Nothing to show.</div>'
-    head = "".join(
-        f'<th data-i="{j}" onclick="sortTable(this)"'
+    off = 1 if serial else 0
+    head = ('<th class="sn">S.No</th>' if serial else "") + "".join(
+        f'<th data-i="{j + off}" onclick="sortTable(this)"'
         + (' class="num"' if pd.api.types.is_numeric_dtype(df[c]) else "")
         + f">{_html.escape(str(c))}</th>"
         for j, c in enumerate(df.columns))
@@ -7246,9 +7281,12 @@ def _df_to_html(df: pd.DataFrame, collapse_col: str | None = None,
             and df[c].map(lambda v: len(str(v))).max() > 60}
     body = []
     prev = object()
-    for row in df.itertuples(index=False):
-        cells = []
+    groups = 0
+    for n, row in enumerate(df.itertuples(index=False), 1):
         new_group = ci >= 0 and row[ci] != prev
+        groups += new_group
+        sn_val = (groups if new_group else "") if ci >= 0 else n
+        cells = [f'<td class="sn">{sn_val}</td>'] if serial else []
         if ci >= 0:
             prev = row[ci]
         for j, v in enumerate(row):
@@ -7275,8 +7313,10 @@ def _df_to_html(df: pd.DataFrame, collapse_col: str | None = None,
     # sideways scroll the way the profile tables freeze theirs.
     frozen = freeze or ci == 0
     cls = "dt frz" if frozen else "dt"
+    if serial:
+        cls += " sn"
     tbl = (f'<table class="{cls}" id="{table_id}" data-collapse="'
-           + (str(ci) if ci >= 0 else "")
+           + (str(ci + off) if ci >= 0 else "")
            + '"><thead><tr>' + head + "</tr></thead><tbody>"
            + "".join(body) + "</tbody></table>")
     # Sticky resolves against the nearest scrolling ancestor. Left to the tab
@@ -7287,9 +7327,12 @@ def _df_to_html(df: pd.DataFrame, collapse_col: str | None = None,
 
 
 def _filter_box(box_id: str, table_id: str, df: pd.DataFrame,
-                cols: "list[str]") -> str:
-    """A text box that narrows `table_id` on the named columns."""
-    idx = [str(list(df.columns).index(c)) for c in cols if c in df.columns]
+                cols: "list[str]", offset: int = 0) -> str:
+    """A text box that narrows `table_id` on the named columns.
+
+    `offset` is the number of columns the table renders before the DataFrame's
+    own (the S.No column)."""
+    idx = [str(list(df.columns).index(c) + offset) for c in cols if c in df.columns]
     if not idx:
         return ""
     where = " or ".join(cols)
@@ -7309,13 +7352,14 @@ def write_html(tabs: "list[tuple]", out_html: Path) -> None:
     investor-profile tab gets in. A 4th element, when present, names the column
     whose repeated values should be collapsed, a 5th the columns the tab's
     filter box should search, and a 6th freezes the first column even when the
-    tab has no collapse column to imply it."""
+    tab has no collapse column to imply it, a 7th adds an S.No column."""
     buttons, panels = [], []
     for i, tab in enumerate(tabs):
         label, note, body = tab[0], tab[1], tab[2]
         collapse = tab[3] if len(tab) > 3 else None
         filter_cols = tab[4] if len(tab) > 4 else None
         freeze = bool(tab[5]) if len(tab) > 5 else False
+        serial = bool(tab[6]) if len(tab) > 6 else False
         cls = "tab-btn active" if i == 0 else "tab-btn"
         buttons.append(f'<button class="{cls}" onclick="showTab({i})">'
                        f'{_html.escape(label)}</button>')
@@ -7324,9 +7368,10 @@ def write_html(tabs: "list[tuple]", out_html: Path) -> None:
             inner = body
         else:
             tid = f"tbl-{i}"
-            inner = _df_to_html(body, collapse, tid, freeze)
+            inner = _df_to_html(body, collapse, tid, freeze, serial)
             if filter_cols and body is not None and not body.empty:
-                inner = _filter_box(f"flt{i}", tid, body, filter_cols) + inner
+                inner = _filter_box(f"flt{i}", tid, body, filter_cols,
+                                    1 if serial else 0) + inner
         panels.append(f'<div class="tab-panel" id="panel-{i}" style="display:{disp};">'
                       f'<div class="meta">{_html.escape(note)}</div>'
                       f'{inner}</div>')
@@ -7802,20 +7847,22 @@ def main() -> int:
          f"cleared {thr:.0f}%. Same two returns as the Gainers tab; "
          "'Qualified' says whether it made the cut, and 'Note' says why a row "
          "has no return or why it was excluded.",
-         all_df, None, ["Symbol", "Company", "Exchange", "Segment"], True),
+         all_df, None, ["Symbol", "Company", "Exchange", "Segment"], True,
+         True),
         ("Gainers",
          f"IPOs listed {start} .. {end} that gained >= {thr:.0f}% on listing day "
          f"or within {args.window_days} days, EXCLUDING any whose best close was "
          "listing day itself — those never traded higher afterwards, so the "
          "gain is a pop, not growth.",
-         df, None, ["Symbol", "Company", "Exchange", "Segment"]),
+         df, None, ["Symbol", "Company", "Exchange", "Segment"], False, True),
         ("Anchor Investors",
          f"{len(anchors_df)} anchor allocations across "
          f"{anchors_df[ANCHOR_COLUMNS[0]].nunique() if not anchors_df.empty else 0} "
          "issues. Amount = shares x allocation price. The issuer is printed "
-         "once per block.", anchors_df, ANCHOR_COLUMNS[0], [ANCHOR_COLUMNS[0]]),
+         "once per block.", anchors_df, ANCHOR_COLUMNS[0], [ANCHOR_COLUMNS[0]],
+         False, True),
         ("Investor Frequency", key_note, freq_df, None, ["Investor", "Symbols"],
-         True),
+         True, True),
     ]
     if tracked_df is not None:
         tabs.append((
@@ -7827,7 +7874,8 @@ def main() -> int:
             "participation whatever the price did next; 'Qualified IPOs' is how "
             "many of those cleared the bar. A zero means the investor anchored "
             "nothing in the window, not that it is unknown.",
-            tracked_df, None, ["Investor", "Symbols", "Qualified Symbols"], True))
+            tracked_df, None, ["Investor", "Symbols", "Qualified Symbols"], True,
+            True))
     tabs.append((
         "Data Health",
         "How each data source was served this run. OK = fetched live; WARN = "

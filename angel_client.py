@@ -414,6 +414,29 @@ INDEX_OVERRIDES = {
     "^NSESML100": ("NSE", "99926032", "Nifty Smallcap 100"),
     "^NSEMS400":  ("NSE", "99926063", "Nifty MidSmall 400"),
     "^NSEFIN":    ("NSE", "99926037", "Nifty Financial Services"),
+    "^CNX100":    ("NSE", "99926012", "Nifty 100"),
+    "^CNX200":    ("NSE", "99926033", "Nifty 200"),
+    "^NSMIDCP":   ("NSE", "99926013", "Nifty Next 50"),
+    "^NSEMDCP50": ("NSE", "99926014", "Nifty Midcap 50"),
+    "^NSESML50":  ("NSE", "99926061", "Nifty Smallcap 50"),
+    "^CNXIT":     ("NSE", "99926008", "Nifty IT"),
+    "^CNXPHARMA": ("NSE", "99926023", "Nifty Pharma"),
+    "^CNXFMCG":   ("NSE", "99926021", "Nifty FMCG"),
+    "^CNXAUTO":   ("NSE", "99926029", "Nifty Auto"),
+    "^CNXMETAL":  ("NSE", "99926030", "Nifty Metal"),
+    "^CNXREALTY": ("NSE", "99926018", "Nifty Realty"),
+    "^CNXENERGY": ("NSE", "99926020", "Nifty Energy"),
+    "^CNXINFRA":  ("NSE", "99926019", "Nifty Infra"),
+    "^CNXMEDIA":  ("NSE", "99926031", "Nifty Media"),
+    "^CNXPSE":    ("NSE", "99926024", "Nifty PSE"),
+    "^CNXMNC":    ("NSE", "99926022", "Nifty MNC"),
+    "^CNXSERVICE": ("NSE", "99926026", "Nifty Services Sector"),
+    "^CNXCONSUM": ("NSE", "99926036", "Nifty Consumption"),
+    "^CNXCMDT":   ("NSE", "99926035", "Nifty Commodities"),
+    "^CNXPSUBANK": ("NSE", "99926025", "Nifty PSU Bank"),
+    "^NSEPVTBANK": ("NSE", "99926047", "Nifty Pvt Bank"),
+    "^NSECPSE":   ("NSE", "99926041", "Nifty CPSE"),
+    "^BSEBANKEX": ("BSE", "99919012", "Bankex"),
 }
 
 
@@ -745,7 +768,18 @@ def _angel_fetch_window(ticker: str,
                         time.sleep(0.3)
                         continue
                     return _empty_df()
-            except Exception:
+            except Exception as exc:
+                # Angel's gateway answers rate-limit blocks with plain text
+                # ("Access denied because of exceeding access rate"), which the
+                # SDK raises as a JSON-parse error instead of returning a code.
+                low = str(exc).lower()
+                if "access rate" in low or "access denied" in low:
+                    _rate_limiter.report_rate_limited()
+                    if attempt < retries:
+                        time.sleep((1.5 ** attempt)
+                                   + random.uniform(0.0, 0.5))
+                        continue
+                    return _empty_df()
                 if attempt < retries:
                     time.sleep(0.5 * (attempt + 1)
                                + random.uniform(0.0, 0.25))

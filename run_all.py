@@ -43,7 +43,9 @@ WORKFLOW
                                                           "Sector RS Ranking").
                                                           Both rankings carry RS vs Nifty
                                                           500 for the last 5 weekly
-                                                          snapshots (RS Week 0 = current).
+                                                          snapshots (RS Week 0 = current)
+                                                          plus an "RS Change 4w" column,
+                                                          which is the sort key.
    g. rrg               → rrg_chart.run()               — Relative Rotation Graph for 6
                                                           timeframes (RRG 7 Day … Quarterly).
    h. sector_breadth    → sector_breadth.run()          — Sector-level market breadth from
@@ -336,6 +338,11 @@ def _weekly_rs_labels(weeks=WEEKLY_RS_WEEKS):
     return ["RS Week %d" % w for w in range(weeks)]
 
 
+def _rs_change_label(weeks=WEEKLY_RS_WEEKS):
+    """Header of the oldest-to-newest RS change column (4 weeks for 5 snapshots)."""
+    return "RS Change %dw" % (weeks - 1)
+
+
 def add_weekly_rs(ranking_df, all_rs, weeks=WEEKLY_RS_WEEKS, key="Sector"):
     """Replace the single RS column with `weeks` weekly RS-vs-Nifty-500 snapshots.
 
@@ -347,10 +354,17 @@ def add_weekly_rs(ranking_df, all_rs, weeks=WEEKLY_RS_WEEKS, key="Sector"):
     Values are rebased to 0 = neutral, matching the producers'
     ``rs.iloc[-1] - 100`` convention.
 
+    An ``RS Change 4w`` column (newest snapshot minus oldest) follows the
+    snapshots and the table is sorted by it, not by the RS level. The level is
+    anchored to each series' own start date, so it cannot rank sectors against
+    each other; the change cancels that baseline and can. With fewer than two
+    snapshots there is no change to compute and the sort falls back to week 0.
+
     The MidSmall-400 column is dropped: only the Nifty 500 benchmark is
     wanted on the merged sheet.
     """
     labels = _weekly_rs_labels(weeks)
+    change = _rs_change_label(weeks)
     series = {k: v.sort_index() for k, v in (all_rs or {}).items()
               if v is not None and not v.empty}
     if ranking_df is None or ranking_df.empty or not series:
@@ -359,14 +373,20 @@ def add_weekly_rs(ranking_df, all_rs, weeks=WEEKLY_RS_WEEKS, key="Sector"):
     anchor = max(s.index[-1] for s in series.values())
     table = {}
     for name, s in series.items():
-        row = {}
+        row, raw = {}, []
         for w, label in enumerate(labels):
             val = s.asof(anchor - pd.Timedelta(weeks=w))
+            raw.append(val)
             row[label] = None if pd.isna(val) else round(float(val) - 100, 1)
+        if weeks > 1 and pd.notna(raw[0]) and pd.notna(raw[-1]):
+            row[change] = round(float(raw[0]) - float(raw[-1]), 1)
+        else:
+            row[change] = None
         table[name] = row
 
+    block = labels + ([change] if weeks > 1 else [])
     df = ranking_df.copy()
-    for label in labels:
+    for label in block:
         df[label] = df[key].map(
             lambda name, lbl=label: table.get(name, {}).get(lbl))
 
@@ -375,9 +395,10 @@ def add_weekly_rs(ranking_df, all_rs, weeks=WEEKLY_RS_WEEKS, key="Sector"):
 
     # Sector / its descriptor first, then the weekly RS block, then the rest.
     front = [key] + [c for c in ("Description", "Index") if c in df.columns]
-    rest = [c for c in df.columns if c not in front and c not in labels]
-    df = df[front + labels + rest]
-    return df.sort_values(labels[0], ascending=False, na_position="last")
+    rest = [c for c in df.columns if c not in front and c not in block]
+    df = df[front + block + rest]
+    sort_col = change if weeks > 1 else labels[0]
+    return df.sort_values(sort_col, ascending=False, na_position="last")
 
 
 # Ranking sheets folded into the single "Sector RS Ranking" sheet, in order,

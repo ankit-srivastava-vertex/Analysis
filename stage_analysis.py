@@ -1601,22 +1601,25 @@ columns you need are:</p>
 <p><code>Source</code> &middot; <code>Sector</code> &middot; <code>Description</code>/<code>Index</code>
 &middot; <b><code>RS Week 0</code></b> &middot; <b><code>RS Week 1</code></b>
 &middot; <b><code>RS Week 2</code></b> &middot; <b><code>RS Week 3</code></b>
-&middot; <b><code>RS Week 4</code></b> &middot; <code>10D Trend</code> &middot; <code>20D Trend</code>
+&middot; <b><code>RS Week 4</code></b> &middot; <b><code>RS Change 4w</code></b>
+&middot; <code>10D Trend</code> &middot; <code>20D Trend</code>
 &middot; <code>RS Status</code> &middot; <code>Change %</code></p>
-<p><code>RS Week 0</code> = today. <code>RS Week 4</code> = four weeks ago. The sheet arrives
-<b>sorted by <code>RS Week 0</code> descending</b>.</p>
+<p><code>RS Week 0</code> = today. <code>RS Week 4</code> = four weeks ago.
+<code>RS Change 4w</code> = the first minus the second. The sheet arrives
+<b>sorted by <code>RS Change 4w</code> descending</b>, within each <code>Source</code>.</p>
 
-<h4>Do NOT just take the top of the sheet</h4>
-<p>That default sort is a trap. <code>RS Week 0</code> is measured from an arbitrary window
+<h4>Do NOT rank on <code>RS Week 0</code></h4>
+<p><code>RS Week 0</code> is measured from an arbitrary window
 start, so it is a <b>record of the past</b>, not a statement about now. Worse, the custom
 baskets each start on the first date their constituents all have data, so two rows in the
-<code>Custom Sector</code> block may not even share a baseline.</p>
+<code>Custom Sector</code> block may not even share a baseline. This is why the sheet is
+not sorted by it.</p>
 
-<h4>The actual rule: use the 4-week delta</h4>
-<p class="eq">&Delta;<sub>4w</sub> = <code>RS Week 0</code> &minus; <code>RS Week 4</code></p>
+<h4>The actual rule: use the 4-week change</h4>
+<p class="eq"><code>RS Change 4w</code> = <code>RS Week 0</code> &minus; <code>RS Week 4</code></p>
 <p><b>The arbitrary baseline cancels in the subtraction.</b> That single arithmetic step makes
-the number window-independent and genuinely comparable across every row on the sheet. This is
-the column you sort on.</p>
+the number window-independent and genuinely comparable across every row on the sheet. It is
+the column the sheet is sorted on.</p>
 
 <h4>Concrete filter</h4>
 <p>Keep a sector only if <b>all three</b> hold:</p>
@@ -1640,7 +1643,7 @@ The reverse (<code>10D</code> <b>&uarr;</b>, <code>20D</code> <b>&darr;</b>) is 
  <tr><td>Nifty Capital Goods</td><td>+2.1</td><td>+3.4</td><td>+5.0</td><td>+6.2</td><td><b>+8.1</b></td><td><b>+6.0</b></td>
      <td class="ok">Shortlist &mdash; modest level, steepest climb</td></tr>
  <tr><td>Nifty Pharma</td><td>+19.4</td><td>+19.1</td><td>+18.8</td><td>+18.5</td><td><b>+18.2</b></td><td><b>&minus;1.2</b></td>
-     <td class="no"><b>Reject.</b> Sits at the top of the default sort, but it earned that months ago and is now bleeding</td></tr>
+     <td class="no"><b>Reject.</b> Would top a sort by <code>RS Week 0</code>, but it earned that months ago and is now bleeding</td></tr>
  <tr><td>Nifty PSU Bank</td><td>&minus;4.0</td><td>&minus;3.1</td><td>&minus;1.9</td><td>&minus;0.8</td><td><b>+0.4</b></td><td><b>+4.4</b></td>
      <td class="warn">Just crossed zero &mdash; watchlist, see Step 2</td></tr>
  <tr><td>Nifty FMCG</td><td>&minus;6.2</td><td>&minus;6.4</td><td>&minus;6.0</td><td>&minus;6.3</td><td><b>&minus;6.1</b></td><td><b>+0.1</b></td>
