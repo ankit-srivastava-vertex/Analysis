@@ -82,6 +82,48 @@ All three are abstracted behind `../data_provider.py`.
 - **Watchlists:** up to 45 lists × 450 stocks each, TV-style CSV upload, per-row
   live quote.
 
+## Index charts
+
+**Custom indices (`CIDX:` prefix).** Equal-weight baskets built from the
+groups in `../index_constituents.json`. Type `CIDX:` plus the group name
+(upper case) in a pane's symbol box, e.g. `CIDX:IT`, `CIDX:PHARMA`,
+`CIDX:PRIVATEBANKS`, `CIDX:PUMPS&ENGINES`. Typing `CIDX` in search lists all
+of them (`GET /api/symbols` also returns them).
+
+- Daily / weekly / monthly only; on 30m / 1h the pane shows a note instead of
+  candles.
+- First load of a basket builds it from its constituents (a few seconds; a
+  cold monthly build can take ~20s). The result is cached for ~30 min and
+  baskets are pre-warmed after boot.
+- Add or edit a group in `index_constituents.json`, then restart the server
+  to get a new `CIDX:` name.
+
+**NSE / BSE indices.** Type the index name in a pane's symbol box (search
+lists them first). Intraday candles were checked on `NIFTY 50` only.
+
+- Broad: `NIFTY 50`, `NIFTY 100`, `NIFTY 200`, `NIFTY 500`, `NIFTY NEXT 50`,
+  `NIFTY MIDCAP 50`, `NIFTY MIDCAP 100`, `NIFTY MIDCAP 150`,
+  `NIFTY SMALLCAP 50`, `NIFTY SMALLCAP 100`, `NIFTY SMALLCAP 250`,
+  `NIFTY MIDSMALL 400`, `SENSEX`, `BANKEX`
+- Sectoral: `NIFTY BANK`, `FINNIFTY`, `NIFTY PVT BANK`, `NIFTY PSU BANK`,
+  `NIFTY IT`, `NIFTY PHARMA`, `NIFTY FMCG`, `NIFTY AUTO`, `NIFTY METAL`,
+  `NIFTY REALTY`, `NIFTY ENERGY`, `NIFTY INFRA`, `NIFTY MEDIA`, `NIFTY PSE`,
+  `NIFTY CPSE`, `NIFTY MNC`, `NIFTY SERVICES SECTOR`, `NIFTY CONSUMPTION`,
+  `NIFTY COMMODITIES`
+
+To add another index, add its token to `INDEX_OVERRIDES` in
+`../angel_client.py` (tokens are the `AMXIDX` rows in the Angel scrip master)
+and its name to `_INDEX_YF_MAP` in `app.py`. Names not in that map, and
+^-tickers not in `INDEX_OVERRIDES`, return no data.
+
+Legacy `^` tickers saved in old pane state (`^NSEI`, `^NSEMS400`, ...) are
+mapped to their index name automatically. Indices have no live ticks or stage
+analysis.
+
+If a chart stays empty, check the server log for Angel's `Access denied
+because of exceeding access rate`; it is a temporary throttle and the chart
+loads once it clears.
+
 ## State persistence
 
 UI state is mirrored to `state/state.json` via atomic `os.replace()` under a

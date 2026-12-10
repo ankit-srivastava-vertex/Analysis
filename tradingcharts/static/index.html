@@ -359,6 +359,23 @@ body {
     to { transform: rotate(360deg); }
 }
 
+.pane-note {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: 80%;
+    padding: 8px 14px;
+    font-size: 12px;
+    text-align: center;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    z-index: 4;
+    pointer-events: none;
+}
+
 /* Watermark */
 .chart-watermark {
     position: absolute;
@@ -2509,16 +2526,34 @@ function _applyViewWindow(pane, candles, viewDays) {
     ts.setVisibleLogicalRange({ from: from, to: candles.length + 1 });
 }
 
+// Shown when a load returns nothing or fails, so a blank pane explains itself.
+function _setPaneNote(pane, text) {
+    const host = pane.el.querySelector('.chart-container');
+    if (!host) return;
+    let el = host.querySelector('.pane-note');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) {
+        el = document.createElement('div');
+        el.className = 'pane-note';
+        host.appendChild(el);
+    }
+    el.textContent = text;
+}
+
 async function loadChartData(pane) {
     const loading = pane.el.querySelector('.loading-overlay');
     loading.classList.add('active');
+    _setPaneNote(pane, null);
     const viewDays = globalViewRange || 365;
     const days = viewDays + (INDICATOR_WARMUP_DAYS[pane.interval] || 0);
     pane._fetchDays = days;
     const url = `${API_BASE}/api/historical?symbol=${encodeURIComponent(pane.symbol)}&interval=${pane.interval}&days=${days}`;
+    // Cold custom-index builds and long weekly/monthly histories can take >10s.
+    const slowLoad = pane.symbol.toUpperCase().startsWith('CIDX:')
+        || pane.interval === '1w' || pane.interval === '1mo';
     
     try {
-        const resp = await fetch(url, { signal: _fetchSignal(10000) });
+        const resp = await fetch(url, { signal: _fetchSignal(slowLoad ? 60000 : 10000) });
         const data = await resp.json();
         
         if (data.candles && data.candles.length > 0) {
@@ -2600,9 +2635,17 @@ async function loadChartData(pane) {
         } else {
             pane.series.setData([]);
             pane.volumeSeries.setData([]);
+            pane._candles = null; pane._volumes = null; pane._lastCandle = null;
+            _setPaneNote(pane, data.note || `No data for ${pane.symbol} on ${pane.interval}.`);
         }
     } catch (err) {
         console.error(`Failed to load data for ${pane.symbol}:`, err);
+        pane.series.setData([]);
+        pane.volumeSeries.setData([]);
+        pane._candles = null; pane._volumes = null; pane._lastCandle = null;
+        _setPaneNote(pane, err && err.name === 'TimeoutError'
+            ? `Timed out loading ${pane.symbol}. The server keeps building it; reload this pane in a few seconds.`
+            : `Failed to load ${pane.symbol}.`);
     }
     
     loading.classList.remove('active');
