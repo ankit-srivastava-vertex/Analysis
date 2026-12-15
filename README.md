@@ -378,7 +378,7 @@ deleted after capture — only the unified workbook survives.
 
 | # | Scenario name (`--skip`) | Module | Contributes |
 |---|---|---|---|
-| 1 | `bulk_block` | `BulkBlock.py` | 4 sheets (BB) |
+| 1 | `bulk_block` | `BulkBlock.py` | 3 sheets (BulkBlock, Watchlist, Insider Trades) |
 | 2 | `sector_index` | `custom_sector_index.py` | 2 sheets + chart |
 | 3 | `fii_flows` | `fii_flows.py` | 2 sheets + chart |
 | 4 | `fii_sector_flows` | `fii_sector_flows.py` | 2 sheets + chart |
@@ -496,6 +496,7 @@ python3 run_all.py --skip bulk_block rrg     # skip specific scenarios
 3. Run `fii_stake_tracker.py` to get FII new entries + increasing stakes
 4. Filter deals by known superstar investor names (HNI tracking)
 5. Produce multi-sheet Excel workbook
+6. Add an `insider_trades` sheet: NSE insider (PIT Form C) and SAST Reg 29 filings of the last 30 days for tracked HNIs and owned companies, tagged `HNI` / `OWNED` / `HNI+OWNED` (see the INSIDER TRADES section in the `BulkBlock.py` docstring)
 
 **Output:** `BULK_BLOCK_Deals_<timestamp>.xlsx` (sheets: NSE Bulk, BSE Bulk, NSE Block, BSE Block, FII_Summary, FII_New_Entry, FII_1-4Q_Increasing, HNIs)
 

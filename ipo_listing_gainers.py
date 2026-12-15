@@ -250,6 +250,19 @@ coverage is reported too: priced vs excluded rights/FPO vs BSE issues with no
 scrip code vs listed-today-awaiting-close (run after 4pm IST for listing-day
 closes) vs genuinely missing price data.
 
+LISTING-DAY GUARD (Dec 2026). The price step used to move an IPO's listing date
+to the first price bar it could find. When Yahoo and Angel both dropped the
+listing-day candle (TMCINDIA, TRAVELPLUS: NSE says listed Fri 11 Dec, feeds start
+Mon 14 Dec) that silently scored Monday's price as the listing-day return. A
+listing newer than RECENT_LISTING_GAP_DAYS (10) whose first bar is later than its
+reported date is now left unpriced with a note, so it appears in the Data Health
+price-coverage warning until the feeds catch up. Older IPOs, and the provisional
+"BSE (recent)" feed (whose date is the issue close), keep the old behaviour.
+
+BSE "RECENT" NAME MATCHING uses equity scrips only (codes starting 5): the scrip
+master also holds a company's bonds under the same name, and Veritas Finance's
+IPO had resolved to its NCD "905VFL30" (twice, since the feed listed it twice).
+
 KNOWN LIMITATIONS (stated, not hidden)
 --------------------------------------
 * BSE-SME-only listings come from IPOPlatform, not from an exchange. Neither
@@ -898,11 +911,20 @@ def collect_bse_recent(start: date, end: date, have_names: set[str]) -> list[IPO
     is blocked or the issue is too new for it — through IPOPlatform's
     `bse_script_code`. An issue that neither can resolve is kept in the sheet
     with an explanatory note and is NOT priced (looking up an internal id such
-    as "4836" against Yahoo only produces noise)."""
+    as "4836" against Yahoo only produces noise).
+
+    Name matching uses EQUITY scrips only (BSE codes starting with 5, alphabetic
+    ticker): the scrip master also holds a company's bonds under the same name,
+    and Veritas Finance's IPO once resolved to its NCD "905VFL30". An issue the
+    public-issue feed lists twice is kept once."""
     out: list[IPO] = []
     master = bse_scrip_master()
+    # EQUITY scrips only (codes 5xxxxx, alphabetic ticker). The master also holds
+    # the same company's debt scrips under the same name — Veritas Finance's IPO
+    # matched its NCD "905VFL30" — and a bond ticker can never price an IPO.
     by_name = {_bse_name_key(v["name"]): (c, v["id"]) for c, v in master.items()
-               if v["name"]}
+               if v["name"] and c.startswith("5") and not v["id"][:1].isdigit()}
+    seen_issues: set[tuple] = set()
     ipl_code_by_name: dict[str, str] = {}
     for r in _ipl_index_rows():
         code = str(r.get("bse_script_code") or "").strip()
@@ -930,6 +952,11 @@ def collect_bse_recent(start: date, end: date, have_names: set[str]) -> list[IPO
         # code (544856) — only the scrip master can bridge the two, and only
         # once the issue has actually listed.
         nkey = _bse_name_key(name)
+        # The public-issue feed can list one issue twice (different series ids);
+        # keep the first so it is not counted, priced or reported twice.
+        if (nkey, end_dt) in seen_issues:
+            continue
+        seen_issues.add((nkey, end_dt))
         scrip, ticker = by_name.get(nkey, ("", ""))
         if not scrip:
             scrip = ipl_code_by_name.get(nkey, "")
@@ -1075,6 +1102,12 @@ def _download(symbol: str, start: date, end: date) -> pd.DataFrame | None:
     return None
 
 
+# A listing newer than this many days whose first price bar is later than its
+# reported listing date is treated as "listing-day bar missing" (see
+# compute_returns), not as a later first-traded date.
+RECENT_LISTING_GAP_DAYS = 10
+
+
 def compute_returns(ipo: IPO, window_days: int) -> IPO:
     """Fill in an IPO's listing-day and peak returns from price history.
 
@@ -1093,7 +1126,13 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
     An IPO flagged `skip_price` (a BSE issue with no resolvable scrip code) is
     never looked up. A BSE SME issue is looked up on its numeric scrip code and,
     if that yields no bars (Yahoo and Angel know the newer ones only by ticker),
-    on its alphabetic ticker + ".BO"."""
+    on its alphabetic ticker + ".BO".
+
+    LISTING-DAY GUARD: for a listing within RECENT_LISTING_GAP_DAYS whose source
+    date is authoritative (everything except the provisional "BSE (recent)"
+    feed), a first price bar later than the reported listing date means the
+    listing-day candle is missing from the feeds. The IPO is then left unpriced
+    with an explanatory note rather than scored from a later day's price."""
     if ipo.skip_price:
         return ipo
     quote = ipo.quote_symbol or ipo.symbol
@@ -1190,6 +1229,20 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
         _save()
         return ipo
     first_day = min(on_after)
+    # Every source except the provisional BSE "recent" feed (whose date is the
+    # issue CLOSE) reports the true listing date. If the first bar the price
+    # feeds hold is LATER than that, the listing-day candle is missing — Yahoo
+    # and Angel both dropped it for TMCINDIA and TRAVELPLUS (NSE: listed Fri 11
+    # Dec 2026) — and "refining" the date to Monday would silently score a later
+    # day's price as the listing-day return. Only RECENT listings are guarded:
+    # that is where feed lag happens, and older rows keep the refine behaviour.
+    if (ipo.segment != "BSE (recent)" and first_day > reported
+            and (today - reported).days <= RECENT_LISTING_GAP_DAYS):
+        ipo.note = (f"listing-day bar missing from the price feeds (first bar is "
+                    f"{first_day}, listed {reported}) — listing-day return "
+                    "unavailable until the feeds catch up")
+        _save()
+        return ipo
     # Refine listing_date to the actual first-traded date (BSE provisional case).
     ipo.listing_date = first_day
     ipo.listing_close = float(df.loc[first_day, "Close"])

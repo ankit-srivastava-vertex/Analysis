@@ -295,6 +295,12 @@ tbody tr:nth-child(even) {
 .callout + .callout {
   margin-top: 10px;
 }
+.unverified {
+  color: var(--caution);
+  font-size: 0.85em;
+  font-style: italic;
+  font-weight: 600;
+}
 
 /* Details / expand */
 details {
@@ -448,8 +454,11 @@ h2[id] { scroll-margin-top: 16px; }
 <div class="page">
   <header>
     <h1>Credit Card Details</h1>
-    <p class="subtitle">Daily swipe rewards, merchant-specific discounts, card rankings, and spend allocation &mdash; all 13 cards</p>
-    <span class="date-tag">Data as of Sep 2026</span>
+    <p class="subtitle">Daily swipe rewards, merchant-specific discounts, card rankings, and spend allocation &mdash; your 13 held cards (PhonePe HDFC Ultimo added 10 Dec 2026; IndusInd Tiger is not held)</p>
+    <span class="date-tag">Last audited 10 Dec 2026</span>
+    <div class="callout callout-warn" style="margin-top: 12px;">
+      <strong>Audit note (10 Dec 2026):</strong> This file was audited against newer reports. High-confidence errors were corrected. Items tagged <span class="unverified">[UNVERIFIED]</span> are unconfirmed or contradicted by newer reports and were deliberately left as written, with the doubt stated in the tag. Many &ldquo;verified &lt;month&gt; 2026&rdquo; stamps below keep their original date and were <strong>not re-verified</strong> since. <strong>Not re-verified in this audit:</strong> StanC, SBI BPCL Octane/Standard, Eterna and IDFC Select BOGO terms, CheQ AU, AU Zaggle, Equitas Selfe, Kotak Essentia, HDFC MoneyBack+, and Tiger and Live+ late-fee slabs. <strong>Expiring 31 Dec 2026:</strong> Live+ Rs 1,000 welcome offer and fuel promo, HSBC Saturday BOGO, Federal BMS offer, Tiger free movie ticket. <strong>Added 10 Dec 2026:</strong> the section &ldquo;Best Cards for UPI Spends&rdquo; &mdash; your-card rows come from this file&rsquo;s existing sections; the not-held rows come from third-party research the same day and are <strong>not</strong> checked against issuer MITCs, except ixigo AU, which was checked against AU&rsquo;s Key Fact Statement v1.9, MITC v2.23 and usage terms.
+    </div>
   </header>
 
   <!-- ===== TABLE OF CONTENTS ===== -->
@@ -464,9 +473,12 @@ h2[id] { scroll-margin-top: 16px; }
       <li><a href="#sec-ltf" style="color: var(--info); text-decoration: none;">Best LTF Cards for Grocery &amp; Utility</a></li>
       <li><a href="#sec-live-mcc" style="color: var(--info); text-decoration: none;">HSBC Live+ MCC-by-Merchant Map</a></li>
       <li><a href="#sec-lounge" style="color: var(--info); text-decoration: none;">Lounge Access Comparison (Tiger vs Euphoria)</a></li>
-      <li><a href="#sec-movies" style="color: var(--info); text-decoration: none;">Best Cards for Movie Tickets &mdash; All 13 Cards</a></li>
+      <li><a href="#sec-movies" style="color: var(--info); text-decoration: none;">Movie Tickets</a></li>
+      <li><a href="#sec-flights" style="color: var(--info); text-decoration: none;">Flights</a></li>
+      <li><a href="#sec-upi-rewards" style="color: var(--info); text-decoration: none;">Best Cards for UPI Spends (Held + Not Held)</a></li>
       <li><a href="#sec-fuel-upi" style="color: var(--info); text-decoration: none;">Fuel Surcharge &amp; Credit Card on UPI</a></li>
       <li><a href="#sec-fuel-compare" style="color: var(--info); text-decoration: none;">Fuel Card Deep Comparison &mdash; 6 Cards</a></li>
+      <li><a href="#sec-fs-ultimo" style="color: var(--info); text-decoration: none;">Fact Sheet: PhonePe HDFC Ultimo</a></li>
       <li><a href="#sec-fs-tiger" style="color: var(--info); text-decoration: none;">Fact Sheet: IndusInd Tiger</a></li>
       <li><a href="#sec-fs-live" style="color: var(--info); text-decoration: none;">Fact Sheet: HSBC Live+</a></li>
     </ol>
@@ -499,7 +511,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rs rate-ok">Rs 7.50</td>
             <td class="sc-rs rate-skip">Rs 0</td>
             <td class="sc-rs rate-skip">Rs 0</td>
-            <td class="sc-rp">Dining 5X: 15 RP/Rs 100 = 150 RP &times; Rs 0.25. Grocery/Fuel/Utility = EXCLUDED (Annexure A). General: 3 RP/Rs 100 = 30 RP</td>
+            <td class="sc-rp">Dining 5X: 15 RP/Rs 100 = 150 RP &times; Rs 0.25. Grocery/Fuel/Utility = EXCLUDED (Annexure A). General: 3 RP/Rs 100 = 30 RP <span class="unverified">[UNVERIFIED: reports say cuts are scheduled from 5 Jan 2027: points only on whole Rs 100s, a Rs 99+GST cash-redemption fee and a tougher milestone]</span></td>
           </tr>
           <tr>
             <td class="card-name">Tata Neu</td>
@@ -509,7 +521,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rs rate-good">Rs 10.00</td>
             <td class="sc-rs rate-skip">excluded</td>
             <td class="sc-rs rate-skip">excluded</td>
-            <td class="sc-rp">1% flat on non-excluded. NeuCoins locked to Tata ecosystem (BigBasket, Croma, 1mg etc.)</td>
+            <td class="sc-rp">1% flat on non-excluded. NeuCoins locked to Tata ecosystem (BigBasket, Croma, 1mg etc.) <span class="unverified">[UNVERIFIED: reports say that from 25 Nov 2026 NeuCoins no longer auto-credit and must be claimed within 12 months or they lapse; the 5% Neu-app earn needs this card to pay (from 1 May 2026)]</span></td>
           </tr>
           <tr>
             <td class="card-name">Axis Flipkart</td>
@@ -532,6 +544,16 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rp">1% on &ldquo;other&rdquo; category. Cap Rs 1,000/mo total on this pool. Fuel/rent/govt = excluded</td>
           </tr>
           <tr>
+            <td class="card-name">PhonePe HDFC Ultimo</td>
+            <td>Reward points (1 pt = Rs 1)</td>
+            <td class="sc-rs rate-skip">Rs 0</td>
+            <td class="sc-rs rate-skip">Rs 0</td>
+            <td class="sc-rs rate-skip">Rs 0</td>
+            <td class="sc-rs rate-skip">Rs 0</td>
+            <td class="sc-rs rate-great">Rs 100<br>(PhonePe app only)</td>
+            <td class="sc-rp">A physical card swipe outside the listed categories earns nothing (HDFC FAQ Q21). Utility/phone: 10% only when the bill is paid inside the PhonePe app (1,000 pts/month cap = about Rs 10K spend). Scan &amp; Pay UPI QR earns 1% (Rs 10 per Rs 1,000, 500 pts/month cap). 5% on select online brands (Amazon, Flipkart, Myntra, Ajio, Uber, Swiggy, Zomato). Fuel earns no points but gets a 1% surcharge waiver <span class="unverified">[UNVERIFIED: whether a restaurant swipe under MCC 5812 earns the 5% tier, which HDFC describes as select online brands; HDFC&rsquo;s FAQ does not name individual billers such as Airtel, Jio, BESCOM, GAIL, DTH or broadband; see the Ultimo fact sheet]</span></td>
+          </tr>
+          <tr>
             <td class="card-name">IDFC First Select</td>
             <td>RP (1 RP = Rs 0.25)</td>
             <td class="sc-rs rate-poor">Rs 3.75</td>
@@ -539,7 +561,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rs rate-poor">Rs 3.75</td>
             <td class="sc-rs rate-skip">Rs 1.25</td>
             <td class="sc-rs rate-skip">Rs 1.25</td>
-            <td class="sc-rp">Dining 10X: 10 RP/Rs 200 = 50 RP &times; Rs 0.25. Retail 3X: 3 RP/Rs 200 = 15 RP. Utility 1X: 1 RP/Rs 200 = 5 RP</td>
+            <td class="sc-rp">Dining 10X: 10 RP/Rs 200 = 50 RP &times; Rs 0.25. Retail 3X: 3 RP/Rs 200 = 15 RP. Utility 1X: 1 RP/Rs 200 = 5 RP <span class="unverified">[UNVERIFIED: the fuel cell shows Rs 1.25, but newer research shows Select earns 0 on fuel]</span></td>
           </tr>
           <tr>
             <td class="card-name">HSBC Platinum</td>
@@ -549,7 +571,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rs rate-poor">Rs 6.67</td>
             <td class="sc-rs rate-skip">excluded</td>
             <td class="sc-rs rate-skip">excluded</td>
-            <td class="sc-rp">2 RP per Rs 150 = 13.3 RP &times; Rs 0.50 = Rs 6.67. Fuel/utility/insurance = excluded</td>
+            <td class="sc-rp">2 RP per Rs 150 = 13.3 RP &times; Rs 0.50 = Rs 6.67. Fuel/utility/insurance = excluded <span class="unverified">[UNVERIFIED: some reviews value 1 RP at about Rs 0.25 as cash, which would make this about 0.33%, not 0.67%]</span></td>
           </tr>
           <tr>
             <td class="card-name">ICICI Sapphiro</td>
@@ -559,7 +581,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rs rate-poor">Rs 5.00</td>
             <td class="sc-rs rate-poor">Rs 5.00</td>
             <td class="sc-rs rate-skip">Rs 2.50</td>
-            <td class="sc-rp">2 RP per Rs 100 = 20 RP &times; Rs 0.25. Utility/insurance drops to 1 RP/Rs 100 = 10 RP</td>
+            <td class="sc-rp">2 RP per Rs 100 = 20 RP &times; Rs 0.25. Utility/insurance drops to 1 RP/Rs 100 = 10 RP <span class="unverified">[UNVERIFIED: 2026 summaries (CardInsider, Finology, CardPolo) say fuel no longer earns points on Sapphiro, so the fuel cell may be Rs 0]</span></td>
           </tr>
           <tr>
             <td class="card-name">StanC Titanium</td>
@@ -589,7 +611,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rs rate-skip">Rs 2.67</td>
             <td class="sc-rs rate-skip">Rs 2.67</td>
             <td class="sc-rs rate-skip">Rs 2.67</td>
-            <td class="sc-rp">4 RP per Rs 150 = 26.7 RP &times; Rs 0.10 = Rs 2.67. No category acceleration</td>
+            <td class="sc-rp">4 RP per Rs 150 = 26.7 RP &times; Rs 0.10 = Rs 2.67. No category acceleration <span class="unverified">[UNVERIFIED: reports say cash value has been Rs 0.07 per RP since 1 Jun 2025 (Rs 0.10 only for vouchers/recharge) and department stores earn 8 RP per Rs 150]</span></td>
           </tr>
           <tr>
             <td class="card-name">Federal Signet</td>
@@ -609,7 +631,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="sc-rs rate-skip">Rs 1.00</td>
             <td class="sc-rs rate-skip">Rs 1.00</td>
             <td class="sc-rs rate-skip">Rs 1.00</td>
-            <td class="sc-rp">2 EDGE RP per Rs 200 = 10 RP &times; Rs 0.20 = Rs 1.00. Redemption fee Rs 99+GST eats profits</td>
+            <td class="sc-rp">2 EDGE RP per Rs 200 = 10 RP &times; Rs 0.20 = Rs 1.00. Redemption fee Rs 99+GST eats profits <span class="unverified">[UNVERIFIED: the Zomato Rs 120 offer reportedly needs Rs 499+ and applies twice a month; Blinkit 10% is capped at Rs 250 on Rs 750+, once a month]</span></td>
           </tr>
         </tbody>
       </table>
@@ -632,7 +654,7 @@ h2[id] { scroll-margin-top: 16px; }
     </div>
 
     <div class="callout callout-warn">
-      <strong>Axis Flipkart &#8377;4,000/qtr cap.</strong> The quarterly cashback cap may be shared across Flipkart + Myntra combined, not separate. Verify from your latest card T&amp;C &mdash; if shared, &#8377;4,000/qtr covers both merchants together.
+      <strong>Axis Flipkart &#8377;4,000/qtr cap.</strong> The quarterly cashback cap is tracked <strong>per merchant</strong> per the Axis T&amp;C (Flipkart and Myntra each have their own &#8377;4,000/qtr), not shared across them.
     </div>
 
   </section>
@@ -643,7 +665,10 @@ h2[id] { scroll-margin-top: 16px; }
 
   <section>
     <h2 id="sec-wallet-13">Your Current Wallet &mdash; Best Card for Every Category (13 Cards)</h2>
-    <p class="subtitle" style="margin-bottom: 16px;">Your 13-card wallet today. For every spend category: #1, #2, #3 pick with exact rates, caps, and strategy notes. This is the table that tells you which card to pull out.</p>
+    <p class="subtitle" style="margin-bottom: 16px;">Your 13-card wallet today (PhonePe HDFC Ultimo added; Tiger not held). For every spend category: #1, #2, #3 pick with exact rates, caps, and strategy notes. This is the table that tells you which card to pull out.</p>
+    <div class="callout callout-danger" style="margin-bottom: 12px;">
+      <strong>IndusInd Tiger is NOT held.</strong> Any pick below marked &ldquo;(not held)&rdquo; is reference only &mdash; use the next-ranked card you actually hold. Tiger is reportedly <strong>new-to-bank only</strong> and conversions from other IndusInd cards are refused <span class="unverified">[UNVERIFIED: the new-to-bank wording comes from a search summary of an IndusInd reply, not a document]</span>. HSBC Live+ is also not held.
+    </div>
 
     <!-- FOOD DELIVERY & ONLINE GROCERY -->
     <h3 style="margin-top: 20px; margin-bottom: 10px;">Food Delivery &amp; Online Grocery</h3>
@@ -680,7 +705,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-good">3.75%</span><br>Shared 5K RP/cycle</td>
             <td class="card-pick">IDFC First</td>
             <td><span class="rate-ok">1.25%</span><br>Dining 10X</td>
-            <td>Neo Rs 120 flat &asymp; 12% on Rs 1K order. Better than any % for orders under Rs 1,500</td>
+            <td>Neo Rs 120 flat &asymp; 12% on Rs 1K order. Better than any % for orders under Rs 1,500 <span class="unverified">[UNVERIFIED: the Zomato Rs 120 offer reportedly needs Rs 499+ and applies twice a month, so &ldquo;better than any %&rdquo; is overstated]</span></td>
           </tr>
           <tr>
             <td><strong>Blinkit</strong></td>
@@ -690,7 +715,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-ok">1%</span><br>Uncapped</td>
             <td class="card-pick">Tata Neu</td>
             <td><span class="rate-ok">1%</span><br>NeuCoins</td>
-            <td>Neo partner discount is best. After that, all cards are 1% tier</td>
+            <td>Neo partner discount is best. After that, all cards are 1% tier <span class="unverified">[UNVERIFIED: Blinkit 10% is reportedly capped at Rs 250 on Rs 750+, once a month]</span></td>
           </tr>
           <tr>
             <td><strong>BigBasket / Zepto / JioMart</strong></td>
@@ -812,7 +837,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-good">3.75%</span><br>If e-com MCC. Shared cap</td>
             <td class="card-pick">Axis Flipkart</td>
             <td><span class="rate-ok">1%</span><br>Uncapped</td>
-            <td>BLCK: named merchants in 5% tier. BMS also in Flipkart card offers (BOGO Saturdays)</td>
+            <td>BLCK: named merchants in 5% tier. BMS also in Flipkart card offers (BOGO Saturdays) <span class="unverified">[UNVERIFIED: the Saturday BMS BOGO is an HSBC Platinum offer, not an Axis Flipkart one; Axis&rsquo;s BMS offer is 10% off]</span></td>
           </tr>
           <tr>
             <td><strong>Other online shopping</strong></td>
@@ -870,7 +895,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><strong>MakeMyTrip</strong></td>
             <td class="card-pick">BoB Eterna</td>
             <td><span class="rate-good">3.75%</span><br>Travel MCC. 5K RP shared cap</td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab-based. Uncapped to CL</td>
             <td class="card-pick">Axis Flipkart</td>
             <td><span class="rate-ok">1%</span><br>Uncapped</td>
@@ -878,7 +903,7 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr>
             <td><strong>Direct airline (IndiGo, Air India)</strong></td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab-based. Uncapped to CL</td>
             <td class="card-pick">Axis Flipkart</td>
             <td><span class="rate-ok">1%</span><br>Uncapped</td>
@@ -888,7 +913,7 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr>
             <td><strong>Direct hotel (Taj, Marriott, OYO)</strong></td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab-based. Uncapped to CL</td>
             <td class="card-pick">Axis Flipkart</td>
             <td><span class="rate-ok">1%</span><br>Uncapped</td>
@@ -902,7 +927,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-good">5%</span><br>Rs 1,500/mo shared pool</td>
             <td class="card-pick">Axis Flipkart</td>
             <td><span class="rate-good">4%</span><br>Uber ONLY. Uncapped</td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab-based</td>
             <td>BLCK: MCC 4111/4121 in Table 2.1 = all cab apps. Flipkart 4% = Uber only (preferred merchant), Ola/Rapido = 1%</td>
           </tr>
@@ -910,7 +935,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><strong>Metro / local transit</strong></td>
             <td class="card-pick">Swiggy BLCK</td>
             <td><span class="rate-good">5%</span><br>MCC 4111. Rs 1,500/mo</td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab-based</td>
             <td class="card-pick">IDFC First</td>
             <td><span class="rate-poor">0.375%</span><br>Retail 3X</td>
@@ -921,20 +946,30 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="card-pick">BoB Eterna</td>
             <td><span class="rate-good">net +1.75%</span><br>3.75% &minus; 2% forex</td>
             <td class="card-pick">IDFC First</td>
-            <td><span class="rate-ok">net +1.25%</span><br>Dining only. 0% forex</td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td><span class="rate-skip">0 RP abroad</span><br>No RP on international from 26 Oct 2026. Forex <span class="unverified">[UNVERIFIED: 0% announced bank-wide 9 Sep 2026, but the MITC still shows 3.5%]</span></td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">net +0.63%</span><br>At Rs 5L+ slab. 1.77% forex</td>
-            <td>Eterna only if merchant codes as online/dining/travel (5X). Base MCC abroad = net &minus;1.25%. IDFC 0% forex is dining only. Tiger: max slab 2.4% &minus; 1.77% = +0.63%</td>
+            <td>Eterna only if merchant codes as online/dining/travel (5X). Base MCC abroad = net &minus;1.25%. IDFC First earns 0 RP on international spends from 26 Oct 2026. Tiger (not held): max slab 2.4% &minus; 1.77% = +0.63%</td>
           </tr>
           <tr>
             <td><strong>Booking.com / Agoda (intl hotels)</strong></td>
             <td class="card-pick">BoB Eterna</td>
             <td><span class="rate-good">net +1.75%</span><br>5X online travel. Shared cap</td>
             <td class="card-pick">IDFC First</td>
-            <td><span class="rate-ok">net +0.375%</span><br>Retail rate. 0% forex</td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td><span class="rate-skip">0 RP abroad</span><br>No RP on international from 26 Oct 2026. Forex <span class="unverified">[UNVERIFIED: 0% announced bank-wide 9 Sep 2026, but the MITC still shows 3.5%]</span></td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">net +0.63%</span><br>At max slab</td>
             <td>BLCK = net &minus;2.5% (forex kills it). Never use BLCK abroad</td>
+          </tr>
+          <tr>
+            <td><strong>Flights / bus / trains / hotels booked in the PhonePe app</strong></td>
+            <td class="card-pick">PhonePe HDFC Ultimo</td>
+            <td><span class="rate-great">10%</span><br>MCCs 4111, 4112, 4511, 4722, 4784. 1,000 pts/month cap shared with bills</td>
+            <td class="card-pick">BoB Eterna</td>
+            <td><span class="rate-good">3.75%</span><br>Travel 5X. Shared 5K RP cap</td>
+            <td class="card-pick">Swiggy BLCK</td>
+            <td><span class="rate-good">5%</span><br>OTAs. Shared Rs 1,500/mo cap</td>
+            <td>Ultimo&rsquo;s 10% tier covers &ldquo;Travel &amp; Stays&rdquo; only when the booking is started inside the PhonePe app. Ultimo shares its Rs 10K/month 10% pool with bills. <span class="unverified">[UNVERIFIED: which PhonePe travel merchants code under these MCCs; domestic metro or local transit via PhonePe is not confirmed]</span></td>
           </tr>
         </tbody>
       </table>
@@ -1022,7 +1057,7 @@ h2[id] { scroll-margin-top: 16px; }
       </table>
     </div>
     <div class="callout callout-danger" style="margin-top: 8px; margin-bottom: 16px;">
-      <strong>Offline POS reality check:</strong> Without HSBC Live+ (10%), your entire offline world drops to 1% except dining (3.75% Eterna). This is the single biggest gap in your current wallet. Getting Live+ (Rs 999/yr, waiver at Rs 2L) would 10x your offline grocery/shopping/dining rewards instantly.
+      <strong>Offline POS reality check:</strong> Without HSBC Live+ (not held), your offline world is about 1% except dining (3.75% Eterna). Live+ (Rs 999+GST/yr, waiver at Rs 2L spend) pays 10% only on eligible MCCs, up to a shared Rs 1,200 cashback cap (about Rs 12K of spend) <span class="unverified">[UNVERIFIED: whether the cap resets monthly or per statement cycle]</span>. After the cap those categories earn 0% (community-confirmed, not issuer-stated). <span class="unverified">[UNVERIFIED: MCC coverage for DMart, kirana, Max, Lifestyle and Trends is not confirmed]</span>
     </div>
 
     <!-- FUEL -->
@@ -1041,7 +1076,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-good">4%</span><br>IOCL only</td>
             <td class="card-pick">ICICI Sapphiro</td>
             <td><span class="rate-poor">0.5%</span><br>Fuel not excluded</td>
-            <td>StanC fills first Rs 4K/mo, then Axis IOCL for rest. All others = 0% on fuel</td>
+            <td>StanC fills first Rs 4K/mo, then Axis IOCL for rest. All others = 0% on fuel <span class="unverified">[UNVERIFIED: 2026 summaries say Sapphiro no longer earns points on fuel, so its 0.5% in #3 may be 0%]</span></td>
           </tr>
           <tr>
             <td><strong>Non-IOCL pump (HP/BP/Shell)</strong></td>
@@ -1049,9 +1084,9 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-great">5%</span><br>Rs 200/mo cap</td>
             <td class="card-pick">ICICI Sapphiro</td>
             <td><span class="rate-poor">0.5%</span><br>Fuel eligible</td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-skip">0% + surcharge waiver</span><br>1% waiver Rs 400&ndash;4K</td>
-            <td>After StanC cap, almost nothing earns. Tiger gives surcharge waiver only. Sapphiro&rsquo;s 0.5% is better than nothing</td>
+            <td>After StanC cap, almost nothing earns. Tiger gives surcharge waiver only. Sapphiro&rsquo;s 0.5% is better than nothing <span class="unverified">[UNVERIFIED: reports say Sapphiro fuel earning was removed in 2026]</span></td>
           </tr>
           <tr>
             <td><strong>LPG cylinder</strong></td>
@@ -1070,6 +1105,16 @@ h2[id] { scroll-margin-top: 16px; }
         </thead>
         <tbody>
           <tr class="sc-best">
+            <td><strong>Bills &amp; recharges paid inside the PhonePe app (electricity, gas, mobile, DTH, broadband)</strong></td>
+            <td class="card-pick">PhonePe HDFC Ultimo</td>
+            <td><span class="rate-great">10%</span><br>1,000 pts/month cap (about Rs 10K spend). <strong>PhonePe app only</strong></td>
+            <td class="card-pick">Swiggy BLCK</td>
+            <td><span class="rate-ok">1%</span><br>MCC 4900/4814 NOT excluded. Shares Rs 1K/mo</td>
+            <td class="card-pick">Kotak League</td>
+            <td><span class="rate-poor">0.27%</span><br>No exclusions</td>
+            <td>Ultimo&rsquo;s 10% tier lists MCCs 4814, 4899 and 4900 and applies only to payments started in the PhonePe app (UPI or card details). Points post by the 15th of the next month. <span class="unverified">[UNVERIFIED: HDFC&rsquo;s FAQ does not name Airtel, Jio, BESCOM, GAIL, Airtel DTH or Airtel broadband; PhonePe says only &ldquo;recharges &amp; bills&rdquo;. Gas and broadband MCCs are unconfirmed. PhonePe charges an app fee on credit-card bill payments, with no published percentage (community reports say 1.5&ndash;2.1%). One user reported no points on a Rs 899 Jio recharge. Check the fee shown in the app before paying.]</span></td>
+          </tr>
+          <tr class="sc-best">
             <td><strong>Electricity / water / gas (direct)</strong></td>
             <td class="card-pick">StanC Titanium</td>
             <td><span class="rate-good">5%</span><br>Rs 100/mo cap = Rs 2K. <strong>SC BillPay portal ONLY</strong></td>
@@ -1087,7 +1132,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-poor">0.27%</span><br>No exclusions</td>
             <td class="card-pick">HSBC Platinum</td>
             <td><span class="rate-poor">0.67%</span><br>General rate</td>
-            <td><span class="rate-skip"><strong>StanC Titanium = 0% via BBPS</strong></span> &mdash; StanC 5% is platform-gated to SC BillPay portal ONLY. CRED, PhonePe, GPay BBPS = 0%. BLCK 1% becomes the best for BBPS utility payments. Flipkart/Eterna/Tiger also = 0%</td>
+            <td><span class="rate-skip"><strong>StanC Titanium = 0% via BBPS</strong></span> &mdash; StanC 5% is platform-gated to SC BillPay portal ONLY. CRED, PhonePe, GPay BBPS = 0%. BLCK 1% becomes the best for BBPS utility payments. Flipkart/Eterna/Tiger also = 0%. Exception: PhonePe HDFC Ultimo earns 10% when the bill is paid inside the PhonePe app (see the first row of this table)</td>
           </tr>
           <tr>
             <td><strong>Broadband / mobile (direct)</strong></td>
@@ -1117,7 +1162,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-poor">0.5%</span><br>General rate</td>
             <td class="card-pick">Kotak League</td>
             <td><span class="rate-poor">0.27%</span><br>No exclusions</td>
-            <td><span class="rate-skip"><strong>Axis Flipkart = 0%</strong></span> &mdash; DTH (MCC 4899 Cable/Pay TV) falls under &ldquo;Utility &amp; Telecom&rdquo; exclusion. Since Jun 2025, Axis uses spend-category exclusions. 1% surcharge fee if utility &gt; Rs 25K/cycle. BLCK is your only reasonable option</td>
+            <td><span class="rate-skip"><strong>Axis Flipkart = 0%</strong></span> &mdash; DTH (MCC 4899 Cable/Pay TV) falls under &ldquo;Utility &amp; Telecom&rdquo; exclusion. Since Jun 2025, Axis uses spend-category exclusions. 1% surcharge fee if utility &gt; Rs 25K/cycle. BLCK is your only reasonable option <span class="unverified">[UNVERIFIED: PhonePe HDFC Ultimo lists MCC 4899 in its 10% tier, so a DTH recharge paid inside the PhonePe app may earn 10%; no source confirms Airtel DTH]</span></td>
           </tr>
         </tbody>
       </table>
@@ -1155,7 +1200,7 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr>
             <td><strong>Jewellery (Tanishq, CaratLane)</strong></td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab-based. Jewellery eligible</td>
             <td class="card-pick">ICICI Sapphiro</td>
             <td><span class="rate-poor">0.5%</span><br>If not excluded</td>
@@ -1165,7 +1210,7 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr>
             <td><strong>Hospitals (Apollo, Fortis)</strong></td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab. Hospitals eligible</td>
             <td class="card-pick">Swiggy BLCK</td>
             <td><span class="rate-ok">1%</span><br>MCC 8062 NOT excluded. Rs 1K/mo</td>
@@ -1175,7 +1220,7 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr>
             <td><strong>Gaming (App Store / Google Play)</strong></td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td><span class="rate-ok">0.4&ndash;2.4%</span><br>Slab. Gaming eligible</td>
             <td class="card-pick">Axis Flipkart</td>
             <td><span class="rate-ok">1%</span><br>Gaming not excluded</td>
@@ -1201,30 +1246,32 @@ h2[id] { scroll-margin-top: 16px; }
         <tbody>
           <tr class="sc-best">
             <td><strong>Domestic lounge</strong></td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td>8/yr (2/qtr)<br>Card swipe. LTF</td>
             <td class="card-pick">ICICI Sapphiro</td>
             <td>4/yr (varies)<br>DreamFolks</td>
             <td class="card-pick">IDFC First</td>
             <td>4/yr<br>DreamFolks</td>
-            <td>Tiger&rsquo;s 8 is your max domestic lounge visits. Guest visits charged on all. <strong>Total: ~16/yr across Tiger+Sapphiro+IDFC</strong></td>
+            <td>Tiger (not held) would give 8/yr with no spend gate. Without it, your domestic lounge access is spend-gated: ICICI Sapphiro <span class="unverified">[UNVERIFIED: reported Rs 75K spend per quarter]</span>, IDFC First Select <span class="unverified">[UNVERIFIED: reported Rs 20K spend in the prior month]</span>, BoB Eterna <span class="unverified">[UNVERIFIED: reported Rs 75K per quarter from 1 Oct 2026]</span>. Guest visits charged on all. The earlier &ldquo;~16/yr&rdquo; total counted Tiger and is no longer valid. PhonePe HDFC Ultimo adds 8/yr (2 per quarter), released only if you spend Rs 75K in the calendar quarter <span class="unverified">[UNVERIFIED: HDFC&rsquo;s MITC wording could be read as 2 free plus 2 gated per quarter; whether fuel and rent count toward the Rs 75K is not confirmed]</span>. Ultimo has no international lounge.</td>
           </tr>
           <tr>
             <td><strong>International lounge</strong></td>
-            <td class="card-pick">IndusInd Tiger</td>
+            <td class="card-pick">IndusInd Tiger (not held)</td>
             <td>2/yr via Priority Pass<br>Must request from CS</td>
             <td class="card-pick">ICICI Sapphiro</td>
             <td>2/yr (varies)</td>
             <td class="card-pick">BoB Eterna</td>
             <td>2/yr (varies)</td>
-            <td>Only <strong>~6 international lounges/yr</strong> total across your wallet. Tiger PP must be requested via customer care</td>
+            <td>The earlier &ldquo;~6 international lounges/yr&rdquo; total counted Tiger&rsquo;s 2 (not held), so without Tiger it is about 4/yr on the file&rsquo;s own Sapphiro and Eterna quotas, which are spend-gated <span class="unverified">[UNVERIFIED]</span>. Tiger PP must be requested via customer care</td>
           </tr>
           <tr>
             <td><strong>UPI payments</strong></td>
+            <td class="card-pick">PhonePe HDFC Ultimo (RuPay)</td>
+            <td><span class="rate-ok">1%</span><br>Scan &amp; Pay QR. 500 pts/month cap (about Rs 50K spend) <span class="unverified">[UNVERIFIED: no source confirms the 1% at kirana, DMart, Max, Trends or Lifestyle QR codes]</span></td>
             <td class="card-pick">BoB Eterna (RuPay)</td>
             <td><span class="rate-poor">0.75%</span><br>Core 3 RP/Rs 100 only. UPI capped at 500 RP/cycle</td>
-            <td colspan="4" class="rate-skip" style="text-align: center;">No other card supports UPI-linked credit card</td>
-            <td><strong>BoB Eterna RuPay Select variant supports UPI.</strong> BUT: UPI = core rate ONLY (0.75%). <strong>5X accelerated does NOT apply on UPI</strong> &mdash; even for dining MCCs. UPI cap: 500 RP/cycle (~Rs 16.7K spend). For dining, always swipe the Visa variant for 3.75%</td>
+            <td colspan="2" class="rate-skip" style="text-align: center;">No other card supports UPI-linked credit card</td>
+            <td><strong>PhonePe HDFC Ultimo (RuPay) supports UPI for merchant payments</strong> and pays 1% on Scan &amp; Pay QR on any UPI app, but HDFC publishes no merchant or MCC list for that tier. <strong>BoB Eterna RuPay Select variant supports UPI.</strong> BUT: UPI = core rate ONLY (0.75%). <strong>5X accelerated does NOT apply on UPI</strong> &mdash; even for dining MCCs. UPI cap: 500 RP/cycle (~Rs 16.7K spend). For dining, always swipe the Visa variant for 3.75%</td>
           </tr>
         </tbody>
       </table>
@@ -1232,15 +1279,16 @@ h2[id] { scroll-margin-top: 16px; }
 
     <!-- KEY INSIGHTS -->
     <div class="callout callout-info" style="margin-top: 16px;">
-      <strong>Key insights from your 13-card wallet:</strong><br><br>
+      <strong>Key insights from your 13-card wallet (Tiger not held):</strong><br><br>
       <strong>1. Swiggy BLCK is your online king</strong> &mdash; 10% Swiggy, 5% Amazon/Meesho/cabs/OTAs. But Rs 1,500/mo shared 5% cap = Rs 30K spend ceiling. After cap, switch to Eterna or Flipkart.<br><br>
       <strong>2. Axis Flipkart is your new daily driver</strong> &mdash; 1% uncapped on everything non-excluded makes it the default card at every POS terminal. Also 7.5% Myntra, 5% Flipkart/Cleartrip, 4% Uber/Swiggy food. The devalued 1% (was 1.5%) is still your safest fallback.<br><br>
       <strong>3. BoB Eterna owns dining + international</strong> &mdash; 3.75% on restaurant POS is 3.75x better than Flipkart&rsquo;s 1%. Net +1.75% on international (if online/dining MCC) beats every other card. BUT the 5K RP shared cap means you must choose: dining OR online shopping OR international.<br><br>
       <strong>4. StanC Titanium is your niche specialist &mdash; but platform-gated</strong> &mdash; 5% on fuel/phone/utility in dedicated pools. <strong>CRITICAL: Phone &amp; utility 5% works ONLY via SC Online Banking &gt; BillPay portal.</strong> Paying on Jio.com, Airtel.in, BESCOM portal, or via CRED/PhonePe/GPay = 0%. Min txn Rs 750. Fuel 5% works at any pump (swipe). Total cap: Rs 500/month (Rs 200 phone + Rs 100 utility + Rs 200 fuel).<br><br>
-      <strong>5. Offline POS is your wallet&rsquo;s weakest spot</strong> &mdash; Your best offline grocery/shopping rate is 1%. Getting HSBC Live+ (Rs 999/yr) would jump this to 10% and give the single largest improvement in wallet efficiency.<br><br>
-      <strong>6. IndusInd Tiger = LTF lounge + niche earner</strong> &mdash; 8 domestic + 2 intl lounges for Rs 0/yr. Rewards are weak below Rs 2.5L annual spend (0.4&ndash;0.8%). Above Rs 5L, Tiger&rsquo;s 2.4% beats Flipkart 1% on offline and niche categories.<br><br>
+      <strong>5. Offline POS is your wallet&rsquo;s weakest spot</strong> &mdash; Your best offline grocery/shopping rate is 1%. HSBC Live+ (not held, Rs 999+GST/yr) pays 10% only on eligible MCCs up to a shared Rs 1,200 cashback cap (about Rs 12K of spend) and 0% on those categories after it <span class="unverified">[UNVERIFIED: MCC coverage for DMart, kirana, Max, Lifestyle and Trends; cap period monthly vs statement cycle]</span>.<br><br>
+      <strong>6. IndusInd Tiger (NOT HELD; reportedly new-to-bank only) = LTF lounge + niche earner</strong> &mdash; 8 domestic + 2 intl lounges for Rs 0/yr. Rewards are weak below Rs 2.5L annual spend (0.4&ndash;0.8%). Above Rs 5L, Tiger&rsquo;s 2.4% beats Flipkart 1% on offline and niche categories.<br><br>
       <strong>7. Education/Govt/Rent = total dead zones</strong> &mdash; Zero cards in your wallet earn anything on these categories. If you have significant education or rent spend, this is a gap worth addressing.<br><br>
-      <strong>8. Dead cards consuming credit limit</strong> &mdash; Kotak League (0.27%), Federal Signet (0.125%), HSBC Platinum (0.67%), Axis Neo (0.1% &mdash; only useful for Zomato/Blinkit partner discounts). These 4 cards add near-zero value.
+      <strong>8. Dead cards consuming credit limit</strong> &mdash; Kotak League (0.27%), Federal Signet (0.125%), HSBC Platinum (0.67%), Axis Neo (0.1% &mdash; only useful for Zomato/Blinkit partner discounts). These 4 cards add near-zero value.<br><br>
+      <strong>9. PhonePe HDFC Ultimo is your bills-and-travel specialist, not a swipe card</strong> &mdash; 10% on recharges, bills and travel (MCCs 4111, 4112, 4511, 4722, 4784, 4814, 4899, 4900), but <strong>only when the payment is started inside the PhonePe app</strong>, capped at 1,000 pts/month (about Rs 10K spend). 5% on select online brands (500 pts/month cap), 1% on Scan &amp; Pay UPI QR (500 pts/month cap, about Rs 50K spend), and <strong>nothing on any other spend</strong>, including offline card swipes. Maximum Rs 2,000/month. Its limit is shared with your Swiggy HDFC BLCK and Tata Neu HDFC per HDFC&rsquo;s FAQ. <span class="unverified">[UNVERIFIED: PhonePe&rsquo;s app fee on credit-card bill payments (reports say 1.5&ndash;2.1%); which of your billers post 10%; whether the 1% QR tier works at your stores; year-2 annual fee]</span>
     </div>
 
   </section>
@@ -1348,7 +1396,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-good">Rs 30</span> (UPI)</td>
             <td>Not confirmed</td>
             <td>Cashback</td>
-            <td>3% on UPI transactions. Non-UPI = 1%. New card, limited user data</td>
+            <td>3% on UPI transactions. Non-UPI = 1%. New card, limited user data <span class="unverified">[UNVERIFIED: Axis&rsquo;s T&amp;C says the 3% applies only to QR scans inside the super.money app, capped to your other cashback that cycle (min Rs 100); other UPI/card spend earns 1%; utilities and telecom are excluded]</span></td>
           </tr>
           <tr>
             <td>4</td>
@@ -1360,7 +1408,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-poor">Rs 10</span> (1%)</td>
             <td>500 CashPoints/mo grocery</td>
             <td>CashPoints &rarr; statement credit</td>
-            <td>Must select Blinkit+RSB pack. Other packs don&rsquo;t accelerate grocery. No UPI (Visa)</td>
+            <td>Must select Blinkit+RSB pack. Other packs don&rsquo;t accelerate grocery. No UPI (Visa) <span class="unverified">[UNVERIFIED: a review reports Rs 500 joining (waived at Rs 20K spend in 90 days) and Rs 500 annual (waived at Rs 1L), so it may not be Rs 0 forever]</span></td>
           </tr>
           <tr>
             <td>5</td>
@@ -1372,7 +1420,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-poor">Rs 2.50</span> (0.25%)</td>
             <td>Rs 500/mo on grocery</td>
             <td>Direct cashback (add-on)</td>
-            <td>Base card free but grocery add-on costs Rs 299/90 days (Rs 1,196/yr). Utility = poor</td>
+            <td>Base card free but grocery add-on costs Rs 299/90 days (Rs 1,196/yr). Utility = poor <span class="unverified">[UNVERIFIED: reports say the 5% grocery needs the paid add-on, base rate is about 0.25%, and AU&rsquo;s fuel waiver does not apply to this card, so &ldquo;truly LTF&rdquo; is doubtful]</span></td>
           </tr>
           <tr>
             <td>6</td>
@@ -1384,7 +1432,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-good">Rs 20</span> (via Amazon BBPS)</td>
             <td>No cap</td>
             <td>Amazon Pay balance</td>
-            <td>5% only on Amazon. Offline grocery = 1%. Amazon-locked ecosystem</td>
+            <td>5% only on Amazon. Offline grocery = 1%. Amazon-locked ecosystem <span class="unverified">[UNVERIFIED: reported invite-only; utilities paid outside Amazon earn nothing since 11 Oct 2025, so the Rs 20 utility cell may be wrong]</span></td>
           </tr>
           <tr>
             <td>7</td>
@@ -1408,7 +1456,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-ok">Rs 15</span> (UPI)</td>
             <td>Unclear</td>
             <td>Cashback via Kiwi</td>
-            <td>1% + GST surcharge on utility above Rs 15K/mo. Negates rewards on large bills</td>
+            <td>1% + GST surcharge on utility above Rs 15K/mo. Negates rewards on large bills <span class="unverified">[UNVERIFIED: Kiwi-linked cards are reported to exclude utilities and telecom, so the Rs 15 utility cell may be Rs 0]</span></td>
           </tr>
           <tr>
             <td>9</td>
@@ -1420,7 +1468,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-poor">Rs 10</span> (1% real)</td>
             <td>No cap</td>
             <td>Monies &rarr; Slice savings</td>
-            <td><strong>&ldquo;2%&rdquo; is fake.</strong> Tiered Monies redemption: need Rs 3 Cr spend for 1.5%, Rs 5 Cr+ for 2%. Real rate = 1%</td>
+            <td><strong>&ldquo;2%&rdquo; is fake.</strong> Tiered Monies redemption: need Rs 3 Cr spend for 1.5%, Rs 5 Cr+ for 2%. Real rate = 1% <span class="unverified">[UNVERIFIED: one source says it requires a Slice savings account to apply]</span></td>
           </tr>
           <tr>
             <td>10</td>
@@ -1432,7 +1480,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-good">Rs 20</span> (2%)</td>
             <td>Unclear</td>
             <td>Scapia Coins</td>
-            <td>Coins redeemable ONLY for travel (flights/hotels/buses). Not real cashback. Travel-locked</td>
+            <td>Coins redeemable ONLY for travel (flights/hotels/buses). Not real cashback. Travel-locked <span class="unverified">[UNVERIFIED: reports say RuPay earns 1% (2% only on Visa/Mastercard) and utilities have been excluded since 27 Feb 2026, so the 2% utility cell is doubtful]</span></td>
           </tr>
           <tr>
             <td>11</td>
@@ -1444,7 +1492,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="rate-skip">Rs 0 (EXCLUDED)</td>
             <td>1,000 RP/mo</td>
             <td>RP &rarr; catalogue</td>
-            <td>Utility completely excluded. Grocery only</td>
+            <td>Utility completely excluded. Grocery only <span class="unverified">[UNVERIFIED: other sources give 1 point per Rs 100 (about 0.25%) for SaveMax, and RBL cards started earning on utilities (MCC 4900) from 1 Dec 2026, though SaveMax is not named]</span></td>
           </tr>
           <tr>
             <td>12</td>
@@ -1452,11 +1500,11 @@ h2[id] { scroll-margin-top: 16px; }
             <td>IndusInd</td>
             <td>&mdash;</td>
             <td>&mdash;</td>
-            <td><span class="rate-poor">Rs 8&ndash;12</span></td>
-            <td><span class="rate-poor">Rs 2.80</span></td>
+            <td><span class="rate-poor">Rs 5&ndash;7.50</span> weekdays / <span class="rate-ok">Rs 10&ndash;15</span> weekends</td>
+            <td><span class="rate-poor">Rs 3.50&ndash;5.25</span></td>
             <td>&mdash;</td>
             <td>RP</td>
-            <td>1% + GST surcharge on utility. Pointless for utility</td>
+            <td><strong>Not Rs 0 forever:</strong> the MITC shows Rs 5,000 joining (annual Rs 0); the bank&rsquo;s menu tags it &ldquo;Lifetime Free&rdquo;, so confirm the fee on the application page. The 1% + GST utility fee applies only on cumulative utility above Rs 25K per statement cycle. Rates: 1 RP per Rs 100 weekdays, 2 on weekends, 0.70 on utility; 1 RP = Rs 0.50 (benefit guide) vs Rs 0.75 (bank blog) <span class="unverified">[UNVERIFIED: point value conflict]</span></td>
           </tr>
           <tr>
             <td>13</td>
@@ -1505,7 +1553,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td><span class="rate-great">Rs 100 (10%)</span></td>
             <td>Rs 1,200/mo shared</td>
             <td><strong>Auto statement credit</strong></td>
-            <td>No UPI (Visa only). But POS + online = 10%. Best real cashback rate. Amazon/Flipkart excluded (1.5%)</td>
+            <td>No UPI (Visa only). POS + online = 10% on eligible MCCs only, up to the shared Rs 1,200 cap (about Rs 12K spend); 0% on those categories after the cap (community-confirmed). Amazon/Flipkart excluded (1.5%). Not held. <span class="unverified">[UNVERIFIED: MCC coverage for DMart, kirana, Max, Lifestyle, Trends; DTH likely not eligible; BESCOM on its own site likely codes as government (0%)]</span></td>
           </tr>
           <tr>
             <td>2</td>
@@ -1618,8 +1666,8 @@ h2[id] { scroll-margin-top: 16px; }
           <tr style="background: var(--accent-bg);">
             <td><strong>Best grocery + utility (POS/online)</strong></td>
             <td class="card-name">HSBC Live+</td>
-            <td><span class="rate-great">10% both</span></td>
-            <td>Unmatched. Auto statement credit. No points, no portals. Amazon/Flipkart excluded</td>
+            <td><span class="rate-great">10% on eligible MCCs, capped</span></td>
+            <td>Highest rate here, but only up to the shared Rs 1,200 cap (about Rs 12K spend); 0% on those categories after it. Auto statement credit. No points, no portals. Amazon/Flipkart excluded. Not held <span class="unverified">[UNVERIFIED: whether utilities, DTH and your specific stores code into the 10% list]</span></td>
           </tr>
           <tr>
             <td><strong>Best grocery + utility (UPI only)</strong></td>
@@ -1631,13 +1679,13 @@ h2[id] { scroll-margin-top: 16px; }
             <td><strong>Best grocery (truly LTF, no app lock-in)</strong></td>
             <td class="card-name">Amazon Pay ICICI</td>
             <td><span class="rate-great">5% on Amazon</span></td>
-            <td>Only on Amazon grocery (Fresh/Pantry). Offline grocery = 1%. Amazon Pay balance</td>
+            <td>Only on Amazon grocery (Fresh/Pantry). Offline grocery = 1%. Amazon Pay balance <span class="unverified">[UNVERIFIED: reported invite-only, so &ldquo;truly LTF&rdquo; may not be available to apply for]</span></td>
           </tr>
           <tr>
             <td><strong>Best utility (truly LTF, no app lock-in)</strong></td>
             <td class="card-name">Scapia / Slice</td>
             <td><span class="rate-good">2%</span> / <span class="rate-poor">1%</span></td>
-            <td>Scapia = 2% but travel-locked. Slice = 1% real cash. Neither is great</td>
+            <td>Scapia = 2% but travel-locked. Slice = 1% real cash. Neither is great <span class="unverified">[UNVERIFIED: Scapia utilities reportedly excluded since 27 Feb 2026 and RuPay earns 1%, so it may not be a utility pick at all; Slice reportedly needs a Slice savings account]</span></td>
           </tr>
           <tr>
             <td><strong>Best utility (fee-waivable)</strong></td>
@@ -1653,7 +1701,7 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr style="background: var(--accent-bg);">
             <td><strong>Best &ldquo;just works&rdquo; combo</strong></td>
-            <td class="card-name">HSBC Live+ (POS/online) + CheQ AU (UPI)</td>
+            <td class="card-name">HSBC Live+ (POS/online, not held) + CheQ AU (UPI)</td>
             <td><span class="rate-great">10%</span> + <span class="rate-good">6%</span></td>
             <td>HSBC wherever card accepted, CheQ for UPI-only merchants via CheQ app</td>
           </tr>
@@ -1672,7 +1720,7 @@ h2[id] { scroll-margin-top: 16px; }
     <p class="subtitle" style="margin-bottom: 16px;">HSBC Live+ cashback is determined <strong>solely by MCC code</strong>, not payment channel. Tap, swipe, insert chip, online card-on-file &mdash; all treated identically. <strong>Cannot be used on UPI</strong> (Visa Infinite, no RuPay variant).</p>
 
     <div class="callout callout-info" style="margin-bottom: 16px;">
-      <strong>Rate structure:</strong> 10% on eligible MCCs (grocery + dining + shopping + utilities) &bull; 1.5% unlimited on everything else &bull; 0% on excluded MCCs (fuel, rent, insurance, education, govt, hospitals, jewellery, wallets, tolls) &bull; <strong>Cap:</strong> Rs 1,200/statement cycle shared across ALL 10% categories (= Rs 12,000 eligible spend hits cap) &bull; <strong>Fee:</strong> Rs 999 + GST = Rs 1,179, waived at Rs 2L/yr
+      <strong>Rate structure:</strong> 10% on eligible MCCs (grocery + dining + shopping + utilities) &bull; 1.5% unlimited on everything else &bull; 0% on excluded MCCs (fuel, rent, insurance, education, govt, hospitals, jewellery, wallets, tolls) &bull; <strong>Cap:</strong> Rs 1,200/statement cycle shared across ALL 10% categories (= Rs 12,000 eligible spend hits cap) <span class="unverified">[UNVERIFIED: HSBC&rsquo;s own page says &ldquo;a month&rdquo;; Monzy, CardVerse and DoubleDip say per statement cycle]</span> &bull; <strong>Fee:</strong> Rs 999 + GST = Rs 1,179, waived at Rs 2L/yr
     </div>
 
     <!-- GROCERY PLATFORMS -->
@@ -1729,7 +1777,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td>Unclear &mdash; may inherit Amazon exclusion</td>
             <td><span class="rate-ok">UNCERTAIN &mdash; likely 1.5%</span></td>
             <td>LOW</td>
-            <td>Amazon is excluded by name. Fresh MAY code as 5411 separately &mdash; do a test transaction</td>
+            <td>Amazon is excluded by name. Fresh MAY code as 5411 separately &mdash; do a test transaction <span class="unverified">[UNVERIFIED: sources say grocery-coded Amazon Fresh orders can still earn 10% because the rate follows the MCC]</span></td>
           </tr>
           <tr>
             <td class="merchant-name">Flipkart Minutes</td>
@@ -1769,9 +1817,9 @@ h2[id] { scroll-margin-top: 16px; }
           <tr>
             <td class="merchant-name">Myntra</td>
             <td>5699 / 5691 (Apparel)</td>
-            <td><span class="rate-good">10% until 31 Oct 2026</span></td>
+            <td><span class="rate-poor">1.5% (10% promo ended 31 Oct 2026)</span></td>
             <td>HIGH</td>
-            <td>Temporary. Reverts to 1.5% after Oct 2026</td>
+            <td>The temporary 10% Myntra promo expired on 31 Oct 2026. Myntra now earns the 1.5% base</td>
           </tr>
         </tbody>
       </table>
@@ -1780,7 +1828,7 @@ h2[id] { scroll-margin-top: 16px; }
     <!-- OTHER CATEGORIES -->
     <h3 style="margin-top: 20px; margin-bottom: 10px;">Other Categories &mdash; Grocery POS, Shopping, Dining, Travel, Transport &amp; Excluded</h3>
     <div class="callout callout-danger" style="margin-bottom: 12px;">
-      <strong>After Rs 1,200/month cap:</strong> All 10% categories drop to <strong>0%</strong> &mdash; NOT 1.5%. The 1.5% unlimited base applies ONLY to categories that were never in the 10% tier (travel, transport, Amazon, Flipkart). Spend exactly Rs 12,000/month on 10% MCCs, then switch to another card.
+      <strong>After Rs 1,200 cap (per month or per statement cycle <span class="unverified">[UNVERIFIED: HSBC&rsquo;s page says &ldquo;a month&rdquo;; other sources say per statement cycle]</span>):</strong> All 10% categories drop to <strong>0%</strong> &mdash; NOT 1.5%. <span class="unverified">[UNVERIFIED: this 0% is community-confirmed from statement data and consistent with HSBC&rsquo;s worked example, but HSBC&rsquo;s own text does not state it]</span> The 1.5% unlimited base applies ONLY to categories that were never in the 10% tier (travel, transport, Amazon, Flipkart). Spend exactly Rs 12,000/month on 10% MCCs, then switch to another card.
     </div>
     <div class="table-wrap">
       <table style="min-width: 1050px;">
@@ -1801,7 +1849,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td>5411 (Supermarkets)</td>
             <td><span class="rate-great">10%</span></td>
             <td class="rate-skip">0%</td>
-            <td>Tap/swipe/insert at billing counter. Confirmed eligible MCC</td>
+            <td>Tap/swipe/insert at billing counter. Eligible MCC <span class="unverified">[UNVERIFIED: only one community report (Hyderabad) that D-Mart codes 5411; stores can use several POS terminals, so the MCC can vary by visit]</span></td>
           </tr>
           <tr class="sc-best">
             <td class="merchant-name">More, Spencer&rsquo;s, Star Bazaar</td>
@@ -1815,14 +1863,14 @@ h2[id] { scroll-margin-top: 16px; }
             <td>5411 (Supermarkets)</td>
             <td><span class="rate-great">10%</span></td>
             <td class="rate-skip">0%</td>
-            <td>Confirmed eligible</td>
+            <td>Eligible if coded 5411 <span class="unverified">[UNVERIFIED: previously shown as &ldquo;confirmed&rdquo;; one report says Reliance Smart coded 5722]</span></td>
           </tr>
           <tr class="sc-best">
             <td class="merchant-name">Local kirana / neighbourhood store</td>
             <td>5411 (Grocery) / 5499 (Misc Food)</td>
             <td><span class="rate-great">10%</span></td>
             <td class="rate-skip">0%</td>
-            <td>If POS terminal present &mdash; tap/swipe works. Both MCCs eligible</td>
+            <td>If POS terminal present &mdash; tap/swipe works. Both MCCs eligible <span class="unverified">[UNVERIFIED: the MCC is set by each shop&rsquo;s acquiring bank, so one kirana may earn 10% and another not; no source names a specific kirana]</span></td>
           </tr>
           <tr class="sc-best">
             <td class="merchant-name">Nature&rsquo;s Basket, Godrej, Le March&eacute;</td>
@@ -1837,14 +1885,14 @@ h2[id] { scroll-margin-top: 16px; }
             <td>5311 (Department Stores)</td>
             <td><span class="rate-great">10%</span></td>
             <td class="rate-skip">0%</td>
-            <td>Confirmed eligible MCC</td>
+            <td>5311 is on the 10% list <span class="unverified">[UNVERIFIED: previously shown as &ldquo;confirmed&rdquo;; no source names Lifestyle&rsquo;s actual MCC]</span></td>
           </tr>
           <tr class="sc-best">
             <td class="merchant-name">Max Fashion, Zara, H&amp;M, Uniqlo</td>
             <td>5651 / 5691 (Clothing)</td>
             <td><span class="rate-great">10%</span></td>
             <td class="rate-skip">0%</td>
-            <td>Confirmed eligible</td>
+            <td>5651/5691 are on the 10% list <span class="unverified">[UNVERIFIED: previously shown as &ldquo;confirmed&rdquo;; no source names Max&rsquo;s actual MCC, and Reliance Trends is not covered at all]</span></td>
           </tr>
           <tr class="sc-best">
             <td class="merchant-name">Croma, Reliance Digital, Vijay Sales</td>
@@ -1982,7 +2030,7 @@ h2[id] { scroll-margin-top: 16px; }
     <!-- UTILITY BREAKDOWN -->
     <h3 style="margin-top: 20px; margin-bottom: 10px;">Utility Breakdown &mdash; What Counts as &ldquo;Utility&rdquo; for HSBC Live+</h3>
     <div class="callout callout-danger" style="margin-bottom: 12px;">
-      <strong>Two traps:</strong> (1) <strong>LPG cylinder</strong> (Indane/HP Gas/Bharat Gas) codes as MCC 5983 (Fuel Dealers) &mdash; earns <strong>ZERO</strong>, not 10%. LPG = fuel, not utility. (2) <strong>DTH recharge</strong> (Tata Play/Dish TV/Airtel Digital TV) codes as MCC 4899 (Cable TV) &mdash; earns <strong>1.5%</strong>, not 10%. Only MCC 4900 and 4814 qualify.
+      <strong>Two traps:</strong> (1) <strong>LPG cylinder</strong> (Indane/HP Gas/Bharat Gas) codes as MCC 5983 (Fuel Dealers) &mdash; earns <strong>ZERO</strong>, not 10%. LPG = fuel, not utility. (2) <strong>DTH recharge</strong> (Tata Play/Dish TV/Airtel Digital TV) codes as MCC 4899 (Cable TV) &mdash; earns <strong>1.5%</strong>, not 10%. Only MCC 4900 and 4814 qualify. <span class="unverified">[UNVERIFIED: no source gives DTH&rsquo;s MCC; they say only that DTH &ldquo;does not qualify&rdquo;, so the 4899 mapping and the 1.5% are inferences]</span>
     </div>
     <div class="table-wrap">
       <table style="min-width: 850px;">
@@ -2001,7 +2049,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td>BSES, Tata Power, Adani, state discoms</td>
             <td>4900 (Utilities)</td>
             <td><span class="rate-great">10%</span></td>
-            <td>Confirmed eligible</td>
+            <td>Eligible when coded 4900 <span class="unverified">[UNVERIFIED: paying on a state discom&rsquo;s own site (e.g. BESCOM) often codes as government MCC 9399, which earns 0%; via PhonePe or CRED it is reported as 4900 and 10%]</span></td>
           </tr>
           <tr class="sc-best">
             <td><strong>Water bill</strong></td>
@@ -2015,7 +2063,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td>IGL, MGL, GAIL Gas</td>
             <td>4900 (Utilities)</td>
             <td><span class="rate-great">10%</span></td>
-            <td>Explicitly confirmed eligible</td>
+            <td>4900 on paper <span class="unverified">[UNVERIFIED: previously shown as &ldquo;explicitly confirmed&rdquo;; Monzy rates direct GAIL and gas apps &ldquo;9399 or variable, unconfirmed&rdquo; and no user report was found]</span></td>
           </tr>
           <tr class="sc-best">
             <td><strong>Broadband</strong></td>
@@ -2043,7 +2091,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td>Tata Play, Airtel Digital TV, Dish TV</td>
             <td>4899 (Cable / Pay TV)</td>
             <td><span class="rate-poor">1.5%</span></td>
-            <td>NOT eligible for 10%. MCC 4899 &ne; 4814 or 4900</td>
+            <td>NOT eligible for 10%. MCC 4899 &ne; 4814 or 4900 <span class="unverified">[UNVERIFIED: sources say only that DTH &ldquo;does not qualify&rdquo;; no source gives its MCC, so 4899 and 1.5% are inferences]</span></td>
           </tr>
           <tr>
             <td><strong>Gas cylinder via Paytm/PhonePe</strong></td>
@@ -2064,7 +2112,11 @@ h2[id] { scroll-margin-top: 16px; }
 
   <section>
     <h2 id="sec-lounge">Lounge Access Comparison &mdash; IndusInd Tiger vs IDBI Euphoria</h2>
-    <p class="subtitle" style="margin-bottom: 16px;">Comparing lounge access and rewards for cards with unconditional lounge access (no spend condition). All data from official bank websites, T&amp;Cs, Priority Pass terms, and community-verified reports. Last verified: Sep 2026.</p>
+    <p class="subtitle" style="margin-bottom: 16px;">Comparing lounge access and rewards for cards with unconditional lounge access (no spend condition). All data from official bank websites, T&amp;Cs, Priority Pass terms, and community-verified reports. Last verified: Sep 2026 (not re-verified since; see audit note).</p>
+
+    <div class="callout callout-danger" style="margin-bottom: 16px;">
+      <strong>Tiger availability:</strong> You do <strong>not</strong> hold IndusInd Tiger. It is reportedly <strong>new-to-bank only</strong>, and conversions from other IndusInd cards are reportedly refused <span class="unverified">[UNVERIFIED: the new-to-bank wording comes from a search summary of an IndusInd reply on X; the conversion refusal comes from a July 2026 community report; neither was read in a bank document]</span>. Treat the Tiger columns below as reference data for a card you may not be able to get.
+    </div>
 
     <div class="callout callout-info" style="margin-bottom: 16px;">
       <strong>Which cards meet the filter? (LTF or fee &lt; Rs 2,000, zero spend condition for lounge)</strong><br><br>
@@ -2103,12 +2155,12 @@ h2[id] { scroll-margin-top: 16px; }
           <tr>
             <td><strong>Annual fee</strong></td>
             <td class="card-pick"><strong>Rs 0 (LTF)</strong></td>
-            <td>Rs 1,499 from Y2 (waiver at Rs 1.5L). Joining fee conflicting (Nil vs Rs 1,499)</td>
+            <td>Rs 1,499 from Y2 (waiver at Rs 1.5L). Joining fee conflicting (Nil vs Rs 1,499) <span class="unverified">[UNVERIFIED: IDBI&rsquo;s own page (checked Dec 2026) reportedly says year 1 free, then Rs 1,499+GST, waived at Rs 1.5L spend]</span></td>
           </tr>
           <tr>
             <td><strong>Domestic lounges/year</strong></td>
             <td>8 (2/quarter)</td>
-            <td>12 (was unlimited; likely capped Oct 2025 &mdash; verify with IDBI)</td>
+            <td>12 (was unlimited; likely capped Oct 2025 &mdash; verify with IDBI) <span class="unverified">[UNVERIFIED: IDBI&rsquo;s official page reportedly now states 12 a year]</span></td>
           </tr>
           <tr>
             <td><strong>International lounges/year</strong></td>
@@ -2288,7 +2340,7 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr>
             <td><strong>Redemption fee</strong></td>
-            <td>Rs 149 + GST (conflicting &mdash; may be nil)</td>
+            <td>Rs 149 + GST (conflicting &mdash; may be nil) <span class="unverified">[UNVERIFIED: the Tiger MITC says Rs 100 per redemption; the consolidated IndusInd MITC says Rs 149 for cash and Rs 100 for other routes]</span></td>
             <td>Rs 99</td>
           </tr>
           <tr>
@@ -2370,140 +2422,448 @@ h2[id] { scroll-margin-top: 16px; }
   </section>
 
   <!-- ============================================================ -->
-  <!-- ===== MOVIE TICKET BENEFITS COMPARISON ===================== -->
+  <!-- ===== MOVIE TICKETS ======================================== -->
   <!-- ============================================================ -->
 
   <section>
-    <h2 id="sec-movies">Best Cards for Movie Tickets &mdash; All 13 Cards Compared</h2>
-    <p class="subtitle" style="margin-bottom: 16px;">BookMyShow, District (formerly Paytm Movies), PVR/INOX, and entertainment MCC reward rates across your current wallet. Covers BOGO deals, cashback, free tickets, and spend-gated offers. All data from official bank websites, BMS offer pages, and community-verified reports. Last verified: Sep 2026.</p>
-
-    <!-- TIER 1: TOP 3 -->
-    <h3 style="margin-top: 20px; margin-bottom: 10px;">Tier 1 &mdash; Clear Winners</h3>
-    <div class="table-wrap">
-      <table style="min-width: 1200px;">
-        <thead>
-          <tr><th>Rank</th><th>Card</th><th>Benefit</th><th>Platform</th><th>Max Savings/Year</th><th>Conditions</th></tr>
-        </thead>
-        <tbody>
-          <tr class="sc-best">
-            <td><strong>#1</strong></td>
-            <td class="card-pick"><strong>Swiggy BLCK</strong></td>
-            <td><span class="rate-good"><strong>5% cashback</strong></span> on BookMyShow + all entertainment MCCs (7832, 7922 etc.)</td>
-            <td>BookMyShow, PVR/INOX (any entertainment MCC)</td>
-            <td>Uncapped per txn, but shares Rs 1,500/cycle 5% cap</td>
-            <td><strong>None</strong> &mdash; permanent, no spend gate</td>
-          </tr>
-          <tr>
-            <td><strong>#2</strong></td>
-            <td class="card-pick"><strong>BoB Eterna</strong></td>
-            <td><span class="rate-good"><strong>Monthly BOGO</strong></span> (Rs 250 off 2nd ticket) + <strong>3.75%</strong> RP on movie MCCs (5X category)</td>
-            <td>District app (code <strong>BOBMOVIES</strong>)</td>
-            <td>~Rs 3,000 (BOGO) + RP on top</td>
-            <td>Promo code required. 5X shares 5K RP/month cap across dining/ecom/travel</td>
-          </tr>
-          <tr>
-            <td><strong>#3</strong></td>
-            <td class="card-pick"><strong>HSBC Platinum</strong></td>
-            <td><span class="rate-good"><strong>Saturday BOGO</strong></span> (Rs 250 off, 1x/month) + <strong>Rs 500 BMS voucher</strong> per Rs 50K monthly spend</td>
-            <td>BookMyShow (mobile app, book on Saturday)</td>
-            <td>~Rs 3,000 (BOGO) + up to Rs 6,000 (vouchers)</td>
-            <td><span class="rate-skip">BOGO is time-limited</span> (Jul&ndash;Oct 2026, HSBC keeps renewing). Voucher needs Rs 50K/month spend</td>
-          </tr>
-        </tbody>
-      </table>
+    <h2 id="sec-movies">Movie Tickets</h2>
+    <p class="subtitle" style="margin-bottom: 16px;">Which card to pull out at the counter &mdash; for a solo ticket or a 1+1 BOGO. Based on a Rs 500 ticket price. All data from official bank offer pages, BMS T&amp;Cs, and District app. Verified Nov 2026 (not re-verified since; see audit note).</p>
+    <div class="callout callout-danger" style="margin-bottom: 12px;">
+      <strong>IndusInd Tiger is NOT held</strong> (reportedly new-to-bank only), so its free-ticket rows are reference only. For a solo ticket, start from rank 2 below.
     </div>
 
-    <!-- TIER 2: DECENT BUT CONDITIONAL -->
-    <h3 style="margin-top: 20px; margin-bottom: 10px;">Tier 2 &mdash; Decent but Conditional</h3>
-    <div class="table-wrap">
-      <table style="min-width: 1200px;">
-        <thead>
-          <tr><th>Card</th><th>Benefit</th><th>Platform</th><th>Max Savings/Year</th><th>Catch</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td class="card-pick"><strong>IDFC First Select</strong></td>
-            <td>BOGO Rs 125 off x 2/month</td>
-            <td>District app (code <strong>IDFCCCFS1</strong>)</td>
-            <td>~Rs 3,000</td>
-            <td><span class="rate-skip"><strong>Gated: Rs 20K spend in previous month</strong></span></td>
-          </tr>
-          <tr>
-            <td class="card-pick"><strong>ICICI Sapphiro</strong></td>
-            <td>25% off per ticket (Rs 100 cap), 2x/month + INOX BOGO</td>
-            <td>BookMyShow + INOX</td>
-            <td>~Rs 2,400 (BMS) + INOX value</td>
-            <td><span class="rate-skip"><strong>Devalued from BOGO in Apr 2026.</strong></span> Needs Rs 25K/quarter spend</td>
-          </tr>
-          <tr>
-            <td class="card-pick"><strong>Federal Signet</strong></td>
-            <td>BMS BOGO Rs 100 off, 2x/month + INOX BOGO Rs 100 off, 1x/quarter</td>
-            <td>BookMyShow + INOX</td>
-            <td>~Rs 2,800</td>
-            <td>Low cap (Rs 100/txn). But <strong>zero conditions &mdash; LTF card</strong></td>
-          </tr>
-          <tr>
-            <td class="card-pick"><strong>Kotak League</strong></td>
-            <td>4&ndash;8 free PVR tickets/year (Rs 400 each)</td>
-            <td>PVR</td>
-            <td>~Rs 3,200</td>
-            <td>Milestone: Rs 1.25L spend per 6 months</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <!-- QUICK MATH: Rs 1,000 BOOKING -->
-    <h3 style="margin-top: 20px; margin-bottom: 10px;">Quick Math &mdash; Rs 500 &times; 2 Tickets (Rs 1,000 booking)</h3>
+    <!-- SINGLE TICKET -->
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Buying 1 Ticket (Rs 500)</h3>
     <div class="table-wrap">
       <table style="min-width: 900px;">
         <thead>
-          <tr><th>Card</th><th>You Save</th><th>How</th></tr>
+          <tr><th style="width: 5%;">Rank</th><th style="width: 20%;">Card</th><th style="width: 20%;">You Save</th><th style="width: 55%;">Conditions</th></tr>
         </thead>
         <tbody>
           <tr class="sc-best">
-            <td class="card-pick"><strong>BoB Eterna (District)</strong></td>
-            <td><span class="rate-good"><strong>Rs 250</strong></span></td>
-            <td>BOGO &mdash; full 2nd ticket discount up to Rs 250</td>
-          </tr>
-          <tr class="sc-best">
-            <td class="card-pick"><strong>HSBC Platinum (Saturday)</strong></td>
-            <td><span class="rate-good"><strong>Rs 250</strong></span></td>
-            <td>Saturday BOGO &mdash; up to Rs 250 off</td>
+            <td><strong>1</strong></td>
+            <td class="card-pick"><strong>IndusInd Tiger (not held)</strong></td>
+            <td><span class="rate-good"><strong>Rs 500 (100% free)</strong></span></td>
+            <td>1 free BMS ticket (up to Rs 500) every 6 months. Only 2x/year &mdash; save it for when you go <span class="unverified">[UNVERIFIED: earlier notes said this offer is valid till Dec 2026; not re-checked]</span></td>
           </tr>
           <tr>
-            <td class="card-pick"><strong>IDFC First Select (District)</strong></td>
+            <td><strong>2</strong></td>
+            <td class="card-pick"><strong>StanC Titanium</strong></td>
             <td><span class="rate-ok"><strong>Rs 125</strong></span></td>
-            <td>BOGO &mdash; Rs 125 off 2nd ticket</td>
+            <td>INOX only. Weekends only (Fri/Sat/Sun). 25% off, Rs 150 cap. 2x/month</td>
           </tr>
           <tr>
+            <td><strong>3</strong></td>
             <td class="card-pick"><strong>ICICI Sapphiro</strong></td>
             <td><span class="rate-ok"><strong>Rs 100</strong></span></td>
-            <td>25% off capped at Rs 100/ticket on 1 ticket</td>
+            <td>25% off BMS, Rs 100 cap per ticket. <span class="rate-skip">Spend-gated Rs 25K/quarter</span> <span class="unverified">[UNVERIFIED: ICICI&rsquo;s T&amp;C reportedly requires 2 tickets for the Rs 100 off, while Sapphiro&rsquo;s page still says BOGO up to Rs 500]</span></td>
           </tr>
           <tr>
+            <td><strong>4</strong></td>
+            <td class="card-pick"><strong>Axis Flipkart / Neo / IOC</strong></td>
+            <td><span class="rate-ok"><strong>Rs 50</strong></span></td>
+            <td>10% off BMS, Rs 100/month cap. Neo <span class="rate-skip">spend-gated from Nov 2026</span> <span class="unverified">[UNVERIFIED: the gate is reportedly now in force (Rs 25K spend in the prior 3 months, minimum ticket Rs 750), and the IOC card&rsquo;s T&amp;C notes it from 1 Nov]</span></td>
+          </tr>
+          <tr>
+            <td><strong>5</strong></td>
+            <td class="card-pick"><strong>Swiggy BLCK</strong></td>
+            <td><span class="rate-poor"><strong>Rs 25</strong></span></td>
+            <td>5% cashback on entertainment MCC. Shares Rs 1,500/mo 5% cap</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout callout-warn" style="margin-top: 10px;">
+      BOGO offers (Eterna, HSBC, IDFC, Federal) don&rsquo;t help for a single ticket &mdash; they discount the <strong>2nd</strong> ticket only.
+    </div>
+
+    <!-- 1+1 BOGO -->
+    <h3 style="margin-top: 24px; margin-bottom: 10px;">Buying 1+1 BOGO (Rs 500 &times; 2 = Rs 1,000)</h3>
+    <div class="table-wrap">
+      <table style="min-width: 1000px;">
+        <thead>
+          <tr><th style="width: 5%;">Rank</th><th style="width: 18%;">Card</th><th style="width: 15%;">You Save</th><th style="width: 15%;">Platform</th><th style="width: 47%;">Conditions</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sc-best">
+            <td><strong>1</strong></td>
+            <td class="card-pick"><strong>BoB Eterna</strong></td>
+            <td><span class="rate-good"><strong>~Rs 287</strong></span></td>
+            <td>District by Zomato</td>
+            <td>Rs 250 off 2nd ticket (BOGO) <strong>+ 3.75% RP on full Rs 1,000</strong> (Rs 37.50 stacks on top). Code <strong>BOBMOVIES</strong>. Permanent, no spend gate</td>
+          </tr>
+          <tr class="sc-best">
+            <td><strong>2</strong></td>
+            <td class="card-pick"><strong>HSBC Platinum</strong></td>
+            <td><span class="rate-good"><strong>Rs 250</strong></span></td>
+            <td>BookMyShow</td>
+            <td>Saturday BOGO, Rs 250 cap on free ticket. <span class="rate-skip">Time-limited tranche</span> (verify if renewed post Oct 2026) <span class="unverified">[UNVERIFIED: HSBC&rsquo;s offers page (checked Dec 2026) reportedly says valid to 31 Dec 2026, Rs 250 cap, BMS app only; its card list shows RuPay variants, so check yours]</span></td>
+          </tr>
+          <tr>
+            <td><strong>3</strong></td>
+            <td class="card-pick"><strong>IDFC First Select</strong></td>
+            <td><span class="rate-ok"><strong>Rs 125</strong></span></td>
+            <td>District by Zomato</td>
+            <td>BOGO Rs 125 cap. Code <strong>IDFCCCFS1</strong>. <span class="rate-skip">Spend-gated Rs 20K/month</span></td>
+          </tr>
+          <tr>
+            <td><strong>4</strong></td>
             <td class="card-pick"><strong>Federal Signet</strong></td>
             <td><span class="rate-ok"><strong>Rs 100</strong></span></td>
-            <td>BOGO Rs 100 off on 2nd ticket</td>
+            <td>BookMyShow</td>
+            <td>BOGO Rs 100 off 2nd ticket. 2x/month. <strong>Zero conditions &mdash; LTF card</strong> <span class="unverified">[UNVERIFIED: Signet&rsquo;s BMS BOGO reportedly ended 31 Dec 2024; the current BMS offer is 10% off up to Rs 200, Fri&ndash;Sun, once a month, to 31 Dec 2026, and the BOGO is now INOX only (min 2 tickets)]</span></td>
           </tr>
           <tr>
-            <td class="card-pick"><strong>Axis cards (any of 3)</strong></td>
+            <td><strong>5</strong></td>
+            <td class="card-pick"><strong>ICICI Sapphiro</strong></td>
             <td><span class="rate-ok"><strong>Rs 100</strong></span></td>
-            <td>10% off capped at Rs 100</td>
+            <td>BookMyShow</td>
+            <td>25% off (not BOGO, devalued Apr 2026). Rs 100 cap. <span class="rate-skip">Gated Rs 25K/quarter</span> <span class="unverified">[UNVERIFIED: ICICI&rsquo;s T&amp;C reportedly requires 2 tickets; Sapphiro&rsquo;s page still says BOGO]</span></td>
           </tr>
           <tr>
+            <td><strong>6</strong></td>
+            <td class="card-pick"><strong>Axis Flipkart / Neo / IOC</strong></td>
+            <td><span class="rate-ok"><strong>Rs 100</strong></span></td>
+            <td>BookMyShow</td>
+            <td>10% off, Rs 100/month cap</td>
+          </tr>
+          <tr>
+            <td><strong>7</strong></td>
             <td class="card-pick"><strong>Swiggy BLCK</strong></td>
             <td><span class="rate-poor"><strong>Rs 50</strong></span></td>
-            <td>5% flat on Rs 1,000 &mdash; no BOGO, but works on EVERY booking without caps per txn</td>
+            <td>Any (MCC-based)</td>
+            <td>5% flat on Rs 1,000. No BOGO, but works on every booking. Shares Rs 1,500/mo cap</td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <div class="callout callout-info" style="margin-top: 12px;">
-      <strong>Key insight:</strong> For a <strong>single booking of 2 tickets</strong>, the BOGO cards win (Eterna on District or HSBC on Saturday = Rs 250 off). For <strong>frequent moviegoing</strong> across the month, BLCK&rsquo;s 5% adds up faster because BOGOs are limited to 1&ndash;2x/month. And Eterna&rsquo;s 3.75% RP earning on movie MCCs <strong>stacks on top</strong> of the District BOGO &mdash; making it the best combined value if you use both channels.
+    <!-- QUICK DECISION -->
+    <h3 style="margin-top: 24px; margin-bottom: 10px;">Quick Decision Card</h3>
+    <div class="table-wrap">
+      <table style="min-width: 700px;">
+        <thead>
+          <tr><th style="width: 55%;">Situation</th><th style="width: 25%;">Pull Out</th><th style="width: 20%;">You Save</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sc-best">
+            <td>Going solo, Tiger free ticket available (Tiger not held)</td>
+            <td class="card-pick"><strong>IndusInd Tiger (not held)</strong></td>
+            <td><span class="rate-good"><strong>Rs 500</strong></span></td>
+          </tr>
+          <tr>
+            <td>Going solo, Tiger used up, INOX weekend</td>
+            <td class="card-pick"><strong>StanC Titanium</strong></td>
+            <td><span class="rate-ok"><strong>Rs 125</strong></span></td>
+          </tr>
+          <tr>
+            <td>Going solo, Tiger used up, BMS any day</td>
+            <td class="card-pick"><strong>ICICI Sapphiro</strong></td>
+            <td><span class="rate-ok"><strong>Rs 100</strong></span></td>
+          </tr>
+          <tr class="sc-best">
+            <td>Going with someone (1+1)</td>
+            <td class="card-pick"><strong>BoB Eterna</strong></td>
+            <td><span class="rate-good"><strong>Rs 287</strong></span></td>
+          </tr>
+          <tr>
+            <td>Saturday with someone, BMS</td>
+            <td class="card-pick"><strong>HSBC Platinum</strong></td>
+            <td><span class="rate-ok"><strong>Rs 250</strong></span></td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- ===== BEST CARDS FOR UPI SPENDS ============================ -->
+  <!-- ============================================================ -->
+
+  <section>
+    <h2 id="sec-upi-rewards">Best Cards for UPI Spends (Credit Card on UPI)</h2>
+    <p class="subtitle" style="margin-bottom: 16px;">Which of your cards earn rewards or cashback when you pay by UPI, and which lifetime-free cards are worth adding if UPI and flight discounts matter. <strong>Your-card rows</strong> are built from this file&rsquo;s own sections (rates and caps as already recorded above). <strong>Not-held rows</strong> were researched on 10 Dec 2026 from card-review sites and a few bank T&amp;Cs and are <strong>not</strong> checked against issuer MITCs &mdash; treat them as leads, not facts.</p>
+
+    <div class="callout callout-info" style="margin-bottom: 12px;">
+      <strong>Only RuPay credit cards can be linked to UPI</strong> (NPCI rule), and only for <strong>merchant</strong> payments &mdash; never to a person&rsquo;s UPI ID. Of your 13 cards, <strong>3 can pay by UPI according to this file</strong>: PhonePe HDFC Ultimo, BoB Eterna (RuPay Select variant) and Axis Indian Oil. Tata Neu can too <em>if</em> you hold its RuPay variant. Every Visa or Mastercard card in your wallet cannot.
+    </div>
+    <div class="callout callout-warn" style="margin-bottom: 16px;">
+      <strong>Fee status:</strong> you told us on 10 Dec 2026 that all your held cards are lifetime free today. Two fee risks the sources flag: <strong>PhonePe HDFC Ultimo</strong> &mdash; this file records Rs 0 only under the 13 Nov&ndash;12 Dec 2026 promo window (normal fee Rs 999+GST); <strong>BoB Eterna</strong> &mdash; third-party sites say cards issued since 1 Sep 2026 are first-year free only, then Rs 2,499+GST unless you spend Rs 2.5L a year <span class="unverified">[UNVERIFIED: third-party only; your card may predate that change]</span>.
+    </div>
+
+    <!-- YOUR CARDS -->
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Your Cards &mdash; UPI Earning, Ranked</h3>
+    <div class="table-wrap">
+      <table style="min-width: 1200px;">
+        <thead>
+          <tr><th style="width: 5%;">Rank</th><th style="width: 13%;">Card</th><th style="width: 9%;">UPI?</th><th style="width: 31%;">What you earn on UPI</th><th style="width: 15%;">Monthly cap</th><th style="width: 9%;">Per Rs 1,000</th><th style="width: 18%;">Catch</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sc-best">
+            <td><strong>1</strong></td>
+            <td class="card-pick"><strong>PhonePe HDFC Ultimo</strong></td>
+            <td>RuPay &mdash; <strong>Yes</strong> (merchant payments only)</td>
+            <td><span class="rate-great">10%</span> on bills, recharges and travel &amp; stays (airlines MCC 4511, travel agencies 4722) started <em>inside the PhonePe app</em>. <span class="rate-good"><strong>1%</strong></span> on Scan &amp; Pay QR on any UPI app. 5% on select online brands. <span class="unverified">[UNVERIFIED: the 1% QR tier is not confirmed at kirana, DMart, Max or Lifestyle QR codes; which PhonePe travel merchants code under 4511/4722 is not confirmed]</span></td>
+            <td class="cap-text">10%: 1,000 pts (about Rs 10K spend)<br>5%: 500 pts (about Rs 10K)<br>1% QR: 500 pts (about Rs 50K)<br>Maximum Rs 2,000/mo in total</td>
+            <td><span class="rate-great"><strong>Rs 100</strong></span> in-app bill/flight<br><span class="rate-good"><strong>Rs 10</strong></span> any QR</td>
+            <td>The 10% pool is shared between bills and travel. Credit limit is shared with your other HDFC cards. PhonePe may charge a fee on credit-card bill payments <span class="unverified">[UNVERIFIED: reported 1.5&ndash;2.1%]</span>. Fuel earns 0.</td>
+          </tr>
+          <tr>
+            <td><strong>2</strong></td>
+            <td class="card-pick"><strong>Axis Indian Oil</strong></td>
+            <td>RuPay &mdash; <strong>Yes</strong></td>
+            <td><span class="rate-great">4%</span> when you scan the QR at an <strong>IOCL pump</strong> (20 RP per Rs 100 at Rs 0.20 per RP), with no fuel surcharge. Other UPI spend: <span class="unverified">[UNVERIFIED: this file records only the 0.2% swipe rate (1 RP per Rs 100); earning on non-fuel UPI is not documented]</span></td>
+            <td class="cap-text">Rs 5,000 of fuel spend = Rs 200/mo</td>
+            <td><span class="rate-great"><strong>Rs 40</strong></span> at IOCL<br><span class="rate-poor"><strong>Rs 2</strong></span> other <span class="unverified">[UNVERIFIED]</span></td>
+            <td>IOCL pumps only. Only fuel card in your wallet where UPI fuel earns accelerated rewards.</td>
+          </tr>
+          <tr>
+            <td><strong>3</strong></td>
+            <td class="card-pick"><strong>BoB Eterna</strong> (RuPay Select)</td>
+            <td>RuPay Select &mdash; <strong>Yes</strong></td>
+            <td><span class="rate-ok">0.75%</span> flat (3 RP per Rs 100 at Rs 0.25 per RP). The 5X dining/online/travel rate does <strong>not</strong> apply on UPI, even at dining MCCs &mdash; for dining swipe the Visa variant (3.75%).</td>
+            <td class="cap-text">500 RP per cycle (about Rs 16.7K spend = Rs 125)</td>
+            <td><span class="rate-ok"><strong>Rs 7.50</strong></span></td>
+            <td>Reported cuts from 5 Jan 2027: points only on whole Rs 100s, Rs 99+GST cash redemption, tougher milestone <span class="unverified">[UNVERIFIED: reports only]</span>.</td>
+          </tr>
+          <tr>
+            <td><strong>4</strong></td>
+            <td class="card-pick"><strong>Tata Neu</strong> (HDFC)</td>
+            <td>Only if you hold the <strong>RuPay</strong> variant</td>
+            <td>Plus (RuPay): 0.25% NeuCoins on any UPI ID, <span class="rate-ok"><strong>1%</strong></span> when paid through your <strong>Tata Neu UPI ID</strong>. Infinity (RuPay): 0.5% / 1.5%. Fuel, wallet loads and vouchers excluded. <span class="unverified">[UNVERIFIED: this file&rsquo;s 1% flat base rate matches Plus, but it does not say which network you hold; HDFC&rsquo;s T&amp;C and review sites quote slightly different UPI rates]</span></td>
+            <td class="cap-text">500 NeuCoins/mo (HDFC T&amp;C; Tata Neu&rsquo;s FAQ says 700 <span class="unverified">[UNVERIFIED: probably outdated]</span>)</td>
+            <td><span class="rate-poor"><strong>Rs 2.50</strong></span> any UPI ID<br><span class="rate-ok"><strong>Rs 10</strong></span> Tata Neu UPI ID</td>
+            <td>NeuCoins spend only inside the Tata ecosystem. Weakest UPI earner of the four.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout callout-warn" style="margin-top: 10px;">
+      <strong>Cannot pay by UPI at all (Visa / Mastercard):</strong> Swiggy BLCK (Mastercard World), StanC Titanium (Mastercard), IDFC First Select (Visa), Axis Flipkart (Visa or Mastercard <span class="unverified">[UNVERIFIED: sources conflict]</span>). <strong>Network not stated in this file:</strong> ICICI Sapphiro, HSBC Platinum, Kotak League, Federal Signet, Axis Neo <span class="unverified">[UNVERIFIED: this file&rsquo;s fuel-section check concluded only Eterna and Axis Indian Oil support UPI; the Ultimo, a later addition, also does]</span>.
+    </div>
+
+    <!-- WHICH CARD WHEN -->
+    <h3 style="margin-top: 24px; margin-bottom: 10px;">Which Card to Use on UPI &mdash; By Situation</h3>
+    <div class="table-wrap">
+      <table style="min-width: 800px;">
+        <thead>
+          <tr><th style="width: 34%;">Situation</th><th style="width: 20%;">Use</th><th style="width: 12%;">Rate</th><th style="width: 34%;">Why</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sc-best">
+            <td>Bills, recharges, flights, hotels, buses and trains &mdash; booked <em>inside the PhonePe app</em></td>
+            <td class="card-pick"><strong>PhonePe HDFC Ultimo</strong></td>
+            <td><span class="rate-great"><strong>10%</strong></span></td>
+            <td>Best UPI rate in your wallet, but only up to 1,000 pts (about Rs 10K spend) a month, shared between bills and travel. Starting the booking outside the PhonePe app earns nothing at this tier.</td>
+          </tr>
+          <tr>
+            <td>Fuel at an Indian Oil pump, scanning the QR</td>
+            <td class="card-pick"><strong>Axis Indian Oil</strong></td>
+            <td><span class="rate-great"><strong>4%</strong></span></td>
+            <td>Rs 200/month cap. UPI also avoids the 1.18% fuel surcharge.</td>
+          </tr>
+          <tr>
+            <td>Any other merchant QR (shops, kirana, cafes)</td>
+            <td class="card-pick"><strong>PhonePe HDFC Ultimo</strong>, then BoB Eterna</td>
+            <td><span class="rate-good"><strong>1%</strong></span> then <span class="rate-ok"><strong>0.75%</strong></span></td>
+            <td>Ultimo&rsquo;s 1% QR tier first (500 pts a month, about Rs 50K spend) <span class="unverified">[UNVERIFIED: not confirmed at every merchant type]</span>; once it is used up, Eterna&rsquo;s 0.75% up to 500 RP a cycle.</td>
+          </tr>
+          <tr>
+            <td>Dining, online shopping, travel on a card &mdash; <em>not</em> UPI</td>
+            <td class="card-pick"><strong>Swipe, don&rsquo;t scan</strong></td>
+            <td>see table above</td>
+            <td>UPI strips the accelerated rates on Eterna (5X). Use the category tables above, not this one, for these spends.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- NOT HELD -->
+    <h3 style="margin-top: 24px; margin-bottom: 10px;">Not Held &mdash; Lifetime-Free Cards for UPI + Flight Discounts</h3>
+    <div class="table-wrap">
+      <table style="min-width: 1200px;">
+        <thead>
+          <tr><th style="width: 15%;">Card</th><th style="width: 13%;">Fee</th><th style="width: 22%;">UPI earning</th><th style="width: 26%;">Flight discount</th><th style="width: 24%;">Catch</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sc-best">
+            <td class="card-pick"><strong>ixigo AU</strong> (RuPay variant)<br><span class="cap-text">AU Small Finance Bank</span></td>
+            <td><strong>Lifetime Free</strong>, joining and annual, add-on cards too (AU&rsquo;s Key Fact Statement v1.9 and MITC v2.23, 1 Dec 2026; ixigo says &ldquo;genuinely lifetime free&rdquo;). <span class="unverified">[UNVERIFIED: some review sites and one search snippet of AU&rsquo;s card page say &ldquo;limited period&rdquo; with a Rs 999 standard fee; neither appears in AU&rsquo;s KFS or MITC]</span></td>
+            <td><strong>5 reward points per Rs 200</strong> on UPI QR payments (RuPay variant only; Visa cannot link to UPI). Cap 10,000 points/mo. <strong>1,000 points = Rs 500 of ixigo money</strong> (footnote on ixigo&rsquo;s offer page), so about <span class="rate-ok"><strong>1.25%</strong></span>, paid as ixigo money that can only be spent on ixigo (minimum 200 points, Rs 99+GST per redemption). <span class="unverified">[UNVERIFIED: ixigo&rsquo;s home-page headline of &ldquo;2.5%&rdquo; is double this and looks overstated; AU&rsquo;s KFS and MITC state no point value]</span></td>
+            <td><span class="rate-great"><strong>Flat 10% instant discount on flights, up to Rs 3,000, once a month</strong></span> &mdash; apply coupon <strong>IXIGOCCFLY</strong> at booking, then pay on the payments page with the card (ixigo&rsquo;s offer page). Hotels: code IXIGOCCSTAY, 10% up to Rs 3,000, once a month. Buses: IXIGOCCBUS, 10% up to Rs 300. <span class="rate-skip">Offer page shows expiry 31 Dec 2026.</span> <span class="unverified">[UNVERIFIED: minimum booking, whether the 10% is on base fare or the total, and whether paying through UPI qualifies are not stated; the AU-wide international offer (code IXIAUN) has a Rs 15,000 minimum and runs Sundays only; the EaseMyTrip 12% discount (coupon EMTAU) is from third-party sites only]</span></td>
+            <td><strong>The RuPay variant does not get the Visa variant&rsquo;s 0% forex or its Priority Pass international lounge visit</strong> (ixigo&rsquo;s comparison page; it lists RuPay forex as not stated and international acceptance as &ldquo;Limited&rdquo;). RuPay adds a Rs 2 lakh travel accident cover and concierge. Domestic lounges: 2 visits a quarter after Rs 50,000 spend in the previous quarter (AU terms, from 13 Apr 2026). No points on fuel, rent, wallet, jewellery, government/tax, EMI or cash advance. Discounts apply only on ixigo.</td>
+          </tr>
+          <tr>
+            <td class="card-pick"><strong>Federal Scapia</strong> (RuPay)<br><span class="cap-text">Federal Bank &mdash; same bank as your Federal Signet</span></td>
+            <td>Lifetime free (Rs 0 joining and annual)</td>
+            <td><span class="rate-ok"><strong>About 1%</strong></span> in Scapia Coins on UPI of Rs 500 or more; UPI under Rs 500 earns nothing. The 2% rate is Visa/Mastercard only, and those cannot pay by UPI.</td>
+            <td>Up to <span class="rate-good"><strong>4% back</strong></span> on travel booked in the Scapia app <span class="unverified">[UNVERIFIED: another source says 10%]</span>. Coins redeem only for flights, hotels, buses and the Scapia store.</td>
+            <td>0% forex. Domestic lounge threshold doubled to Rs 20,000/mo from 27 Feb 2026. Coins are not cash. Scapia also launched an Axis Bank card in Sep 2026 <span class="unverified">[UNVERIFIED: its rules may differ]</span>.</td>
+          </tr>
+          <tr>
+            <td class="card-pick"><strong>Axis Super.Money</strong> (RuPay)<br><span class="cap-text">Axis Bank &mdash; same bank as three of your cards</span></td>
+            <td>Lifetime free (per this file&rsquo;s Tier 1 table)</td>
+            <td><span class="rate-good"><strong>3%</strong></span> on QR scans, 1% on other spends. <span class="unverified">[UNVERIFIED: Axis&rsquo;s T&amp;C reportedly limits the 3% to QR scans inside the super.money app, capped to your other cashback that cycle]</span></td>
+            <td>None found.</td>
+            <td>New card, limited user data. Best pure-UPI cashback among lifetime-free cards in the sources, but only inside one app.</td>
+          </tr>
+          <tr>
+            <td class="card-pick"><strong>Kiwi RuPay</strong> (YES Bank)</td>
+            <td>Reported zero annual fee <span class="unverified">[UNVERIFIED: Kiwi Neon membership is Rs 999/yr for higher rates]</span></td>
+            <td><span class="rate-ok"><strong>1.5%</strong></span> on Scan &amp; Pay made inside the Kiwi app <span class="unverified">[UNVERIFIED: sources give 0.5&ndash;2% for non-Neon users]</span></td>
+            <td>None.</td>
+            <td>Reported APR around 52.86%. Kiwi&rsquo;s own site is the source of the headline rate.</td>
+          </tr>
+          <tr>
+            <td class="card-pick"><strong>StanC EaseMyTrip</strong><br><span class="cap-text">Standard Chartered &mdash; same bank as your StanC Titanium</span></td>
+            <td>Listed as lifetime free by one source <span class="unverified">[UNVERIFIED: fee not confirmed]</span></td>
+            <td>Not confirmed.</td>
+            <td><span class="rate-great"><strong>12% on EaseMyTrip</strong></span> plus a 20% instant discount, up to Rs 4,000 per flight <span class="unverified">[UNVERIFIED: another source gives 10% off, Rs 1,000 per domestic booking]</span>.</td>
+            <td>Rewards apply only to EaseMyTrip. Whether it can be reached by a product change from your Titanium is not confirmed.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout callout-warn" style="margin-top: 10px;">
+      <strong>Reality check on &ldquo;big UPI discounts&rdquo;:</strong> credit-card-on-UPI typically earns <strong>1&ndash;3%</strong>. The 5&ndash;10% headline rates are tied to one app (PhonePe, super.money, Kiwi, ixigo), one category and a monthly cap of roughly Rs 1,000&ndash;3,000. Flight discounts are rotating offers with promo codes, minimum bookings and per-card monthly limits, and an instant discount usually cannot be combined with accelerated points. For international flights the forex markup often costs more than the reward earns, so zero-forex cards (ixigo AU, Scapia) matter more than the headline rate. None of these has been confirmed as reachable by a product change from a card you hold &mdash; assume a fresh application and a credit check.
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- ===== FLIGHTS ============================================== -->
+  <!-- ============================================================ -->
+
+  <section>
+    <h2 id="sec-flights">Flights</h2>
+    <p class="subtitle" style="margin-bottom: 16px;">Offers as of 11 Dec 2026. Most are limited-period, so confirm at checkout. Items tagged [UNVERIFIED] could not be confirmed in a bank or offer document.</p>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Your held cards on a &#8377;10,000 domestic ticket</h3>
+    <div class="table-wrap">
+      <table style="min-width: 1100px;">
+        <thead>
+          <tr><th style="width: 14%;">Channel</th><th style="width: 16%;">Card</th><th style="width: 28%;">Offer</th><th style="width: 14%;">Gross value</th><th style="width: 28%;">Caveat</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sc-best">
+            <td><strong>Cleartrip</strong></td>
+            <td class="card-pick">Axis Flipkart</td>
+            <td>5% cashback plus a &ldquo;flat 7%&rdquo; coupon (CTFKAXIS)</td>
+            <td><span class="rate-great">about &#8377;1,165</span></td>
+            <td>Once per card per product. <span class="unverified">[UNVERIFIED: the offer page is undated, so it may not be live]</span></td>
+          </tr>
+          <tr class="sc-best">
+            <td><strong>Cleartrip</strong></td>
+            <td class="card-pick">Swiggy BLCK</td>
+            <td>5% cashback plus 6.35% instant discount (coupon CTSWHDFC)</td>
+            <td><span class="rate-great">about &#8377;1,135</span></td>
+            <td>HDFC T&amp;C dated 15 Oct 2026, limited period since 17 Apr 2026, no end date stated. <span class="unverified">[UNVERIFIED: the cashback cap is unclear. Cleartrip&rsquo;s page says &#8377;4,000 a quarter, the T&amp;C show Cleartrip as a separate row with no cap, and one source says &#8377;1,500 a cycle]</span></td>
+          </tr>
+          <tr>
+            <td><strong>Cleartrip</strong></td>
+            <td class="card-pick">Axis Neo</td>
+            <td>7% off up to &#8377;2,000 (coupon CTAXISNEO)</td>
+            <td><span class="rate-good">&#8377;700</span></td>
+            <td>Runs 11 May 2026 to 30 Nov 2027 (12 Nov 2027 per Cleartrip&rsquo;s page). <span class="unverified">[UNVERIFIED: Axis&rsquo;s PDF says &ldquo;once per user per month&rdquo; in one place and &ldquo;once per user per product during the offer period&rdquo; in another]</span></td>
+          </tr>
+          <tr class="sc-best">
+            <td><strong>EaseMyTrip</strong><br>(to 31 Dec 2026)</td>
+            <td class="card-pick">IDFC First Select</td>
+            <td>IDFCEMI: 12% up to &#8377;1,800 (minimum &#8377;3,500)</td>
+            <td><span class="rate-great">&#8377;1,200 gross, about &#8377;906 net</span></td>
+            <td>3 or 6 month No Cost EMI is mandatory, with a &#8377;249+GST processing fee. Cannot be combined with other offers. Cancelling voids the discount</td>
+          </tr>
+          <tr>
+            <td><strong>EaseMyTrip</strong><br>(to 31 Dec 2026)</td>
+            <td class="card-pick">Axis Flipkart, Neo, IOC</td>
+            <td>AXISEMI: 10% up to &#8377;1,800 (minimum &#8377;3,500)</td>
+            <td><span class="rate-good">&#8377;1,000 gross, about &#8377;700 net</span></td>
+            <td>EMI mandatory, once per card per month, &#8377;299 EMI processing fee under &#8377;50K. Cannot be combined with other offers. Cancelling voids the discount</td>
+          </tr>
+          <tr>
+            <td><strong>PhonePe app</strong></td>
+            <td class="card-pick">PhonePe HDFC Ultimo</td>
+            <td>10% on flights (MCCs 4511, 4722). 1,000 points a month cap, shared with bills</td>
+            <td><span class="rate-good">&#8377;1,000</span></td>
+            <td><span class="unverified">[UNVERIFIED: no user report confirms 10% posting on a flight; PhonePe&rsquo;s flight partner and app fee are unknown]</span></td>
+          </tr>
+          <tr>
+            <td><strong>Other travel sites</strong><br>(MCC 4722)</td>
+            <td class="card-pick">BoB Eterna</td>
+            <td>3.75% travel points</td>
+            <td><span class="rate-ok">&#8377;375</span></td>
+            <td>Shares the 5K RP per cycle cap. Reported change from 5 Jan 2027: points round down to whole &#8377;100s</td>
+          </tr>
+          <tr>
+            <td><strong>Airline&rsquo;s own site</strong><br>(MCC 4511)</td>
+            <td class="card-pick">IDFC First Select</td>
+            <td>1.25% (MCCs 4511 and 4722 are both on the 10X travel list)</td>
+            <td><span class="rate-poor">&#8377;125</span></td>
+            <td>The only verified rate among your held cards on airline sites. Airline convenience fees: IndiGo up to &#8377;499 per passenger per sector, Akasa &#8377;350 per passenger per segment</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top: 24px; margin-bottom: 10px;">Your held cards on a &#8377;50,000 international ticket</h3>
+    <div class="table-wrap">
+      <table style="min-width: 1100px;">
+        <thead>
+          <tr><th style="width: 14%;">Channel</th><th style="width: 16%;">Card</th><th style="width: 28%;">Offer</th><th style="width: 14%;">Approx. value</th><th style="width: 28%;">Caveat</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sc-best">
+            <td><strong>Cleartrip</strong></td>
+            <td class="card-pick">Axis Flipkart</td>
+            <td>About &#8377;3,500 instant discount (cap &#8377;4,000) plus cashback</td>
+            <td><span class="rate-great">about &#8377;5,825</span></td>
+            <td><span class="unverified">[UNVERIFIED: the offer page is undated]</span></td>
+          </tr>
+          <tr class="sc-best">
+            <td><strong>EaseMyTrip</strong><br>(to 31 Dec 2026)</td>
+            <td class="card-pick">IDFC First Select</td>
+            <td>IDFCEMI: 10% up to &#8377;6,000</td>
+            <td><span class="rate-great">about &#8377;5,000 gross</span></td>
+            <td>No Cost EMI is mandatory, with a &#8377;249+GST processing fee. Cannot be combined with other offers. Cancelling voids the discount</td>
+          </tr>
+          <tr>
+            <td><strong>Cleartrip</strong></td>
+            <td class="card-pick">Swiggy BLCK</td>
+            <td>About &#8377;3,175 instant discount (cap &#8377;4,000) plus 5% cashback</td>
+            <td><span class="rate-good">about &#8377;4,675&ndash;5,500</span></td>
+            <td><span class="unverified">[UNVERIFIED: the total depends on which cashback cap applies, &#8377;1,500 a cycle or &#8377;4,000 a quarter]</span></td>
+          </tr>
+          <tr>
+            <td><strong>EaseMyTrip</strong><br>(to 31 Dec 2026)</td>
+            <td class="card-pick">Axis Flipkart, Neo, IOC</td>
+            <td>AXISEMI: 8% up to &#8377;5,000 (minimum &#8377;10,000)</td>
+            <td><span class="rate-good">about &#8377;4,000 gross</span></td>
+            <td>EMI mandatory, once per card per month, with an EMI processing fee. Cannot be combined with other offers. Cancelling voids the discount</td>
+          </tr>
+          <tr>
+            <td><strong>Cleartrip</strong></td>
+            <td class="card-pick">Axis Neo</td>
+            <td>7% off, capped at &#8377;2,000</td>
+            <td><span class="rate-ok">&#8377;2,000</span></td>
+            <td>Same once-per-month versus once-per-offer-period conflict as the domestic row</td>
+          </tr>
+          <tr>
+            <td><strong>Travel sites</strong><br>(MCC 4722)</td>
+            <td class="card-pick">BoB Eterna</td>
+            <td>3.75% travel points</td>
+            <td><span class="rate-poor">about &#8377;1,600</span></td>
+            <td>Limited by the shared 5K RP cap. <span class="unverified">[UNVERIFIED: sources disagree on the spend where the cap bites, &#8377;33K or &#8377;41.7K]</span></td>
+          </tr>
+          <tr>
+            <td><strong>PhonePe app</strong></td>
+            <td class="card-pick">PhonePe HDFC Ultimo</td>
+            <td>10% on flights, held to 1,000 points a month</td>
+            <td><span class="rate-poor">&#8377;1,000</span></td>
+            <td><span class="unverified">[UNVERIFIED: no user report confirms 10% posting on a flight]</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <!-- ============================================================ -->
@@ -2564,19 +2924,29 @@ h2[id] { scroll-margin-top: 16px; }
         <tbody>
           <tr class="sc-best">
             <td><strong>StanC Titanium</strong></td>
-            <td>Visa</td>
+            <td>Mastercard</td>
             <td class="rate-skip">No</td>
             <td><span class="rate-great"><strong>5%</strong></span> (Rs 200/mo cap)</td>
-            <td>Waived</td>
-            <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Visa has no UPI</td>
+            <td>Waived <span class="unverified">[UNVERIFIED: the StanC fuel surcharge waiver was reportedly discontinued 25 Aug 2024; the fuel comparison section below says no waiver]</span></td>
+            <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Mastercard has no UPI</td>
           </tr>
           <tr class="sc-best">
             <td><strong>Axis Indian Oil</strong></td>
-            <td>Visa</td>
-            <td class="rate-skip">No</td>
-            <td><span class="rate-great"><strong>4%</strong></span> (IOCL only, Rs 400/mo cap)</td>
+            <td>RuPay</td>
+            <td><span class="rate-great">Yes</span></td>
+            <td><span class="rate-great"><strong>4%</strong></span> (IOCL only, Rs 5,000 fuel spend cap = Rs 200/mo)</td>
             <td>Waived</td>
-            <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Visa has no UPI</td>
+            <td><span class="rate-great"><strong>4%</strong></span> (IOCL; UPI fuel earns accelerated rewards)</td>
+            <td>Waived</td>
+          </tr>
+          <tr>
+            <td><strong>PhonePe HDFC Ultimo</strong></td>
+            <td>RuPay</td>
+            <td><span class="rate-great">Yes</span><br>Merchant payments only</td>
+            <td><span class="rate-skip">0 points</span> (fuel excluded)</td>
+            <td>1% waiver on Rs 400&ndash;5,000, cap Rs 250/cycle</td>
+            <td><span class="rate-skip">0 points</span> <span class="unverified">[UNVERIFIED: whether a UPI QR payment at a pump earns the 1% Scan &amp; Pay tier; HDFC lists fuel as a no-points category]</span></td>
+            <td>No surcharge via UPI</td>
           </tr>
           <tr>
             <td><strong>BoB Eterna</strong></td>
@@ -2589,19 +2959,19 @@ h2[id] { scroll-margin-top: 16px; }
           </tr>
           <tr>
             <td><strong>Swiggy BLCK</strong></td>
-            <td>Visa</td>
+            <td>Mastercard World</td>
             <td class="rate-skip">No</td>
             <td><span class="rate-poor">0%</span> (fuel excluded)</td>
             <td>Not waived</td>
-            <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Visa has no UPI</td>
+            <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Mastercard has no UPI</td>
           </tr>
           <tr>
             <td><strong>Axis Flipkart</strong></td>
-            <td>Visa</td>
+            <td>Visa or Mastercard <span class="unverified">[UNVERIFIED: sources conflict]</span></td>
             <td class="rate-skip">No</td>
-            <td><span class="rate-poor">1.5%</span></td>
-            <td>Waived (Rs 500&ndash;10K range)</td>
-            <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Visa has no UPI</td>
+            <td><span class="rate-skip">0%</span> (fuel earns no cashback)</td>
+            <td>Waived: 1% on Rs 400&ndash;4,000, cap Rs 400/cycle</td>
+            <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; not a RuPay card</td>
           </tr>
           <tr>
             <td><strong>IDFC First Select</strong></td>
@@ -2612,11 +2982,11 @@ h2[id] { scroll-margin-top: 16px; }
             <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Visa has no UPI</td>
           </tr>
           <tr>
-            <td><strong>HSBC Live+</strong></td>
+            <td><strong>HSBC Live+ (not held)</strong></td>
             <td>Visa Infinite</td>
             <td class="rate-skip">No</td>
             <td><span class="rate-skip">0%</span> (fuel MCC 5541 excluded)</td>
-            <td>Not specified</td>
+            <td>No fuel surcharge waiver</td>
             <td colspan="2" class="rate-skip" style="text-align: center;">Cannot use &mdash; Visa has no UPI</td>
           </tr>
           <tr>
@@ -2632,12 +3002,12 @@ h2[id] { scroll-margin-top: 16px; }
     </div>
 
     <div class="callout callout-danger" style="margin-top: 12px; margin-bottom: 12px;">
-      <strong>Key takeaway:</strong> Only <strong>RuPay credit cards</strong> can be linked to UPI. All your Visa and Mastercard cards (StanC, Axis IOC, BLCK, Flipkart, IDFC, HSBC etc.) <strong>cannot pay via UPI at all</strong>. Your only UPI-capable card is <strong>BoB Eterna (RuPay Select)</strong>.<br><br>
+      <strong>Key takeaway:</strong> Only <strong>RuPay credit cards</strong> can be linked to UPI. Your Visa and Mastercard cards (StanC, BLCK, Flipkart, IDFC etc.) <strong>cannot pay via UPI at all</strong>. Your UPI-capable cards are <strong>BoB Eterna (RuPay Select)</strong> and <strong>Axis Indian Oil (RuPay)</strong> &mdash; Axis IOC is the only fuel card where UPI fuel payments earn accelerated rewards and avoid the surcharge.<br><br>
       <strong>Eterna at fuel station:</strong><br>
       &bull; <strong>Swipe:</strong> 0% rewards (fuel excluded from 5X) + surcharge waived = net 0% (but no surcharge loss)<br>
       &bull; <strong>UPI:</strong> 0.75% rewards (core rate) + ZERO surcharge = <strong>net +0.75%</strong><br>
       &bull; <strong>Winner: UPI by 0.75%</strong> &mdash; you earn a small reward AND avoid any surcharge risk<br><br>
-      <strong>But StanC Titanium swipe still wins overall:</strong> 5% reward &minus; 0% surcharge (waived) = net 5%. Cannot be replicated via UPI since StanC is Visa. <strong>Use StanC for fuel (swipe) up to Rs 200/month cap, then Axis IOC (swipe) for IOCL, then Eterna UPI for overflow.</strong>
+      <strong>But StanC Titanium swipe still wins overall:</strong> 5% reward &minus; 0% surcharge (waived) = net 5%. Cannot be replicated via UPI since StanC is Mastercard. <strong>Use StanC for fuel (swipe) up to Rs 200/month cap, then Axis IOC (swipe or UPI) for IOCL, then Eterna UPI for overflow.</strong> <span class="unverified">[UNVERIFIED: this paragraph assumes StanC&rsquo;s surcharge is waived; it was reportedly discontinued 25 Aug 2024]</span>
     </div>
 
     <h3 style="margin-top: 20px; margin-bottom: 10px;">When Does the UPI Fuel Hack Matter?</h3>
@@ -2672,7 +3042,7 @@ h2[id] { scroll-margin-top: 16px; }
     </div>
 
     <div class="callout callout-warn" style="margin-top: 12px;">
-      <strong>Data sources:</strong> RBI fuel surcharge framework, NPCI credit card on UPI guidelines, community-confirmed reports (TechnoFino, CardExpert) on zero surcharge via UPI. BoB Eterna fuel surcharge waiver from Eterna MITC. StanC fuel 5% cap and IOC card 4% cap from respective MITC documents. UPI eligibility limited to RuPay network per NPCI mandate. All data verified Oct 2026.
+      <strong>Data sources:</strong> RBI fuel surcharge framework, NPCI credit card on UPI guidelines, community-confirmed reports (TechnoFino, CardExpert) on zero surcharge via UPI. BoB Eterna fuel surcharge waiver from Eterna MITC. StanC fuel 5% cap and IOC card 4% cap from respective MITC documents. UPI eligibility limited to RuPay network per NPCI mandate. All data verified Oct 2026 (not re-verified since; see audit note).
     </div>
   </section>
 
@@ -2682,7 +3052,7 @@ h2[id] { scroll-margin-top: 16px; }
 
   <section>
     <h2 id="sec-fuel-compare">Fuel Card Deep Comparison &mdash; 6 Cards Head-to-Head</h2>
-    <p class="subtitle" style="margin-bottom: 16px;">Every Indian co-branded fuel card is pump-locked (IOCL/BPCL/HPCL only). Non-partner fuel earns <strong>ZERO</strong> on ALL co-branded cards &mdash; it&rsquo;s a hard exclusion, not a base-rate fallback. StanC Super Value Titanium was the only pump-agnostic 5% card but is <strong>discontinued</strong> for new applications. All data from official bank MITCs, T&amp;Cs, and community-verified reports. Last verified: Nov 2026.</p>
+    <p class="subtitle" style="margin-bottom: 16px;">Every Indian co-branded fuel card is pump-locked (IOCL/BPCL/HPCL only). Non-partner fuel earns <strong>ZERO</strong> on ALL co-branded cards &mdash; it&rsquo;s a hard exclusion, not a base-rate fallback. StanC Super Value Titanium was the only pump-agnostic 5% card but is <strong>discontinued</strong> for new applications. All data from official bank MITCs, T&amp;Cs, and community-verified reports. Last verified: Nov 2026 (not re-verified since; see audit note).</p>
 
     <h3 style="margin-top: 20px; margin-bottom: 10px;">Final Corrected Fuel Comparison Table</h3>
     <div class="table-wrap">
@@ -2758,7 +3128,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td class="rate-skip"><strong>NO</strong> (removed Aug 2024)</td>
             <td class="rate-skip"><strong>NO</strong> (removed May 2024)</td>
             <td class="rate-great"><strong>YES</strong> (all pumps)</td>
-            <td class="rate-great"><strong>YES</strong> (all pumps)</td>
+            <td class="rate-great"><strong>YES</strong> (all pumps) <span class="unverified">[UNVERIFIED: RBL&rsquo;s Schedule of Charges (28 Nov 2026) lists no fuel surcharge waiver]</span></td>
             <td class="rate-great"><strong>YES</strong> (all pumps)</td>
             <td class="rate-great"><strong>YES</strong> (all pumps)</td>
           </tr>
@@ -2783,7 +3153,7 @@ h2[id] { scroll-margin-top: 16px; }
           <tr>
             <td><strong>Non-fuel best</strong></td>
             <td>5% utility (SC BillPay)</td>
-            <td class="card-pick"><strong>5% grocery+utility</strong></td>
+            <td class="card-pick"><strong>5% grocery+utility</strong> (capped: 400 RP = Rs 100/cycle on Rs 2,000 spend)</td>
             <td>2.5% grocery/dining</td>
             <td>0.5%</td>
             <td>1% online (Rs 50/mo cap)</td>
@@ -2841,8 +3211,8 @@ h2[id] { scroll-margin-top: 16px; }
           <tr>
             <td><strong>2</strong></td>
             <td class="card-pick"><strong>IDFC Power+</strong></td>
-            <td>Highest monthly cap (Rs 750). Best non-fuel value (5% grocery+utility). Cheapest fee</td>
-            <td>HPCL-only. No surcharge waiver. Visa (no UPI)</td>
+            <td>Highest monthly cap (Rs 750). Best non-fuel value (5% grocery+utility, but capped at Rs 100/cycle on Rs 2,000 spend). Cheapest fee</td>
+            <td>HPCL-only. No surcharge waiver. RuPay Select (UPI-capable)</td>
           </tr>
           <tr>
             <td><strong>3</strong></td>
@@ -2859,7 +3229,7 @@ h2[id] { scroll-margin-top: 16px; }
           <tr>
             <td><strong>5</strong></td>
             <td><strong>RBL IndianOil</strong></td>
-            <td>5% at IOCL (best redemption). Rs 500/mo cap. Surcharge waiver at all pumps</td>
+            <td>5% at IOCL (best redemption). Rs 500/mo cap. Surcharge waiver at all pumps <span class="unverified">[UNVERIFIED: RBL&rsquo;s Schedule of Charges lists no fuel waiver]</span></td>
             <td>0.5% non-fuel (worst). Rs 1.75L fee waiver. No UPI confirmed</td>
           </tr>
           <tr>
@@ -2878,12 +3248,117 @@ h2[id] { scroll-margin-top: 16px; }
       &bull; <strong>Axis IOC</strong> covers next Rs 5K/month at IOCL at 4% + surcharge waiver. Only card where UPI fuel earns accelerated rewards &mdash; scan QR at IOCL for 4% + no surcharge<br>
       &bull; <strong>Combined:</strong> ~Rs 400/month on fuel across both cards<br><br>
       <strong>Should you add a third fuel card?</strong><br>
-      &bull; If you regularly fuel at <strong>HPCL</strong>: get IDFC Power+ (5% + separate HP Pay 1.5% + 5% grocery/utility bonus)<br>
+      &bull; If you regularly fuel at <strong>HPCL</strong>: get IDFC Power+ (5% + separate HP Pay 1.5%, plus 5% grocery/utility capped at Rs 100/cycle)<br>
       &bull; If you regularly fuel at <strong>BPCL</strong>: get SBI BPCL Octane (6.25% + surcharge waiver)<br>
       &bull; If you&rsquo;re <strong>IOCL-only</strong>: RBL IOC gives marginal improvement (5% vs 4%) but adds another card with Rs 1.75L fee waiver threshold<br>
-      &bull; <strong>Best non-fuel value</strong> among fuel cards: IDFC Power+ (5% on grocery + utility is unique and earns more than the fuel benefit itself)
+      &bull; <strong>Best non-fuel value</strong> among fuel cards: IDFC Power+ (5% on grocery + utility, but capped at Rs 100/cycle on Rs 2,000 spend, so its fuel benefit of up to Rs 600 + Rs 150 a month is larger)
     </div>
 
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- ===== CARD FACT SHEET: PHONEPE HDFC ULTIMO ================= -->
+  <!-- ============================================================ -->
+
+  <section>
+    <h2 id="sec-fs-ultimo">Card Fact Sheet &mdash; PhonePe HDFC Bank Ultimo Credit Card</h2>
+    <p class="subtitle">From HDFC Bank&rsquo;s Ultimo FAQ v2.2 (28 Jul 2026), HDFC reward-points T&amp;C v3, HDFC MITC v4.20 (26 Nov 2026) and PhonePe&rsquo;s card page (Nov 2026), cross-checked with CardMaven, CreditCult and EveryPaisaMatters (Nov 2026). Added 10 Dec 2026 after you received the card. Items tagged [UNVERIFIED] are not confirmed in a bank document.</p>
+    <div class="callout callout-warn" style="margin-bottom: 12px;">
+      <strong>Fee status:</strong> you hold this card on PhonePe&rsquo;s &ldquo;Limited Time Offer&rdquo; (joining Rs 0 and annual Rs 0 for applications 13 Nov&ndash;12 Dec 2026). <span class="unverified">[UNVERIFIED: the words &ldquo;lifetime free&rdquo; do not appear on PhonePe&rsquo;s page; HDFC&rsquo;s MITC (26 Nov 2026) still shows Rs 999 and &ldquo;no waiver on joining fee&rdquo;; year 2 onward is not stated in any bank document. Check your first renewal statement.]</span>
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Identity &amp; Fee</h3>
+    <div class="table-wrap">
+      <table style="min-width: 700px;">
+        <tbody>
+          <tr><td style="width:35%;"><strong>Issuer</strong></td><td>HDFC Bank, co-brand with PhonePe. Applications are made only in the PhonePe app</td></tr>
+          <tr><td><strong>Variant</strong></td><td>Ultimo (as you received it). HDFC decides the variant; the sibling Uno is Rs 499+GST, waived at Rs 1L spend. Confirm the variant name on the card or in the app. <span class="unverified">[UNVERIFIED: Uno reward rates come from a Jul 2025 community source only]</span></td></tr>
+          <tr><td><strong>Network</strong></td><td><strong>RuPay.</strong> Links to UPI for merchant (P2M) payments only. Also works online with card details. International use is allowed</td></tr>
+          <tr><td><strong>Joining Fee</strong></td><td>Rs 0 under the offer window. Normal fee Rs 999+GST</td></tr>
+          <tr><td><strong>Annual / Renewal Fee</strong></td><td>Rs 0 under the offer. Normal fee Rs 999+GST, waived at Rs 2L annual spend (cash advances, fees and EMI do not count)</td></tr>
+          <tr><td><strong>Add-on Cards</strong></td><td>Lifetime free</td></tr>
+          <tr><td><strong>Welcome Benefit</strong></td><td>None on promo-window cards (PhonePe&rsquo;s page: welcome benefits not applicable during this window). The standard welcome, 5 cashback vouchers of Rs 200 on the first 5 UPI-on-card payments of Rs 100 or more in the PhonePe app, applies only when a joining fee is charged</td></tr>
+          <tr><td><strong>Credit Limit</strong></td><td>Shared with HDFC cards you already hold (your Swiggy HDFC BLCK and Tata Neu HDFC), per HDFC&rsquo;s FAQ</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Reward Structure &mdash; Three Narrow Tiers (1 point = Rs 1)</h3>
+    <div class="table-wrap">
+      <table style="min-width: 1000px;">
+        <thead><tr><th>Tier</th><th>Rate</th><th>What qualifies</th><th>Cap per calendar month</th><th>Eligible MCCs</th></tr></thead>
+        <tbody>
+          <tr class="sc-best"><td><strong>10%</strong></td><td><span class="rate-great">10%</span></td><td>Recharges, bills, and travel &amp; stays, <strong>started inside the PhonePe app</strong> (UPI and card-details payments both qualify)</td><td>1,000 points (about Rs 10K spend)</td><td>4111, 4112, 4511, 4722, 4784, 4814, 4899, 4900</td></tr>
+          <tr><td><strong>5%</strong></td><td><span class="rate-good">5%</span></td><td>Select online brands: Amazon, Flipkart, Myntra, Ajio, Uber, Swiggy, Zomato <span class="unverified">[UNVERIFIED: HDFC says &ldquo;select online brands&rdquo;; CardMaven reads it as MCC-based; whether a non-brand restaurant under MCC 5812 earns 5% is unconfirmed]</span></td><td>500 points (about Rs 10K spend)</td><td>4121, 4214, 5137, 5262, 5311, 5399, 5691, 5699, 5732, 5811, 5812, 5814</td></tr>
+          <tr><td><strong>1%</strong></td><td><span class="rate-ok">1%</span></td><td>Scan &amp; Pay UPI QR payments on any UPI app (UPI only, not card details) <span class="unverified">[UNVERIFIED: HDFC publishes no MCC list or minimum for this tier; no source confirms it at kirana, DMart, Max, Trends or Lifestyle; the T&amp;C say eligible VPA/terminal lists are updated at intervals; secondhand reports of far fewer points than 1% on QR spend]</span></td><td>500 points (about Rs 50K spend)</td><td>Not published</td></tr>
+          <tr><td><strong>Everything else</strong></td><td><span class="rate-skip">0%</span></td><td>Transactions outside the listed categories earn no points (FAQ Q21), including offline card swipes</td><td>n/a</td><td>n/a</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout callout-info" style="margin-top: 8px; margin-bottom: 12px;">
+      <strong>Ceiling:</strong> 2,000 points a month = Rs 2,000, needing about Rs 70K of spend routed exactly through these three tiers. Points credit by the 15th of the next month and can be redeemed only after the statement is generated. Late postings go through &ldquo;exception posting&rdquo; for up to 60 days (reward T&amp;C). <span class="unverified">[UNVERIFIED: community reports of no points on the first statement; customer care said points arrive with the next statement]</span>
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Redemption</h3>
+    <div class="table-wrap">
+      <table style="min-width: 700px;">
+        <tbody>
+          <tr><td style="width:35%;"><strong>Statement credit (NetBanking)</strong></td><td>1 point = Rs 1. Minimum 500 points, maximum Rs 7,500 a month, no redemption fee</td></tr>
+          <tr><td><strong>SmartBuy (flights, hotels, airmiles, catalogue)</strong></td><td>1 point = Rs 0.30</td></tr>
+          <tr><td><strong>Expiry</strong></td><td>2 years</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Rewards Exclusions (ZERO points on these)</h3>
+    <div class="table-wrap">
+      <table style="min-width: 500px;">
+        <tbody>
+          <tr><td>EMI, fuel, wallet loads, gift cards, cash advances, card bill payments</td></tr>
+          <tr><td>Government, rent, education, insurance, investments, jewellery</td></tr>
+          <tr><td>&ldquo;Other categories as per the Bank&rsquo;s internal policies&rdquo;</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">PhonePe App Fee on Bill Payments</h3>
+    <div class="callout callout-warn" style="margin-bottom: 12px;">
+      PhonePe&rsquo;s recharge and bill T&amp;C say only that it &ldquo;may charge a certain fee(s)&rdquo; per bill, shown in the app at payment, including taxes. No percentage is published and the T&amp;C do not mention Ultimo. <span class="unverified">[UNVERIFIED: community reports range from about 1.5% to 2.1% (EveryPaisaMatters, Nov 2026, says about 2.1% on any card), which would make the 10% tier about 7.9&ndash;8.5% net; whether the fee varies by biller or payment method is unknown]</span> Read the fee on the payment screen before confirming each bill.
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Lounge Access</h3>
+    <div class="table-wrap">
+      <table style="min-width: 800px;">
+        <thead><tr><th>Type</th><th>Quota</th><th>Condition</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Domestic</strong></td><td><strong>8/year (2/quarter)</strong></td><td>Rs 75K spend in the calendar quarter (HDFC FAQ v2.2, HDFC lounge T&amp;C, PhonePe page)</td><td>Delivered as a voucher about 30 days after quarter end (CardMaven, Gyftr). Cash advances, fees and EMI do not count toward the Rs 75K <span class="unverified">[UNVERIFIED: the MITC reads &ldquo;two every quarter, additional two on Rs 75,000 in the previous quarter&rdquo;, which could mean up to 4 a quarter; whether fuel and rent count toward the Rs 75K]</span></td></tr>
+          <tr><td><strong>International</strong></td><td>None</td><td>n/a</td><td>No international lounge in any HDFC document</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Fuel, Forex &amp; Fees</h3>
+    <div class="table-wrap">
+      <table style="min-width: 700px;">
+        <tbody>
+          <tr><td style="width:40%;"><strong>Fuel</strong></td><td>0 points. Surcharge waiver 1% on Rs 400&ndash;5,000 per transaction, capped at Rs 250 per cycle (FAQ and MITC)</td></tr>
+          <tr><td><strong>Forex Markup</strong></td><td>3.5% (MITC). A separate 1.75% markup applies to rupee charges at overseas-registered merchants from 15 May 2026 (bank-wide MITC clause). No international reward category is listed</td></tr>
+          <tr><td><strong>Bank-wide MITC fees</strong></td><td>Utilities 1% above Rs 50K a month. Rent 1%. Wallet load 1% above Rs 10K a month. Third-party education 1%. Fuel 1% above Rs 15K per transaction <span class="unverified">[UNVERIFIED: these clauses are not Ultimo-specific]</span></td></tr>
+          <tr><td><strong>Interest</strong></td><td>3.75% a month (45% a year) <span class="unverified">[UNVERIFIED: the MITC does not name Ultimo in its own row; this is the &ldquo;all other variants&rdquo; row]</span></td></tr>
+          <tr><td><strong>Late Fee</strong></td><td>Nil up to Rs 100 due, rising to Rs 1,300 above Rs 50K</td></tr>
+          <tr><td><strong>Cash Advance</strong></td><td>2.5%, minimum Rs 500. Over-limit is not available on Ultimo or Uno</td></tr>
+          <tr><td><strong>Milestones, movies, insurance, golf</strong></td><td>None in any HDFC document</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top: 20px; margin-bottom: 10px;">Check on Your First Statements</h3>
+    <div class="callout callout-info" style="margin-bottom: 12px;">
+      &bull; Which of your billers post 10%: Airtel, Jio, BESCOM, GAIL gas, Airtel DTH, Airtel broadband<br>
+      &bull; The PhonePe fee shown on each bill and what it comes to on the statement<br>
+      &bull; Whether the 1% Scan &amp; Pay tier posts for your kirana, DMart, Max, Trends and Lifestyle QR payments<br>
+      &bull; The annual fee at your first renewal
+    </div>
   </section>
 
   <!-- ============================================================ -->
@@ -2892,7 +3367,10 @@ h2[id] { scroll-margin-top: 16px; }
 
   <section>
     <h2 id="sec-fs-tiger">Card Fact Sheet &mdash; IndusInd Bank Tiger Credit Card</h2>
-    <p class="subtitle">Every detail from IndusInd Bank official MITC, Benefit Guide PDF, Priority Pass T&amp;Cs, CardExpert, CardInsider, TechnoFino. Last verified: Sep 2026.</p>
+    <p class="subtitle">Every detail from IndusInd Bank official MITC, Benefit Guide PDF, Priority Pass T&amp;Cs, CardExpert, CardInsider, TechnoFino. Last verified: Sep 2026 (not re-verified since; see audit note).</p>
+    <div class="callout callout-danger" style="margin-bottom: 12px;">
+      <strong>Availability:</strong> You do <strong>not</strong> hold this card. Tiger is reportedly <strong>new-to-bank only</strong>, and conversions from other IndusInd cards are reportedly refused <span class="unverified">[UNVERIFIED: the new-to-bank wording comes from a search summary of an IndusInd reply; the conversion refusal from a July 2026 community report; no bank document was read]</span>. This sheet is reference data only.
+    </div>
 
     <h3 style="margin-top: 20px; margin-bottom: 10px;">Identity &amp; Fee</h3>
     <div class="table-wrap">
@@ -2933,7 +3411,7 @@ h2[id] { scroll-margin-top: 16px; }
         <tbody>
           <tr><td><strong>Cash Credit (statement credit)</strong></td><td>1 RP = Rs 0.40</td><td>5,000 RP/month (= Rs 2,000/mo max)</td></tr>
           <tr class="sc-best"><td><strong>Air India Maharaja Club</strong></td><td><strong>1 RP = 1 Maharaja Point (1:1)</strong> &mdash; best value. Live Jun 2026</td><td>25,000 RP/month. Min 100 pts, multiples of 100</td></tr>
-          <tr><td><strong>Singapore Airlines KrisFlyer</strong></td><td>4 RP = 1 KrisFlyer mile (poor ratio)</td><td>10,000 RP/month</td></tr>
+          <tr><td><strong>Singapore Airlines KrisFlyer</strong></td><td>4 RP = 1 KrisFlyer mile (poor ratio)</td><td>10,000 RP/month <span class="unverified">[UNVERIFIED: sources conflict, 5,000 vs 10,000 RP/month]</span></td></tr>
           <tr><td><strong>Brand Vouchers</strong></td><td>1 RP = Rs 0.40</td><td>5,000 RP/month</td></tr>
         </tbody>
       </table>
@@ -2943,7 +3421,7 @@ h2[id] { scroll-margin-top: 16px; }
         <tbody>
           <tr><td style="width:40%;"><strong>RP Expiry</strong></td><td>24 months from date of accrual</td></tr>
           <tr><td><strong>Earning Cap</strong></td><td>Max RP earned/year capped at card&rsquo;s credit limit</td></tr>
-          <tr><td><strong>Redemption Fee</strong></td><td>Rs 149 + GST (cash); Rs 100 (vouchers/miles)</td></tr>
+          <tr><td><strong>Redemption Fee</strong></td><td>Rs 149 + GST (cash); Rs 100 (vouchers/miles) <span class="unverified">[UNVERIFIED: the Tiger MITC says Rs 100 per redemption; CardMaven and CardInsider say nil; the consolidated IndusInd MITC says Rs 149 for cash]</span></td></tr>
           <tr><td><strong>Redemption Portal</strong></td><td>IndusMoments (www.indusmoments.com)</td></tr>
           <tr><td><strong>InterMiles</strong></td><td><span class="rate-skip">DISCONTINUED (21 Jan 2025)</span></td></tr>
           <tr><td><strong>Vistara</strong></td><td><span class="rate-skip">DISCONTINUED (merged into Air India)</span></td></tr>
@@ -2983,7 +3461,9 @@ h2[id] { scroll-margin-top: 16px; }
       <table style="min-width: 700px;">
         <tbody>
           <tr><td style="width:40%;"><strong>Forex Markup</strong></td><td><strong>1.50% + GST</strong> (~1.77% effective). At 6X slab, reward earn offsets forex. At 1X slab, does NOT offset</td></tr>
-          <tr><td><strong>Fuel Surcharge Waiver</strong></td><td>1% on Rs 400&ndash;Rs 4,000 txns. Fuel earns ZERO RP</td></tr>
+          <tr><td><strong>Fuel Surcharge Waiver</strong></td><td>1% on Rs 400&ndash;Rs 4,000 txns. Fuel earns ZERO RP <span class="unverified">[UNVERIFIED: the bank&rsquo;s fuel waiver PDF (May 2024) reportedly shows no per-cycle cap for Tiger; GST on the surcharge is still borne by the customer]</span></td></tr>
+          <tr><td><strong>DCC fee (rupee charges at overseas merchants)</strong></td><td>2% + GST from 15 Jun 2026 <span class="unverified">[UNVERIFIED: the Tiger MITC said 1% + GST; the consolidated Oct 2026 IndusInd MITC lists Tiger in the 2% + GST group]</span></td></tr>
+          <tr><td><strong>Surcharge: Transport &gt; Rs 40K/cycle</strong></td><td>1% + GST on cumulative MCC 4111/4112/4784/4131 spend from 15 Jun 2026 (air travel excluded) <span class="unverified">[UNVERIFIED: from the Tiger MITC read this session; not in the earlier fact sheet]</span></td></tr>
           <tr><td><strong>Surcharge: Rent (from Oct 2024)</strong></td><td>1% + GST per rent transaction via 3rd-party merchants</td></tr>
           <tr><td><strong>Surcharge: Utility &gt; Rs 25K/cycle</strong></td><td>1% + GST on cumulative amount</td></tr>
           <tr><td><strong>Surcharge: Wallet loading &gt; Rs 20K/cycle</strong></td><td>1% + GST on cumulative amount</td></tr>
@@ -2996,7 +3476,7 @@ h2[id] { scroll-margin-top: 16px; }
     <div class="table-wrap">
       <table style="min-width: 700px;">
         <tbody>
-          <tr><td style="width:40%;"><strong>Air Accident Cover</strong></td><td>Up to Rs 25,00,000 (Rs 25 Lakhs). Requires card used for retail in last 90 days + ticket on card. Insurer: New India Assurance</td></tr>
+          <tr><td style="width:40%;"><strong>Air Accident Cover</strong></td><td>Up to Rs 25,00,000 (Rs 25 Lakhs). Requires card used for retail in last 90 days + ticket on card. Insurer: New India Assurance <span class="unverified">[UNVERIFIED: CardAdvisor reports IndusInd withdrew air-accident cover across its cards in Dec 2025; single source]</span></td></tr>
           <tr><td><strong>Purchase Protection</strong></td><td>90 days from purchase date. Claim within 7 days of loss/damage</td></tr>
           <tr><td><strong>Total Protect (Fraud)</strong></td><td>Cover = credit limit. Unauthorised txns up to 48 hrs BEFORE reporting. Counterfeit fraud covered. 1 POS/online txn in last 90 days required</td></tr>
           <tr><td><strong>Travel / Baggage / Medical</strong></td><td>NOT mentioned &mdash; not available on Tiger card</td></tr>
@@ -3028,15 +3508,15 @@ h2[id] { scroll-margin-top: 16px; }
           <tr><td><strong>Overlimit</strong></td><td>2.5% of overlimit amount (min Rs 500)</td></tr>
           <tr><td><strong>EMI Conversion</strong></td><td>Min Rs 2,000. Tenures: 6/12/18/24/36 months. RP reversed on conversion. Pre-closure: 3% p.a. on principal</td></tr>
           <tr><td><strong>Eligibility: Age</strong></td><td>21&ndash;60 years (salaried &amp; self-employed)</td></tr>
-          <tr><td><strong>Eligibility: Income</strong></td><td>~Rs 20,000/month salaried; ~Rs 30,000/month self-employed. CIBIL 700+</td></tr>
-          <tr><td><strong>Gotcha: One-card policy</strong></td><td>IndusInd generally allows only 1 credit card per customer. Close existing &rarr; wait 6 months &rarr; apply</td></tr>
+          <tr><td><strong>Eligibility: Income</strong></td><td>~Rs 20,000/month salaried; ~Rs 30,000/month self-employed. CIBIL 700+ <span class="unverified">[UNVERIFIED: IndusInd publishes no income or CIBIL cutoff for Tiger; these are third-party figures]</span></td></tr>
+          <tr><td><strong>Gotcha: One-card policy</strong></td><td>IndusInd generally allows only 1 credit card per customer. Close existing &rarr; wait 6 months &rarr; apply <span class="unverified">[UNVERIFIED: multiple split-limit IndusInd cards (EazyDiner, Amex ePay, Platinum RuPay) are reported to exist alongside a core card, and Tiger is reportedly not issued as a split-limit card; the waiting period is reported as anywhere from none to 9 months]</span></td></tr>
           <tr><td><strong>Gotcha: CIBIL pull type</strong></td><td>Recorded as &ldquo;others/loan&rdquo; (not credit card) &mdash; may affect future applications</td></tr>
         </tbody>
       </table>
     </div>
 
     <div class="callout callout-warn" style="margin-top: 12px;">
-      <strong>Source:</strong> IndusInd Bank official product page, Tiger MITC PDF, Benefit Guide PDF, Priority Pass T&amp;Cs, CardExpert (5/5 rating), CardInsider, CardMaven, TechnoFino threads. Air India Maharaja Club transfer confirmed live 1 Jun 2026 at 1:1 ratio. All data verified Sep 2026.
+      <strong>Source:</strong> IndusInd Bank official product page, Tiger MITC PDF, Benefit Guide PDF, Priority Pass T&amp;Cs, CardExpert (5/5 rating), CardInsider, CardMaven, TechnoFino threads. Air India Maharaja Club transfer confirmed live 1 Jun 2026 at 1:1 ratio. All data verified Sep 2026 (not re-verified since; see audit note).
     </div>
   </section>
 
@@ -3046,7 +3526,10 @@ h2[id] { scroll-margin-top: 16px; }
 
   <section>
     <h2 id="sec-fs-live">Card Fact Sheet &mdash; HSBC Live+ Credit Card</h2>
-    <p class="subtitle">Every detail from HSBC India MITC (Mar 2026), Service Guide PDF (Jul 2026), CardInsider, Book1A, Monzy MCC analysis, TechnoFino, Card Maven. Last verified: Sep 2026.</p>
+    <p class="subtitle">Every detail from HSBC India MITC (Mar 2026), Service Guide PDF (Jul 2026), CardInsider, Book1A, Monzy MCC analysis, TechnoFino, Card Maven. Last verified: Sep 2026 (not re-verified since; see audit note).</p>
+    <div class="callout callout-danger" style="margin-bottom: 12px;">
+      <strong>Not held:</strong> You do <strong>not</strong> hold HSBC Live+. This sheet is reference data for a card you are considering. Several items below are tagged <span class="unverified">[UNVERIFIED]</span> because later reports conflict with them or they were inferences.
+    </div>
 
     <h3 style="margin-top: 20px; margin-bottom: 10px;">Identity &amp; Fee</h3>
     <div class="table-wrap">
@@ -3055,10 +3538,10 @@ h2[id] { scroll-margin-top: 16px; }
           <tr><td style="width:35%;"><strong>Issuer</strong></td><td>HSBC India (The Hongkong and Shanghai Banking Corporation Limited)</td></tr>
           <tr><td><strong>Former Name</strong></td><td>HSBC Cashback Credit Card (rebranded to Live+)</td></tr>
           <tr><td><strong>Card Material</strong></td><td>85% recycled PVC plastic (not metal)</td></tr>
-          <tr><td><strong>Network</strong></td><td><strong>Visa Infinite</strong> (upgraded from Visa Signature on 26 Jul 2026). No RuPay variant. <strong>No UPI support</strong></td></tr>
+          <tr><td><strong>Network</strong></td><td><strong>Visa Infinite</strong> (upgraded from Visa Signature on 26 Jul 2026). No RuPay variant. <strong>No UPI support</strong> <span class="unverified">[UNVERIFIED: sources say existing cardholders were told to expect a further communication and the upgrade applies to &ldquo;select cardholders&rdquo;]</span></td></tr>
           <tr><td><strong>Joining Fee</strong></td><td>Rs 999 + 18% GST = <strong>Rs 1,179</strong> (charged after 1st transaction)</td></tr>
           <tr><td><strong>Annual Fee</strong></td><td>Rs 999 + 18% GST = Rs 1,179 (at end of anniversary year)</td></tr>
-          <tr><td><strong>Fee Waiver</strong></td><td>Reversed if primary + add-on combined spend &gt; Rs 2,00,000 in anniversary year</td></tr>
+          <tr><td><strong>Fee Waiver</strong></td><td>Reversed if primary + add-on combined spend &gt; Rs 2,00,000 in anniversary year <span class="unverified">[UNVERIFIED: HSBC&rsquo;s Services Guide summary says the waiver is on primary-card spend; not confirmed either way]</span></td></tr>
           <tr><td><strong>Add-on Card Fee</strong></td><td>NIL (up to 3 add-on cards: spouse, parents, siblings, children 18+)</td></tr>
           <tr><td><strong>Contactless</strong></td><td>Visa payWave. Up to Rs 5,000 without PIN</td></tr>
         </tbody>
@@ -3070,8 +3553,8 @@ h2[id] { scroll-margin-top: 16px; }
       <table style="min-width: 800px;">
         <thead><tr><th>Tier</th><th>Rate</th><th>Cap</th><th>Categories (MCC count)</th></tr></thead>
         <tbody>
-          <tr class="sc-best"><td><strong>Accelerated</strong></td><td><span class="rate-great">10%</span></td><td><strong>Rs 1,200/statement cycle</strong> (= Rs 12K spend). Raised from Rs 1,000 on 26 Jul 2026</td><td>Dining (4 MCCs) + Groceries (7 MCCs) + Shopping (40 MCCs) + Utilities (2 MCCs) = <strong>53 MCCs total</strong></td></tr>
-          <tr><td><strong>Base</strong></td><td><span class="rate-ok">1.5%</span></td><td>UNLIMITED</td><td>All eligible retail NOT in 10% tier or 0% exclusion. Includes Amazon, Flipkart, travel, OTAs, transport</td></tr>
+          <tr class="sc-best"><td><strong>Accelerated</strong></td><td><span class="rate-great">10%</span></td><td><strong>Rs 1,200/statement cycle</strong> (= Rs 12K spend). Raised from Rs 1,000 on 26 Jul 2026 <span class="unverified">[UNVERIFIED: HSBC&rsquo;s own page says &ldquo;a month&rdquo;; Monzy, CardVerse and DoubleDip say per statement cycle; HSBC&rsquo;s MITC could not be read]</span></td><td>Dining (4 MCCs) + Groceries (7 MCCs) + Shopping (40 MCCs) + Utilities (2 MCCs) = <strong>53 MCCs total</strong></td></tr>
+          <tr><td><strong>Base</strong></td><td><span class="rate-ok">1.5%</span></td><td>UNLIMITED</td><td>All eligible retail NOT in 10% tier or 0% exclusion. Includes Amazon, Flipkart, travel, OTAs, transport <span class="unverified">[UNVERIFIED: &ldquo;transport&rdquo; conflicts with the 0% exclusion of MCCs 4111 and 4784 listed below]</span></td></tr>
           <tr><td><strong>Excluded</strong></td><td class="rate-skip">0%</td><td>&mdash;</td><td>80+ MCCs: fuel, rent, insurance, education, govt, hospitals, jewellery, FASTag, wallets, B2B, gambling, charity, <strong>international txns</strong></td></tr>
         </tbody>
       </table>
@@ -3089,7 +3572,7 @@ h2[id] { scroll-margin-top: 16px; }
         <tbody>
           <tr><td><strong>Groceries (7)</strong></td><td>5411, 5422, 5441, 5451, 5462, 5499, 5921 (incl. liquor stores)</td></tr>
           <tr><td><strong>Dining (4)</strong></td><td>5811, 5812, 5813, 5814</td></tr>
-          <tr><td><strong>Shopping (40)</strong></td><td>4812, 5261, 5309-5311, 5331, 5399, 5611-5699, 5732, 5735, 5931-5933, 5941, 5945, 5948, 5950, 5964-5969, 5977, 5992-5999, 7251, 7296, 7622, 7631</td></tr>
+          <tr><td><strong>Shopping (40)</strong></td><td>4812, 5261, 5309-5311, 5331, 5399, 5611-5699, 5732, 5735, 5931-5933, 5941, 5945, 5948, 5950, 5964-5969, 5977, 5992-5999, 7251, 7296, 7622, 7631 <span class="unverified">[UNVERIFIED: this list uses ranges and includes 7631 and 5932; Monzy&rsquo;s table (26 Jul 2026) names 40 exact codes, and 5932 is excluded as jewellery below; the file&rsquo;s own 0% list contradicts the range]</span></td></tr>
           <tr><td><strong>Utilities (2)</strong></td><td>4900 (electric/gas/water/heating), 4814 (telecom/broadband/mobile)</td></tr>
         </tbody>
       </table>
@@ -3122,12 +3605,12 @@ h2[id] { scroll-margin-top: 16px; }
         <thead><tr><th>Merchant</th><th>Rate</th><th>Note</th></tr></thead>
         <tbody>
           <tr><td><strong>Amazon / Flipkart</strong></td><td><span class="rate-poor">1.5%</span></td><td>Permanently excluded from 10%</td></tr>
-          <tr><td><strong>Myntra</strong></td><td><span class="rate-great">10%</span></td><td>Temporarily until 31 Oct 2026, then 1.5%</td></tr>
+          <tr><td><strong>Myntra</strong></td><td><span class="rate-poor">1.5%</span></td><td>The temporary 10% promo ended 31 Oct 2026; Myntra now earns the 1.5% base</td></tr>
           <tr><td><strong>Swiggy / Zomato (food)</strong></td><td><span class="rate-great">10%</span></td><td>MCC 5812/5814</td></tr>
           <tr><td><strong>BigBasket / Blinkit / Zepto</strong></td><td><span class="rate-great">10%</span></td><td>Grocery MCC 5411 confirmed</td></tr>
           <tr><td><strong>CRED / MagicPin</strong></td><td class="rate-skip">0%</td><td>MCC 5947 removed Aug 2026</td></tr>
           <tr><td><strong>PhonePe utilities / HP Pay</strong></td><td><span class="rate-great">10%</span></td><td>MCC 4900 confirmed (TechnoFino Aug 2026)</td></tr>
-          <tr><td><strong>DTH recharges</strong></td><td><span class="rate-poor">1.5%</span></td><td>NOT under MCC 4900 or 4814</td></tr>
+          <tr><td><strong>DTH recharges</strong></td><td><span class="rate-poor">1.5%</span></td><td>NOT under MCC 4900 or 4814 <span class="unverified">[UNVERIFIED: sources say only that DTH &ldquo;does not qualify&rdquo;; no source gives its MCC (4899 is an inference)]</span></td></tr>
           <tr><td><strong>International transactions</strong></td><td class="rate-skip">0%</td><td>Removed Jun 2026. Zero cashback despite 1.99% forex</td></tr>
         </tbody>
       </table>
@@ -3140,7 +3623,7 @@ h2[id] { scroll-margin-top: 16px; }
           <tr><td style="width:40%;"><strong>Credit Method</strong></td><td>Automatic statement credit within 45 days of statement date. No manual redemption needed. No redemption fee</td></tr>
           <tr><td><strong>Min Transaction</strong></td><td>None specified</td></tr>
           <tr><td><strong>Clawback</strong></td><td>If txn reversed/cancelled, cashback clawed back from next statement</td></tr>
-          <tr><td><strong>Cycle Reset</strong></td><td>Cap resets per STATEMENT cycle (not calendar month). If cycle = 12th&ndash;11th, purchases on 10th and 13th are in different buckets</td></tr>
+          <tr><td><strong>Cycle Reset</strong></td><td>Cap resets per STATEMENT cycle (not calendar month). If cycle = 12th&ndash;11th, purchases on 10th and 13th are in different buckets <span class="unverified">[UNVERIFIED: HSBC&rsquo;s page says &ldquo;a month&rdquo;]</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -3150,8 +3633,8 @@ h2[id] { scroll-margin-top: 16px; }
       <table style="min-width: 800px;">
         <thead><tr><th>Type</th><th>Network</th><th>Quota</th><th>Notes</th></tr></thead>
         <tbody>
-          <tr><td><strong>Domestic</strong></td><td>Visa Airport Companion</td><td><strong>2/year</strong> (max 1 per 6 months)</td><td>Cut from 4/year in Jun 2026</td></tr>
-          <tr><td><strong>International</strong></td><td>Visa Airport Companion</td><td><strong>1/year</strong> (from 1 Sep 2026)</td><td>New benefit. Was zero before</td></tr>
+          <tr><td><strong>Domestic</strong></td><td>Visa Airport Companion</td><td><strong>2/year</strong> (max 1 per 6 months)</td><td>Cut from 4/year in Jun 2026 <span class="unverified">[UNVERIFIED: domestic access is reported as a card swipe at the lounge, not Visa Airport Companion]</span></td></tr>
+          <tr><td><strong>International</strong></td><td>Visa Airport Companion</td><td><strong>1/year</strong> (from 1 Sep 2026)</td><td>New benefit. Was zero before <span class="unverified">[UNVERIFIED: international is reported to go through the Thriwe portal (QR code); the start date is reported as 26 Jul or 1 Sep 2026]</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -3162,7 +3645,7 @@ h2[id] { scroll-margin-top: 16px; }
         <tbody>
           <tr><td style="width:40%;"><strong>Forex Markup</strong></td><td><strong>1.99%</strong> (reduced from 3.5% in Jun 2026). But international cashback = 0%. Net loss on every foreign txn</td></tr>
           <tr><td><strong>Fuel Surcharge Waiver</strong></td><td><span class="rate-skip">NONE</span> (standard 1% surcharge NOT waived)</td></tr>
-          <tr><td><strong>Contactless Fuel Cashback (NEW Jul 2026)</strong></td><td>Rs 250/qualifying quarter if Rs 10K+ contactless fuel spend (min Rs 1K, max Rs 5K per txn). MCCs 5541/5542/5983. Valid 26 Jul &ndash; 31 Dec 2026</td></tr>
+          <tr><td><strong>Contactless Fuel Cashback (NEW Jul 2026)</strong></td><td>Rs 250/qualifying quarter if Rs 10K+ contactless fuel spend (min Rs 1K, max Rs 5K per txn). MCCs 5541/5542/5983. Valid 26 Jul &ndash; 31 Dec 2026 (<strong>expires 31 Dec 2026</strong>)</td></tr>
           <tr><td><strong>Rent Processing Fee</strong></td><td>1% of amount + taxes on rent payments</td></tr>
         </tbody>
       </table>
@@ -3187,7 +3670,7 @@ h2[id] { scroll-margin-top: 16px; }
           <tr><td><strong>IHG Hotels</strong></td><td>20% off best flexible rates</td></tr>
           <tr><td><strong>Agoda</strong></td><td>Up to 7% savings in 200+ countries</td></tr>
           <tr><td><strong>Avis Car Rentals</strong></td><td>Up to 35% off + complimentary President&rsquo;s Club membership</td></tr>
-          <tr><td><strong>BookMyShow</strong></td><td>BOGO Saturdays (max free ticket Rs 250, 1x/card/month) + 10% off live events (Rs 1K cap). Check renewal after Aug 2026</td></tr>
+          <tr><td><strong>BookMyShow</strong></td><td>BOGO Saturdays (max free ticket Rs 250, 1x/card/month) + 10% off live events (Rs 1K cap). Check renewal after Aug 2026 <span class="unverified">[UNVERIFIED: CardInsider gives the max free ticket as Rs 200; HSBC&rsquo;s offers page (checked Dec 2026) reportedly says the Saturday BOGO runs to 31 Dec 2026, Rs 250 cap]</span></td></tr>
           <tr><td><strong>Visa Concierge</strong></td><td>24/7 recommendations, reservations, assistance (Visa-provided)</td></tr>
           <tr><td><strong>Sephora</strong></td><td>10% off online purchases</td></tr>
           <tr><td><strong>eSIM</strong></td><td>Complimentary 1 GB global eSIM + 20% off top-ups</td></tr>
@@ -3201,9 +3684,9 @@ h2[id] { scroll-margin-top: 16px; }
       <table style="min-width: 700px;">
         <thead><tr><th>Offer</th><th>Value</th><th>Condition</th></tr></thead>
         <tbody>
-          <tr><td>HSBC App Spend</td><td>Rs 1,000 cashback</td><td>Download app + spend Rs 25K within 30 days. Ends 31 Dec 2026</td></tr>
-          <tr><td>Visa Infinite Activation</td><td>Rs 750 voucher (Amazon/Swiggy/Zomato/Flipkart)</td><td>Single txn Rs 300+. Ends 31 Oct 2026 or while stocks last</td></tr>
-          <tr><td>Online Application</td><td>Rs 250 Amazon eGift</td><td>Apply online + Video KYC + approved. Ends 31 Oct 2026</td></tr>
+          <tr><td>HSBC App Spend</td><td>Rs 1,000 cashback</td><td>Download app + spend Rs 25K within 30 days. Ends 31 Dec 2026 (<strong>expires 31 Dec 2026</strong>)</td></tr>
+          <tr><td>Visa Infinite Activation</td><td>Rs 750 voucher (Amazon/Swiggy/Zomato/Flipkart)</td><td>Single txn Rs 300+. The 31 Oct 2026 end date has passed <span class="unverified">[UNVERIFIED: HSBC now describes a Rs 750 voucher as a &ldquo;limited-time&rdquo; offer; confirm whether it is still available]</span></td></tr>
+          <tr><td>Online Application</td><td>Rs 250 Amazon eGift</td><td>Apply online + Video KYC + approved. The 31 Oct 2026 end date has passed; HSBC now lists this offer to 31 Mar 2027</td></tr>
         </tbody>
       </table>
     </div>
@@ -3254,7 +3737,7 @@ h2[id] { scroll-margin-top: 16px; }
             <td>4900 (Utilities)</td>
             <td><span class="rate-great"><strong>10%</strong></span></td>
             <td><strong>YES</strong></td>
-            <td>BESCOM and all state discoms (BSES, Tata Power, Adani, MSEDCL etc.) code as MCC 4900. Paying on their website or any channel gives 10%</td>
+            <td>BESCOM and all state discoms (BSES, Tata Power, Adani, MSEDCL etc.) code as MCC 4900. Paying on their website or any channel gives 10% <span class="unverified">[UNVERIFIED: direct state-discom sites often code as government MCC 9399, which earns 0%; one report shows a Telangana discom bill at 0%. Via PhonePe or CRED, BESCOM-type bills are reported as 4900 and 10% (HSBC support chat, TechnoFino)]</span></td>
           </tr>
           <tr class="sc-best">
             <td><strong>Telecom on Airtel/Jio website</strong></td>
@@ -3268,14 +3751,14 @@ h2[id] { scroll-margin-top: 16px; }
             <td>4900 (Utilities)</td>
             <td><span class="rate-great"><strong>10%</strong></span></td>
             <td><strong>YES</strong></td>
-            <td>Piped gas (IGL, MGL, GAIL Gas) codes as MCC 4900. <span class="rate-skip"><strong>TRAP: LPG cylinders (Indane/HP Gas/Bharat Gas) code as MCC 5983 (Fuel Dealers) = ZERO cashback.</strong></span> Piped gas &ne; LPG</td>
+            <td>Piped gas (IGL, MGL, GAIL Gas) codes as MCC 4900 <span class="unverified">[UNVERIFIED: no user report found; Monzy rates direct GAIL and gas apps &ldquo;9399 or variable, unconfirmed&rdquo;]</span>. <span class="rate-skip"><strong>TRAP: LPG cylinders (Indane/HP Gas/Bharat Gas) code as MCC 5983 (Fuel Dealers) = ZERO cashback.</strong></span> Piped gas &ne; LPG</td>
           </tr>
           <tr class="sc-best">
             <td><strong>Broadband on Tata Play Fiber website</strong></td>
             <td>4814 (Telecom)</td>
             <td><span class="rate-great"><strong>10%</strong></span></td>
             <td><strong>YES</strong></td>
-            <td>Tata Play Fiber (broadband/internet) codes as MCC 4814. <span class="rate-skip"><strong>TRAP: Tata Play DTH (TV) codes as MCC 4899 (Cable TV) = only 1.5%, NOT 10%.</strong></span> Fiber &ne; DTH</td>
+            <td>Tata Play Fiber (broadband/internet) codes as MCC 4814. <span class="rate-skip"><strong>TRAP: Tata Play DTH (TV) codes as MCC 4899 (Cable TV) = only 1.5%, NOT 10%.</strong></span> Fiber &ne; DTH <span class="unverified">[UNVERIFIED: no source gives DTH&rsquo;s MCC; they say only that DTH &ldquo;does not qualify&rdquo;. One user&rsquo;s Airtel broadband bill showed MCC 4899, so broadband coding is also uncertain]</span></td>
           </tr>
           <tr>
             <td><strong>Dine-in bill via District / Swiggy app</strong></td>
@@ -3336,14 +3819,14 @@ h2[id] { scroll-margin-top: 16px; }
     </div>
 
     <div class="callout callout-warn" style="margin-top: 12px;">
-      <strong>Source:</strong> HSBC India MITC (Mar 2026), HSBC Live+ Service Guide PDF (Jul 2026, pages 22&ndash;24 for complete MCC lists), CardInsider, Book1A detailed review, Monzy.co MCC analysis, SaveSage, TechnoFino revaluation thread, Card Maven on X (MCC 5947 removal confirmation, Aug 2026). Payment aggregator MCC recoding risk based on community reports (TechnoFino, CardExpert). All data verified Sep 2026.
+      <strong>Source:</strong> HSBC India MITC (Mar 2026), HSBC Live+ Service Guide PDF (Jul 2026, pages 22&ndash;24 for complete MCC lists), CardInsider, Book1A detailed review, Monzy.co MCC analysis, SaveSage, TechnoFino revaluation thread, Card Maven on X (MCC 5947 removal confirmation, Aug 2026). Payment aggregator MCC recoding risk based on community reports (TechnoFino, CardExpert). All data verified Sep 2026 (not re-verified since; see audit note).
     </div>
   </section>
 
   <!-- ===== METHODOLOGY ===== -->
   <section style="margin-bottom: 0;">
     <p style="color: var(--text-3); font-size: 12px; line-height: 1.6;">
-      <strong>Methodology:</strong> Effective rates calculated from first principles: (RP earned &times; RP value in Rs) &divide; spend amount. RP valuations: BoB 1 RP = Rs 0.25, ICICI 1 RP = Rs 0.25, Kotak 1 RP = Rs 0.10 (voucher) / Rs 0.07 (cash), IDFC 1 RP = Rs 0.25, HSBC 1 RP = Rs 0.50, Axis EDGE 1 RP = Rs 0.20, Federal 1 RP = Rs 0.25, Tata Neu 1 NC = Rs 1.00. &ldquo;Effective at Rs 7.5L&rdquo; models a mixed spending pattern (20% dining/travel, 15% online shopping, 10% fuel/bills, 15% grocery, 40% general) with category-specific rates and caps applied. All fees include 18% GST. Data from official card T&amp;Cs, bank offer portals, and verified community reports (Sep 2026). &ldquo;Permanent&rdquo; = structural card benefit, not time-limited. &ldquo;Promo&rdquo; = bank-run promotional offer with expiry. All caps should be verified from your latest card T&amp;C as banks update these periodically.
+      <strong>Methodology:</strong> Effective rates calculated from first principles: (RP earned &times; RP value in Rs) &divide; spend amount. RP valuations: BoB 1 RP = Rs 0.25, ICICI 1 RP = Rs 0.25, Kotak 1 RP = Rs 0.10 (voucher) / Rs 0.07 (cash), IDFC 1 RP = Rs 0.25, HSBC 1 RP = Rs 0.50 <span class="unverified">[UNVERIFIED: some reviews value HSBC Platinum RP at about Rs 0.25 as cash]</span>, Axis EDGE 1 RP = Rs 0.20, Federal 1 RP = Rs 0.25, Tata Neu 1 NC = Rs 1.00. &ldquo;Effective at Rs 7.5L&rdquo; models a mixed spending pattern (20% dining/travel, 15% online shopping, 10% fuel/bills, 15% grocery, 40% general) with category-specific rates and caps applied. All fees include 18% GST. Data from official card T&amp;Cs, bank offer portals, and verified community reports (Sep 2026; not re-verified since, see audit note). &ldquo;Permanent&rdquo; = structural card benefit, not time-limited. &ldquo;Promo&rdquo; = bank-run promotional offer with expiry. All caps should be verified from your latest card T&amp;C as banks update these periodically.
     </p>
   </section>
 </div>

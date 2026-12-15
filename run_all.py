@@ -23,6 +23,12 @@ WORKFLOW
                                                           yields ONE merged sheet with a
                                                           leading "Source" column:
                                                           "BulkBlock" and "Watchlist".
+                                                          A third sheet, "Insider Trades",
+                                                          carries NSE insider (PIT) and SAST
+                                                          Reg 29 rows of the last 30 days for
+                                                          tracked HNIs and owned companies,
+                                                          with a "Tag" column (HNI / OWNED /
+                                                          HNI+OWNED).
                                                           Standalone Excel emission is
                                                           SUPPRESSED via a _CapturingScraper
                                                           subclass.
@@ -188,7 +194,8 @@ def run_bulk_block():
 
     Each filter collapses its four per-exchange views into ONE sheet with a
     leading ``Source`` column: ``BulkBlock`` for the superstar-name filter
-    and ``Watchlist`` for the scrip filter.
+    and ``Watchlist`` for the scrip filter. A third sheet, ``Insider Trades``,
+    is passed through from BulkBlock's ``insider_trades`` frame unchanged.
     """
     from BulkBlock import BSEScraper
     captured = {}
@@ -226,6 +233,9 @@ def run_bulk_block():
         merged = _merge_deal_sheets(captured, source_map)
         if merged is not None:
             sheets[sheet_name] = merged
+
+    if "insider_trades" in captured:
+        sheets["Insider Trades"] = captured["insider_trades"]
 
     return sheets, None
 

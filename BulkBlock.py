@@ -13,6 +13,8 @@ Two modes over the same four feeds (NSE bulk, NSE block, BSE bulk, BSE block):
 * RANGE (``--from``/``--to``) — arbitrary historical window. Applies the
   same superstar-name and stock-watchlist filters as the daily run. No email.
 
+Both modes also add one ``insider_trades`` sheet (see INSIDER TRADES below).
+
 Each mode uses a different set of exchange endpoints, and both sets are kept
 deliberately: if one is deprecated or blocked, the other still works.
 
@@ -75,6 +77,41 @@ Notes:
   * Long windows are one HTTP call per feed; be considerate re-running them.
   * Omitting both ``--from`` and ``--to`` runs the normal daily job.
 
+INSIDER TRADES (separate section, ``insider_trades`` sheet)
+-----------------------------------------------------------
+One sheet, ``Insider Trades`` in run_all, holding insider/large-holder trades
+filed with NSE that concern (a) an HNI in investor_registry.py or (b) a company
+you own (portfolio holdings, matched on ISIN then NSE symbol). A ``Tag`` column
+reads HNI, OWNED or HNI+OWNED and ``Match`` says why. Window: filings broadcast
+in the last 30 days (daily) or the --from/--to range. Sources, all free NSE
+endpoints reached through exchange_http:
+
+* PIT Form C (Reg 7(2)/7(3)) — /api/corporates-pit-gg lists filings; each
+  filing's XBRL carries the trades (person, category, buy/sell, mode, qty,
+  value, holdings before/after). The older /api/corporates-pit froze on
+  02-May-2026. Parsed filings are cached in .cache/insider/pit_rows.json (first
+  30-day run downloads ~800 files in about a minute; later runs only new ones).
+* SAST Reg 29 — /api/corporate-sast-reg29, flat rows. This is where tracked
+  HNIs holding 5%+ show up; most are NOT insiders, so Form C rarely names them.
+
+Rules worth knowing:
+* HNI match is an exact normalised-name match. A 1-2 word personal name is
+  flagged "common name - verify identity": the exchange cannot tell two people
+  of the same name apart.
+* Re-filed trades (same person, qty and rupee value in two filings, or the same
+  trade under Reg 7(2) and 7(3)) are kept once. A revision replaces the earlier
+  row only when exactly one row matches on ISIN, person and quantity; otherwise
+  both stay and the revision shows its Revision Note.
+* ``Held After %`` is filled for Reg 29 only. Form C percentages are not used
+  because filers mix fractions and percentages; ``% of Prior Holding`` is
+  computed from share counts instead.
+* "Buy" includes ESOP, gifts and inter-se transfers; read ``Mode``. Pledge,
+  Pledge Revoke and Pledge Invoke are separate Actions.
+* Holdings with no NSE symbol match Form C by ISIN only and cannot match Reg 29
+  rows; they, and BSE-only names NSE never sees, are listed in a NOTE row.
+* The fetch never raises: a failure gives a one-row Status sheet and leaves the
+  bulk/block sheets untouched.
+
 DATA SOURCES
 ------------
 Daily:
@@ -85,15 +122,20 @@ Range:
 - NSE historical — /api/historicalOR/bulk-block-short-deals?...&csv=true
 - BSE range      — https://api.bseindia.com/BseIndiaAPI/api/BulkblockDeal/w
                    (?fromdt=&todt=&type=1|2&scripcode=, dates DD/MM/YYYY)
+Insider (both modes):
+- NSE PIT list   — /api/corporates-pit-gg?index=equities|sme&from_date=&to_date=
+                   (DD-MM-YYYY) + one XBRL file per filing (xmlFileName)
+- NSE SAST 29    — /api/corporate-sast-reg29?index=equities|sme&from_date=&to_date=
 
 OUTPUT
 ------
-- Daily: BULK_BLOCK_Deals_<timestamp>.xlsx — 8 sheets: nse_bulk, nse_block,
+- Daily: BULK_BLOCK_Deals_<timestamp>.xlsx — 9 sheets: nse_bulk, nse_block,
   bse_bulk, bse_block (investor filter) + watchlist_nse_bulk,
   watchlist_nse_block, watchlist_bse_bulk, watchlist_bse_block (scrip filter)
-  plus an HTML email with styled deal tables.
-- Range: BULK_BLOCK_Range_<from>_<to>.xlsx — 8 sheets: nse_bulk, nse_block,
-  bse_bulk, bse_block (raw, unfiltered) + the four watchlist_* scrip views.
+  + insider_trades, plus an HTML email with styled deal tables.
+- Range: BULK_BLOCK_Range_<from>_<to>.xlsx — 9 sheets: nse_bulk, nse_block,
+  bse_bulk, bse_block (raw, unfiltered) + the four watchlist_* scrip views
+  + insider_trades for the same window.
 
 USAGE
 -----
@@ -131,24 +173,27 @@ custom_sector_index.py so one fix covers every caller:
 
 DEPENDENCIES
 ------------
-requests, pandas, openpyxl, smtplib, exchange_http (this repo)
+requests, pandas, openpyxl, smtplib, exchange_http (this repo); the insider
+sheet also reads investor_registry and portfolio.holdings_loader (this repo)
 """
 
 import os
 import io
 import re
 import sys
+import json
 import time
 import argparse
 import traceback
 import smtplib
+import xml.etree.ElementTree as ET
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email.mime.text import MIMEText
 from email import encoders
 import requests
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from exchange_http import CURRENT_UA, get_bse_client, new_nse_session
 
@@ -519,6 +564,500 @@ def _watchlist_sheet(df, exchange, label, pulled_str, date_range):
     return pd.DataFrame({"Status": [msg]})
 
 
+# ─── Insider trades (NSE PIT Form C + SAST Reg 29) ─────────────────────────
+# Separate section: nothing above or below depends on it, and BSEScraper only
+# reaches it through insider_trades_sheet(), which never raises.
+#
+# WHY TWO NSE FEEDS. NSE's old flat feed (/api/corporates-pit) stopped on
+# 02-May-2026. Its replacement, /api/corporates-pit-gg, lists only filing
+# metadata (company, regulation, time, link); the trades themselves sit in a
+# per-filing XBRL file, one <DisclosureN> context per person. Reg 29 (SAST)
+# is a separate, still-flat feed and is where HNIs holding 5%+ actually appear.
+#
+# WHAT IS KEPT. Only rows tied to someone you care about:
+#   HNI    — person/acquirer name equals a name in investor_registry.py
+#   OWNED  — company is one of your holdings (ISIN first, NSE symbol second)
+#   HNI+OWNED when both hold.
+# Filing-date window, because a Form C arrives up to 2 working days after the
+# trade. A revision has no usable pointer to its original (prevAppId is mostly
+# null and, when set, is in a different id space), so a revised row replaces the
+# earlier row only when person, ISIN and quantity match exactly one of them.
+NSE_PIT_PAGE = ("https://www.nseindia.com/companies-listing/"
+                "corporate-filings-insider-trading")
+NSE_PIT_API = "https://www.nseindia.com/api/corporates-pit-gg"
+NSE_SAST29_API = "https://www.nseindia.com/api/corporate-sast-reg29"
+INSIDER_BOARDS = ("equities", "sme")
+INSIDER_WINDOW_DAYS = 30
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+INSIDER_CACHE_FILE = os.path.join(_ROOT, ".cache", "insider", "pit_rows.json")
+INSIDER_CACHE_KEEP_DAYS = 120
+# Fresher than .cache/portfolio/, whose SME master was once saved truncated.
+INSIDER_MASTER_FILES = tuple(
+    os.path.join(_ROOT, "data", "index_engine", f)
+    for f in ("EQUITY_L.csv", "SME_EQUITY_L.csv")
+) + tuple(
+    os.path.join(_ROOT, ".cache", "portfolio", f)
+    for f in ("EQUITY_L.csv", "SME_EQUITY_L.csv")
+)
+INSIDER_COLUMNS = [
+    "Tag", "Match", "Filed", "Company", "Symbol", "ISIN", "Person", "Category",
+    "Instrument", "Action", "Mode", "Qty", "Value (Rs)", "Avg Price",
+    "Held Before", "Held After", "% of Prior Holding", "Held After %",
+    "Trade From", "Trade To", "Exchange", "Regulation", "Source",
+    "Revision Note", "Link",
+]
+# Words that mark a legal entity; a 1-2 word name without one is a person and
+# could be a different person with the same name.
+_ENTITY_WORDS = {
+    "LTD", "LIMITED", "PVT", "PRIVATE", "LLP", "FUND", "TRUST", "CAPITAL",
+    "SECURITIES", "INVESTMENT", "INVESTMENTS", "FINANCE", "HOLDING",
+    "HOLDINGS", "COMPANY", "CO", "INC", "LP", "AIF", "SCHEME", "PARTNERS",
+    "VENTURES", "ENTERPRISES", "GROWTH", "OPPORTUNITIES", "MANAGERS",
+}
+
+
+def _name_key(value):
+    """Upper-case alphanumeric tokens, single-spaced: 'Pvt. Ltd' == 'PVT LTD'."""
+    return re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9]+", " ", str(value).upper())).strip()
+
+
+def _num(value):
+    """Float from an exchange string ('1,200', 'Nil', None -> None)."""
+    try:
+        v = float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+    return v if v == v else None
+
+
+def _fmt_ts(value):
+    """Parse an NSE timestamp ('14-Dec-2026 10:57:28' or without seconds)."""
+    for fmt in ("%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M", "%d-%b-%Y"):
+        try:
+            return datetime.strptime(str(value).strip().title(), fmt)
+        except ValueError:
+            continue
+    return pd.NaT
+
+
+def _clean_symbol(value):
+    """NSE symbol without a series suffix ('AERON-SM' -> 'AERON')."""
+    sym = str(value or "").strip().upper()
+    return re.sub(r"-(SM|ST|BE|BZ|SZ|N\d)$", "", sym)
+
+
+def _isin_symbol_master():
+    """ISIN -> NSE symbol from every local EQUITY_L / SME_EQUITY_L file."""
+    out = {}
+    for path in INSIDER_MASTER_FILES:
+        try:
+            df = pd.read_csv(path)
+        except Exception:
+            continue
+        df.columns = [str(c).strip().upper() for c in df.columns]
+        sym_col = next((c for c in df.columns if c == "SYMBOL"), None)
+        isin_col = next((c for c in df.columns if "ISIN" in c), None)
+        if not (sym_col and isin_col):
+            continue
+        for sym, isin in zip(df[sym_col], df[isin_col]):
+            isin, sym = str(isin).strip().upper(), _clean_symbol(sym)
+            if isin and sym and isin not in out:
+                out[isin] = sym
+    return out
+
+
+def _load_owned_holdings():
+    """(isins, symbols, symbol-less company names, error) for current holdings.
+
+    A holding with no resolvable NSE symbol can still match a Form C through
+    its ISIN, but never a Reg 29 row (that feed carries no ISIN)."""
+    try:
+        from portfolio.holdings_loader import load_holdings
+        holdings = load_holdings()
+    except Exception as e:
+        return set(), set(), [], f"holdings unavailable ({e})"
+    master = _isin_symbol_master()
+    isins, symbols, symbol_less = set(), set(), []
+    for _, row in holdings.iterrows():
+        isin = str(row.get("ISIN", "") or "").strip().upper()
+        sym = _clean_symbol(row.get("Symbol", "")) or master.get(isin, "")
+        if isin:
+            isins.add(isin)
+        if sym:
+            symbols.add(sym)
+        else:
+            symbol_less.append(str(row.get("Company", "") or isin).strip())
+    return isins, symbols, symbol_less, None
+
+
+def _hni_lookup():
+    """Normalised name -> investor display name, from investor_registry."""
+    from investor_registry import INVESTOR_REGISTRY
+    out = {}
+    for inv in INVESTOR_REGISTRY:
+        for name in inv.get("bulk_deal_names", []):
+            out.setdefault(_name_key(name), inv["display_name"])
+    return out
+
+
+def _looks_like_common_name(key):
+    """True for a 1-2 word personal name, which the exchange cannot tell apart
+    from another person of the same name."""
+    tokens = key.split()
+    return len(tokens) <= 2 and not any(t in _ENTITY_WORDS for t in tokens)
+
+
+class InsiderTrades:
+    """Fetches PIT Form C and SAST Reg 29 filings and keeps the rows that
+    concern a tracked HNI or an owned company. See the section comment above."""
+
+    def __init__(self):
+        self._sess = None
+
+    # ── transport ───────────────────────────────────────────────────────────
+    def _session(self):
+        if self._sess is None:
+            self._sess = new_nse_session(
+                (NSE_PIT_PAGE, NSE_WARMUP_URL), referer=NSE_PIT_PAGE,
+                accept="application/json, text/plain, */*")
+        return self._sess
+
+    def _get(self, url, params=None, accept=lambda r: True, tries=3):
+        """GET with a fresh cookie session on any block or malformed answer."""
+        last = "no attempt"
+        for attempt in range(tries):
+            try:
+                r = self._session().get(url, params=params, timeout=40)
+                if r.status_code == 200 and accept(r):
+                    return r
+                last = f"HTTP {r.status_code}"
+            except (requests.RequestException, ValueError) as e:
+                last = str(e)
+            self._sess = None
+            time.sleep(2 * (attempt + 1))
+        raise RuntimeError(f"{url} failed after {tries} tries: {last}")
+
+    @staticmethod
+    def _is_json(r):
+        try:
+            r.json()
+            return True
+        except ValueError:
+            return False
+
+    def _json_rows(self, url, board, from_date, to_date):
+        params = {"index": board, "from_date": f"{from_date:%d-%m-%Y}",
+                  "to_date": f"{to_date:%d-%m-%Y}"}
+        payload = self._get(url, params, accept=self._is_json).json()
+        rows = payload.get("data", []) if isinstance(payload, dict) else payload
+        return rows or []
+
+    # ── PIT Form C (filing list + per-filing XBRL) ──────────────────────────
+    def fetch_pit_filings(self, from_date, to_date):
+        """Form C filings broadcast in the window.
+
+        Both boards are queried but they overlap (an SME filing comes back from
+        each with the same appId), so filings are keyed by appId alone.
+        """
+        filings, seen = [], set()
+        for board in INSIDER_BOARDS:
+            for f in self._json_rows(NSE_PIT_API, board, from_date, to_date):
+                key = str(f.get("appId"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                f["_key"] = key
+                filings.append(f)
+        return filings
+
+    @staticmethod
+    def parse_pit_xbrl(xml_bytes):
+        """Rows from one Form C XBRL: company-level tags live in context
+        'MainI', each person in its own 'DisclosureN' context."""
+        root = ET.fromstring(xml_bytes)
+        main, per = {}, {}
+        for el in root:
+            tag = el.tag.rsplit("}", 1)[-1]
+            if tag in ("context", "unit", "schemaRef"):
+                continue
+            ctx, text = el.attrib.get("contextRef", ""), (el.text or "").strip()
+            if ctx.startswith("Disclosure"):
+                per.setdefault(ctx, {})[tag] = text
+            else:
+                main[tag] = text
+        rows = []
+        for ctx in sorted(per, key=lambda c: int(re.sub(r"\D", "", c) or 0)):
+            d = per[ctx]
+            qty = _num(d.get("SecuritiesAcquiredOrDisposedNumberOfSecurity"))
+            value = _num(d.get("SecuritiesAcquiredOrDisposedValueOfSecurity"))
+            before = _num(d.get("SecuritiesHeldPriorToAcquisitionOrDisposalNumberOfSecurity"))
+            after = _num(d.get("SecuritiesHeldPostAcquistionOrDisposalNumberOfSecurity"))
+            rows.append({
+                "Company": main.get("NameOfTheCompany", ""),
+                "Symbol": _clean_symbol(main.get("Symbol", "")),
+                "ISIN": main.get("ISINCode", "").upper(),
+                "Person": d.get("NameOfThePerson", ""),
+                "Category": d.get("CategoryOfPerson", ""),
+                "Instrument": d.get("TypeOfInstrument", ""),
+                "Action": d.get("SecuritiesAcquiredOrDisposedTransactionType", ""),
+                "Mode": d.get("ModeOfAcquisitionOrDisposal", ""),
+                "Qty": qty,
+                "Value (Rs)": value,
+                "Avg Price": round(value / qty, 2) if qty and value else None,
+                "Held Before": before,
+                "Held After": after,
+                "% of Prior Holding": round(qty / before * 100, 2) if qty and before else None,
+                "Held After %": None,
+                "Trade From": d.get("DateOfAllotmentAdviceOrAcquisitionOfSharesOrSaleOfSharesSpecifyFromDate", ""),
+                "Trade To": d.get("DateOfAllotmentAdviceOrAcquisitionOfSharesOrSaleOfSharesSpecifyToDate", ""),
+                "Exchange": d.get("ExchangeOnWhichTheTradeWasExecuted", ""),
+            })
+        return rows
+
+    def _load_cache(self):
+        try:
+            with open(INSIDER_CACHE_FILE) as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return {}
+
+    def _save_cache(self, cache):
+        try:
+            os.makedirs(os.path.dirname(INSIDER_CACHE_FILE), exist_ok=True)
+            cutoff = (datetime.now() - timedelta(days=INSIDER_CACHE_KEEP_DAYS)).isoformat()
+            kept = {k: v for k, v in cache.items() if v.get("seen", "") >= cutoff}
+            tmp = INSIDER_CACHE_FILE + ".tmp"
+            with open(tmp, "w") as fh:
+                json.dump(kept, fh)
+            os.replace(tmp, INSIDER_CACHE_FILE)
+        except OSError as e:
+            print(f"  ⚠️ insider cache not saved: {e}")
+
+    def fetch_pit_rows(self, filings):
+        """Parsed rows for every filing (cached by filing id) plus the failures.
+
+        A filing is immutable once published, so a cached parse is never stale.
+        """
+        cache = self._load_cache()
+        now, rows, failed = datetime.now().isoformat(), [], []
+        fresh = 0
+        for f in filings:
+            key = f["_key"]
+            if key not in cache:
+                try:
+                    r = self._get(f["xmlFileName"],
+                                  accept=lambda r: b"xbrli" in r.content[:4000])
+                    cache[key] = {"rows": self.parse_pit_xbrl(r.content), "seen": now}
+                    fresh += 1
+                    time.sleep(0.05)
+                except Exception as e:
+                    failed.append(f"{f.get('symbol')} ({f.get('appId')}): {e}")
+                    continue
+            cache[key]["seen"] = now
+            if not cache[key]["rows"]:
+                failed.append(f"{f.get('symbol')} ({f.get('appId')}): no person rows in filing")
+            for row in cache[key]["rows"]:
+                rows.append({**row,
+                             "_filing": key,
+                             "_revised": f.get("typeOfSubmission") not in (None, "Original"),
+                             "Revision Note": (f.get("revisionRemark") or "").strip()
+                             if f.get("typeOfSubmission") not in (None, "Original") else "",
+                             "Filed": _fmt_ts(f.get("broadcastDateTime")),
+                             "Regulation": f.get("regulation", ""),
+                             "Source": "PIT Form C",
+                             "Link": f.get("ixbrl") or f.get("xmlFileName", "")})
+        if fresh:
+            print(f"  ✓ Insider PIT: parsed {fresh} new filing(s), "
+                  f"{len(filings) - fresh - len(failed)} from cache")
+        self._save_cache(cache)
+        return rows, failed
+
+    # ── SAST Reg 29 (flat feed) ─────────────────────────────────────────────
+    def fetch_sast_rows(self, from_date, to_date):
+        rows, seen = [], set()
+        for board in INSIDER_BOARDS:
+            for r in self._json_rows(NSE_SAST29_API, board, from_date, to_date):
+                ident = (r.get("application_no"), r.get("acquirerName"), r.get("symbol"),
+                         r.get("noOfShareAcq"), r.get("noOfShareSale"))
+                if ident in seen:
+                    continue
+                seen.add(ident)
+                sale, acq = _num(r.get("noOfShareSale")), _num(r.get("noOfShareAcq"))
+                kind = str(r.get("acqSaleType") or "").strip()
+                dates = re.findall(r"\d{2}-[A-Za-z]{3}-\d{4}", str(r.get("acquirerDate") or ""))
+                iso = []
+                for d in dates:
+                    try:
+                        iso.append(datetime.strptime(d.title(), "%d-%b-%Y").strftime("%Y-%m-%d"))
+                    except ValueError:
+                        pass
+                rows.append({
+                    "Company": r.get("company", ""),
+                    "Symbol": _clean_symbol(r.get("symbol", "")),
+                    "ISIN": "",
+                    "Person": r.get("acquirerName", ""),
+                    "Category": "Promoter" if r.get("promoterType") == "Y" else "Acquirer / holder",
+                    "Instrument": r.get("acqType", ""),
+                    "Action": {"Acquisition": "Buy", "Sale": "Sell"}.get(kind, kind),
+                    "Mode": r.get("acquisitionMode", ""),
+                    "Qty": sale if kind == "Sale" else acq,
+                    "Value (Rs)": None,
+                    "Avg Price": None,
+                    "Held Before": None,
+                    "Held After": _num(r.get("noOfShareAft")),
+                    "% of Prior Holding": None,
+                    "Held After %": _num(r.get("totAftShare")),
+                    "Trade From": iso[0] if iso else "",
+                    "Trade To": iso[-1] if iso else "",
+                    "Exchange": "",
+                    "Filed": _fmt_ts(r.get("timestamp") or r.get("sysTime")),
+                    "Regulation": r.get("regType", ""),
+                    "Source": "SAST Reg 29",
+                    "Revision Note": "",
+                    "Link": r.get("attachement", ""),
+                })
+        return rows
+
+    # ── filter + sheet ──────────────────────────────────────────────────────
+    @staticmethod
+    def _drop_refiled_duplicates(df):
+        """Drop Form C rows that repeat, field for field, a row from an earlier
+        filing. Companies sometimes file the same trade twice without marking
+        the second a revision; identical person, quantity and rupee value in
+        two filings is the same trade. Rows within ONE filing are never merged.
+        """
+        sig_cols = ["ISIN", "Person", "Instrument", "Action", "Mode", "Qty",
+                    "Value (Rs)", "Trade From", "Trade To"]
+        first_filing, keep = {}, []
+        for _, r in df.sort_values("Filed", kind="stable").iterrows():
+            filing = r.get("_filing")
+            if not isinstance(filing, str):
+                keep.append(True)
+                continue
+            sig = tuple(None if pd.isna(r[c]) else r[c] for c in sig_cols)
+            keep.append(first_filing.setdefault(sig, filing) == filing)
+        ordered = df.sort_values("Filed", kind="stable")
+        dropped = keep.count(False)
+        if dropped:
+            print(f"  ✓ Insider PIT: dropped {dropped} row(s) re-filed in a later filing")
+        return ordered[keep].reset_index(drop=True)
+
+    @staticmethod
+    def _apply_revisions(df):
+        """Drop the earlier row that each revised Form C row corrects.
+
+        Revisions are processed oldest first so a revision of a revision
+        replaces the previous revision. A row is dropped only when exactly one
+        earlier row from another filing has the same ISIN, person and quantity;
+        anything ambiguous is left in place and the revision row carries its
+        Revision Note for you to judge.
+        """
+        if "_revised" not in df.columns:
+            return df
+        df = df.reset_index(drop=True)
+        pit = df[df["Source"] == "PIT Form C"].copy()
+        pit["_pname"] = pit["Person"].map(_name_key)
+        dropped = set()
+        for idx, r in pit[pit["_revised"] == True].sort_values("Filed").iterrows():  # noqa: E712
+            earlier = pit[(pit["_filing"] != r["_filing"]) & (pit["Filed"] < r["Filed"])
+                          & (pit["ISIN"] == r["ISIN"]) & (pit["_pname"] == r["_pname"])
+                          & (pit["Qty"] == r["Qty"]) & (~pit.index.isin(dropped))]
+            if len(earlier) == 1:
+                dropped.add(earlier.index[0])
+        if dropped:
+            print(f"  ✓ Insider PIT: replaced {len(dropped)} row(s) by their revision")
+        return df.drop(index=list(dropped)).reset_index(drop=True)
+
+    def build(self, from_date, to_date):
+        """The ``Insider Trades`` sheet for filings broadcast in the window.
+
+        Always returns a frame: matched rows (plus NOTE rows for partial
+        failures and holdings that cannot be fully checked), or a one-row
+        Status frame, so "nothing happened" never looks like "fetch failed".
+        """
+        if isinstance(from_date, datetime):
+            from_date = from_date.date()
+        if isinstance(to_date, datetime):
+            to_date = to_date.date()
+        pulled = f"Data pulled on {datetime.now().strftime('%d-%b-%Y %H:%M')}"
+        window = f"{from_date:%d-%b-%Y} to {to_date:%d-%b-%Y}"
+
+        errors, rows, failed, n_filings = [], [], [], 0
+        try:
+            filings = self.fetch_pit_filings(from_date, to_date)
+            n_filings = len(filings)
+            pit_rows, failed = self.fetch_pit_rows(filings)
+            rows += pit_rows
+        except Exception as e:
+            errors.append(f"PIT Form C: {e}")
+        n_sast = 0
+        try:
+            sast_rows = self.fetch_sast_rows(from_date, to_date)
+            n_sast = len(sast_rows)
+            rows += sast_rows
+        except Exception as e:
+            errors.append(f"SAST Reg 29: {e}")
+
+        if errors and not rows:
+            return pd.DataFrame({"Status": [
+                f"ERROR: insider trade fetch failed ({'; '.join(errors)}). {pulled}."]})
+        if not rows:
+            return pd.DataFrame({"Status": [
+                f"No insider filings returned for {window}. {pulled}."]})
+
+        hni = _hni_lookup()
+        isins, symbols, symbol_less, holdings_err = _load_owned_holdings()
+        df = self._apply_revisions(
+            self._drop_refiled_duplicates(pd.DataFrame(rows)))
+        tags, matches = [], []
+        for _, r in df.iterrows():
+            key = _name_key(r["Person"])
+            inv = hni.get(key)
+            owned = (r["ISIN"] and r["ISIN"] in isins) or (r["Symbol"] and r["Symbol"] in symbols)
+            parts = []
+            if inv:
+                parts.append(f"HNI: {inv}" + (" (common name - verify identity)"
+                                              if _looks_like_common_name(key) else ""))
+            if owned:
+                parts.append(f"Owned: {r['Symbol'] or r['ISIN']}")
+            tags.append("HNI+OWNED" if inv and owned else "HNI" if inv else "OWNED" if owned else "")
+            matches.append("; ".join(parts))
+        df["Tag"], df["Match"] = tags, matches
+        hits = df[df["Tag"] != ""].copy()
+        hits = hits.sort_values(["Filed", "Company"], ascending=[False, True],
+                                na_position="last")
+        n_hni = int(hits["Tag"].str.contains("HNI").sum())
+        n_own = int(hits["Tag"].str.contains("OWNED").sum())
+        print(f"✓ Insider trades {window}: {n_filings} Form C filing(s), {n_sast} Reg 29 "
+              f"row(s) -> {len(hits)} kept ({n_hni} HNI, {n_own} owned)")
+
+        notes = []
+        if errors:
+            notes.append("PARTIAL FETCH: " + "; ".join(errors))
+        if failed:
+            notes.append(f"{len(failed)} Form C filing(s) could not be read: "
+                         + "; ".join(failed[:5]) + (" ..." if len(failed) > 5 else ""))
+        if holdings_err:
+            notes.append(f"OWNED not checked: {holdings_err}")
+        elif symbol_less:
+            notes.append("Holdings with no NSE symbol (Form C matched by ISIN only, "
+                         "Reg 29 cannot be matched): " + ", ".join(symbol_less))
+
+        if hits.empty:
+            msg = (f"No insider trades by tracked HNIs or in owned companies. {window}. "
+                   f"Checked {n_filings} Form C filings and {n_sast} Reg 29 rows.")
+            if notes:
+                msg += " " + " | ".join(notes)
+            return pd.DataFrame({"Status": [f"{msg} {pulled}."]})
+
+        out = hits[INSIDER_COLUMNS]
+        if notes:
+            note_rows = pd.DataFrame(
+                [{"Tag": "NOTE", "Match": n} for n in notes], columns=INSIDER_COLUMNS)
+            out = pd.concat([out, note_rows], ignore_index=True)
+        return out
+
+
 class BSEScraper:
     """Fetches, filters and reports NSE + BSE bulk/block deals.
 
@@ -817,14 +1356,34 @@ class BSEScraper:
             print(f"❌ Error saving to Excel: {e}")
             traceback.print_exc()
 
+    def insider_trades_sheet(self, from_date=None, to_date=None):
+        """The ``insider_trades`` sheet; defaults to the last INSIDER_WINDOW_DAYS.
+
+        Never raises: any failure comes back as a one-row Status frame so the
+        bulk/block sheets are unaffected.
+        """
+        to_date = to_date or datetime.now()
+        from_date = from_date or (to_date - timedelta(days=INSIDER_WINDOW_DAYS))
+        try:
+            print(f"\nInsider trades (NSE PIT + SAST Reg 29), "
+                  f"{from_date:%d-%b-%Y} .. {to_date:%d-%b-%Y}:")
+            return InsiderTrades().build(from_date, to_date)
+        except Exception as e:
+            traceback.print_exc()
+            return pd.DataFrame({"Status": [
+                f"ERROR: insider trades failed: {e}. "
+                f"Data pulled on {datetime.now().strftime('%d-%b-%Y %H:%M')}."]})
+
     def run(self):
-        """Fetch every NSE/BSE bulk and block deal and emit eight Excel sheets.
+        """Fetch every NSE/BSE bulk and block deal and emit nine Excel sheets.
 
         Two independent filters are applied to the same four raw feeds:
           * client name in `client_names_to_filter` -> nse_bulk / nse_block /
             bse_bulk / bse_block
           * scrip in the module-level STOCK_WATCHLIST -> the four
             `watchlist_*` sheets
+        A ninth sheet, `insider_trades`, holds NSE insider (PIT) and SAST
+        Reg 29 rows for tracked HNIs and owned companies over the last 30 days.
         A filter that matches nothing still produces a one-row "Status" sheet
         so an empty result is distinguishable from a failed fetch.
         """
@@ -943,6 +1502,8 @@ class BSEScraper:
                    if "Status" not in v.columns)
         print(f"\n✓ Watchlist ({len(STOCK_WATCHLIST)} stocks): {hits} deal(s) matched")
 
+        dataframes["insider_trades"] = self.insider_trades_sheet()
+
         # Save to Excel
         if dataframes:
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -1007,8 +1568,11 @@ class BSEScraper:
             sheets[f"watchlist_{key}"] = _watchlist_sheet(
                 df, exch, label, pulled_str, _date_range)
 
+        sheets["insider_trades"] = self.insider_trades_sheet(from_date, to_date)
+
         name_hits = sum(len(v) for k, v in sheets.items()
                         if not k.startswith("watchlist_")
+                        and k != "insider_trades"
                         and "Status" not in v.columns)
         wl_hits = sum(len(v) for k, v in sheets.items()
                       if k.startswith("watchlist_")
