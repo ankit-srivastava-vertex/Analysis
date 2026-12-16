@@ -27,6 +27,8 @@ Public API
 ----------
 ``resolve_sid(ticker)``      exact ticker -> Tickertape security id, or None
 ``fetch_statements(sid)``    normalized annual + interim statement records
+``fetch_info(sid)``          price, market cap, EPS, book value, P/E, P/B, ROE, beta,
+                            ISIN and sector (cached 12h; beta is null for most SME)
 
 Each record carries a ``reporting`` field ("consolidated" or "standalone").
 Callers that merge these frames with another source must check it: splicing a
@@ -48,6 +50,9 @@ UNIVERSE_TTL_SECONDS = 7 * 86400
 
 SCREENER_QUERY_URL = "https://api.tickertape.in/screener/query"
 FINANCIALS_URL = "https://api.tickertape.in/stocks/financials/{kind}/{sid}/{period}/normal"
+INFO_URL = "https://api.tickertape.in/stocks/info/{sid}"
+INFO_CACHE_DIR = os.path.join(CACHE_DIR, "tickertape_info")
+INFO_TTL_SECONDS = 12 * 3600
 
 _HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -281,3 +286,49 @@ def fetch_statements(sid):
         "cashflow_annual": _fetch_section(sid, "cashflow", "annual", CASHFLOW_MAP),
         "income_quarterly": _fetch_section(sid, "income", "interim", INCOME_MAP),
     }
+
+
+def _num(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None
+
+
+def fetch_info(sid):
+    """Snapshot ratios for ``sid``, or ``{}`` when unavailable.
+
+    Keys: name, ticker, sector, isin, price, market_cap_cr, eps, bvps, pe, ttm_pe,
+    pb, roe_pct, beta, industry_pe. Any value the upstream lacks is None (beta is
+    null for most SME names). Results are cached on disk for INFO_TTL_SECONDS and a
+    stale copy is served if a refresh fails.
+    """
+    if not sid:
+        return {}
+    path = os.path.join(INFO_CACHE_DIR, "%s.json" % sid)
+    cached = None
+    try:
+        with open(path) as fh:
+            cached = json.load(fh)
+        if time.time() - os.path.getmtime(path) < INFO_TTL_SECONDS:
+            return cached
+    except (OSError, ValueError):
+        cached = None
+    try:
+        resp = _get_session().get(INFO_URL.format(sid=sid), timeout=30)
+        resp.raise_for_status()
+        data = resp.json().get("data") or {}
+        ratios, info = data.get("ratios") or {}, data.get("info") or {}
+        out = {
+            "name": info.get("name"), "ticker": info.get("ticker"),
+            "sector": info.get("sector"), "isin": data.get("isin"),
+            "price": _num(ratios.get("lastPrice")),
+            "market_cap_cr": _num(ratios.get("marketCap")),
+            "eps": _num(ratios.get("eps")), "bvps": _num(ratios.get("bps")),
+            "pe": _num(ratios.get("pe")), "ttm_pe": _num(ratios.get("ttmPe")),
+            "pb": _num(ratios.get("pb")), "roe_pct": _num(ratios.get("roe")),
+            "beta": _num(ratios.get("beta")), "industry_pe": _num(ratios.get("indpe")),
+        }
+        os.makedirs(INFO_CACHE_DIR, exist_ok=True)
+        with open(path, "w") as fh:
+            json.dump(out, fh)
+        return out
+    except Exception:
+        return cached or {}

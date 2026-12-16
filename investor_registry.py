@@ -30,6 +30,21 @@ USAGE
 Adding a new investor:
     1. Append a dict to INVESTOR_REGISTRY below.
     2. That single edit propagates to every consumer automatically.
+
+How names are matched (Dec 2026): BulkBlock compares CANONICAL forms
+(BulkBlock._canonical_name) — case, spacing, punctuation and the LTD/LIMITED,
+PVT/PRIVATE, CO/COMPANY suffix spellings are ignored, '&' equals AND. So a name
+needs listing only once per genuinely different WORDING; 'Kedia Securities
+Private Limited' also matches the exchange's 'KEDIA SECURITIES PRIVATE LTD'.
+Different spellings of a word (Kishanlal vs Krishanlal) are still different
+names. An audit of 88,861 real deals (Jan 2025 - Dec 2026) found 11 exchange
+spellings missing here; they were added, and a name listed here that never
+appears in real deals is harmless.
+
+Dec 2026 decisions (confirmed by the owner): 'AKASH MANEK BHANSHALI' is Akash
+Bhanshali; the generic names VINOD KUMAR and SANDEEP SINGH are intentional and
+stay; ANKUSH KEDIA is his own entry ('ankush_kedia'), not part of Vijay Kedia's
+group, so he is reported under his own name.
 """
 
 # ─── Registry ─────────────────────────────────────────────────────────────────
@@ -68,6 +83,7 @@ INVESTOR_REGISTRY = [
             'SURYA VANSHI COMMOTRADE PVT. LTD.',
             'BENGAL FINANCE & INVESTMENT PRIVATE LIMITED',
             'BENGAL FINANCE & INVESTMENT PVT. LTD.',
+            'SURYA VANSHI COMMOTRADE PVT LTD',
         ],
         "screener_urls": [
             "https://www.screener.in/people/127736/ashish-kacholia/",
@@ -95,15 +111,27 @@ INVESTOR_REGISTRY = [
         "display_name": "Vijay Kedia",
         "bulk_deal_names": [
             'Ankit Vijay Kedia',
-            'ANKUSH KEDIA',
             'Vijay Krishanlal Kedia',
+            'Vijay Kishanlal Kedia',
+            'Kedia Securities Private Limited',
             'Kedia Secuirities Private Limited',
+            'KEDIA SECURITIES PRIVATE LTD',
         ],
         "screener_urls": [
             "https://www.screener.in/people/163158/vijay-kishanlal-kedia/",
             "https://www.screener.in/people/134160/vijay-kedia/",
+            "https://www.screener.in/people/169286/kedia-securities-private-limited/",
             "https://www.screener.in/people/7379/kedia-secuirities-private-limited/",
         ],
+    },
+    # ── Ankush Kedia (separate person — NOT part of Vijay Kedia's group) ──
+    {
+        "id": "ankush_kedia",
+        "display_name": "Ankush Kedia",
+        "bulk_deal_names": [
+            'ANKUSH KEDIA',
+        ],
+        "screener_urls": [],
     },
     # ── Ajay Kumar Aggarwal ───────────────────────────────────────────────
     {
@@ -135,6 +163,7 @@ INVESTOR_REGISTRY = [
         "display_name": "Akash Bhanshali",
         "bulk_deal_names": [
             'AKASH BHANSHALI',
+            'AKASH MANEK BHANSHALI',
         ],
         "screener_urls": [
             "https://www.screener.in/people/170071/akash-bhanshali/",
@@ -163,6 +192,10 @@ INVESTOR_REGISTRY = [
             'GOLDMAN SACHS INVESTMENTS MAURITIUS I LIMITED',
             'GOLDMAN SACHS TRUST II - GOLDMAN SACHS GQG PARTNERS INTERNATIONAL OPPORTUNITIES FUND',
             'GOLDMANSACHS FUNDS GOLDMANSACHS INDIA EQUITY PORTFOLIO',
+            'GOLDMAN SACHS (SINGAPORE) PTE - ODI',
+            'GOLDMAN SACHS (SINGAPORE) PTE- ODI',
+            'GOLDMAN SACHS (SINGAPORE) PTE -ODI',
+            'GOLDMAN SACHS COLLECTIVE TRUST EMERGING MARKETS EQUITY EX CHINA FUND',
         ],
         "screener_urls": [
             "https://www.screener.in/people/131169/goldman-sachs-funds-goldman-sachs-asia-equity-portfolio/",
@@ -199,6 +232,7 @@ INVESTOR_REGISTRY = [
             'SINGULARITY LARGE VALUE FUND I',
             'SINGULARITY GROWTH OPPORTUNITIES FUND II',
             'CHARTERED FINANCE & LEASI NG LIMITED',
+            'CHARTERED FINANCE AND LEASI NG LIMITED',
         ],
         "screener_urls": [
             "https://www.screener.in/people/30960/madhuri-madhusudan-kela/",
@@ -310,6 +344,7 @@ INVESTOR_REGISTRY = [
             'SANSHI FUND-I',
             'PARAM CAPITAL',
             'Asha Mukul Agrawal',
+            'SANSHI FUND - I',
         ],
         "screener_urls": [
             "https://www.screener.in/people/127829/mukul-mahavir-agrawal/",
@@ -380,6 +415,7 @@ INVESTOR_REGISTRY = [
             'Valuequest S C A L E Fund',
             'VQ FASTERCAP FUND',
             'VALUEQUEST INVESTMENT ADVISORS PVT LTD',
+            'VALUEQUEST INVESTMENT ADVISORS PRIVATE LIMITED',
         ],
         "screener_urls": [
             "https://www.screener.in/people/162189/vq-fastercap-fund/",
@@ -396,6 +432,7 @@ INVESTOR_REGISTRY = [
         "bulk_deal_names": [
             'NAV CAPITAL VCC - NAV CAPITAL EMERGING STAR FUND',
             'Nav Capital Vcc - Nav Capital Emerging Star Fund',
+            'NAV CAPITAL VCC NAV CAPITAL EMERGING STAR FUND',
         ],
         "screener_urls": [],
     },
@@ -465,6 +502,7 @@ INVESTOR_REGISTRY = [
             'VIKASA INDIA EIF I FUND - pte OPPORTUNITIES',
             'VIKASA CAPITAL INC',
             'VIKASA INDIA EIF I FUND-SHARE CLASS P',
+            'VIKASA GLOBAL FUND PCC - EUBILIA CAPITAL PARTNERS FUND I',
         ],
         "screener_urls": [],
     },

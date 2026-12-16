@@ -95,7 +95,9 @@ endpoints reached through exchange_http:
   HNIs holding 5%+ show up; most are NOT insiders, so Form C rarely names them.
 
 Rules worth knowing:
-* HNI match is an exact normalised-name match. A 1-2 word personal name is
+* HNI match is a canonical-name match (case, spacing, punctuation and
+  LTD/LIMITED, PVT/PRIVATE suffix spelling ignored; see _canonical_name) — the
+  same rule as the bulk/block superstar filter. A 1-2 word personal name is
   flagged "common name - verify identity": the exchange cannot tell two people
   of the same name apart.
 * Re-filed trades (same person, qty and rupee value in two filings, or the same
@@ -341,16 +343,39 @@ def _normalise_name(value):
     return re.sub(r"\s+", " ", str(value)).strip().upper()
 
 
+_CANON_WORDS = {"LIMITED": "LTD", "PRIVATE": "PVT", "COMPANY": "CO",
+                "CORPORATION": "CORP"}
+
+
+def _canonical_name(value):
+    """Collapse a client name to its FORMAT-INDEPENDENT identity.
+
+    Upper-case, '&' read as AND, every run of punctuation/space as one space,
+    and the corporate suffixes LIMITED/PRIVATE/COMPANY/CORPORATION shortened to
+    LTD/PVT/CO/CORP. So 'KEDIA SECURITIES PRIVATE LTD' equals 'Kedia Securities
+    Private Limited', and the exchange's 'GOLDMAN SACHS (SINGAPORE) PTE - ODI'
+    equals the registry's 'GOLDMAN SACHS (SINGAPORE) PTE.- ODI'. An exact
+    compare silently dropped those deals — 219 over Jan 2025 - Dec 2026.
+
+    Deliberately NOT collapsed: PRIVATE vs LIMITED-only names stay apart
+    ('XYZ PVT LTD' != 'XYZ LTD'), word order, and every other word, so two
+    genuinely different entities are never merged.
+    """
+    text = re.sub(r"[^A-Z0-9]+", " ", str(value).upper().replace("&", " AND "))
+    return " ".join(_CANON_WORDS.get(t, t) for t in text.split())
+
+
 def _match_clients(df, column, names):
-    """Rows of `df` whose `column` matches `names`, whitespace/case-insensitive.
+    """Rows of `df` whose `column` names one of `names`, ignoring case, spacing,
+    punctuation and LTD/LIMITED-style suffix spelling (see _canonical_name).
 
     Shared by both exchanges and both run modes so the matching rule can never
     drift between them.
     """
     if df is None or df.empty or column not in df.columns:
         return pd.DataFrame()
-    wanted = {_normalise_name(n) for n in names}
-    return df[df[column].map(_normalise_name).isin(wanted)]
+    wanted = {_canonical_name(n) for n in names}
+    return df[df[column].map(_canonical_name).isin(wanted)]
 
 
 # ─── Stock watchlist ───────────────────────────────────────────────────────
@@ -617,8 +642,10 @@ _ENTITY_WORDS = {
 
 
 def _name_key(value):
-    """Upper-case alphanumeric tokens, single-spaced: 'Pvt. Ltd' == 'PVT LTD'."""
-    return re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9]+", " ", str(value).upper())).strip()
+    """Insider-trade name key. Same rule as the bulk/block filter
+    (`_canonical_name`): 'Pvt. Ltd' == 'PVT LTD', 'Private Limited' == 'PVT LTD',
+    '&' == 'AND' — so both paths treat a name identically."""
+    return _canonical_name(value)
 
 
 def _num(value):
@@ -1296,6 +1323,11 @@ class BSEScraper:
         refused. It overlaps the other two exactly, so de-duplication makes it
         safe to add; it cannot backfill older days, which the coverage warning
         will then report.
+
+        Rows are finally cut to [from_date, to_date]. The snapshot and the daily
+        file hold the latest session whatever dates were asked for, so a window
+        that NSE has not published yet returns no NSE rows (with a warning)
+        instead of the previous session's deals filed under the wrong date.
         """
         frames = []
         arch = self.nse_deals_range(mode, from_date, to_date)
@@ -1332,6 +1364,22 @@ class BSEScraper:
         if len(frames) > 1:
             print(f"  merged {len(frames)} NSE sources: {before} -> {len(merged)} "
                   f"rows after de-duplication")
+        # The live snapshot and the daily file always hold the LATEST session, not
+        # the requested one: asking for a day NSE has not published yet used to
+        # bring the previous day's deals into the file under the wrong date.
+        # Keep only rows inside [from_date, to_date].
+        when = _parse_deal_dates(merged["date"])
+        inside = ((when >= pd.Timestamp(from_date.date()))
+                  & (when <= pd.Timestamp(to_date.date())))
+        if not inside.all():
+            stray = sorted({str(d.date()) for d in when[~inside].dropna()})
+            print(f"  ⚠️ NSE {mode}: dropped {int((~inside).sum())} row(s) dated "
+                  f"outside the window {from_date:%d-%m-%Y}..{to_date:%d-%m-%Y} "
+                  f"({', '.join(stray) or 'undated'}) — the exchange has not "
+                  f"published the requested day(s) yet.")
+            merged = merged[inside].reset_index(drop=True)
+        if merged.empty:
+            return None
         _report_coverage(merged, "date", f"NSE {mode} window", to_date)
         return merged
 

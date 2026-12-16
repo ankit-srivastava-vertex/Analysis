@@ -38,6 +38,19 @@ refresh fails). It is a snapshot with no history; ``ttmPe`` is trailing, so
 cyclicals look cheapest at the earnings peak; and sectors are not comparable on
 P/E alone (banks structurally trade on low multiples, software on high ones).
 
+The "All sectors - detail" table also carries valuation columns (``_val_stats``):
+  * Wtd / Median P/B, Median ROE, Justified P/B = (ROE - g)/(CoE - g) with the
+    median ROE, g 5%, CoE 13% (sector beta 1), and P/B / justified. The level is
+    inflated by the fixed rule, so read each sector against the NIFTY 500 row.
+    (A justified P/E was dropped: ~9x for any ROE of 12-25%, it only rescales P/E.)
+  * Value / mcap: market-cap-weighted fair value / price over members with a HIGH or
+    MEDIUM confidence value (DCF; P/B-ROE for banks, NBFCs, insurers), built bottom-up
+    by valuation_screen.member_values (Tickertape only, cached 7 days). Shown only
+    with >= 3 stocks and >= MIN_VAL_COVER (30%) of the sector's market cap; the
+    cover % is printed beside it.
+  * Fwd P/E (model): market cap / sum of member earnings x (1 + own model growth).
+    NOT consensus; same coverage rule.
+
 Its RS section (comparative RS from Sector Momentum + NSE Sector RS) cannot be
 built here: NSE Sector RS runs after this scenario. ``build_html`` therefore
 writes a placeholder between ``RS_START``/``RS_END`` markers and ``run_all``
@@ -134,6 +147,7 @@ if SCRIPT_DIR not in sys.path:
 from portfolio.premarket_dashboard import (  # noqa: E402
     compute_sector_breadth, _fetch_all_sectors, _fetch_nifty500,
 )
+import valuation_models as vm  # noqa: E402
 
 # Delimit the part of the Valuation tab that run_all fills in after every
 # scenario has finished (see inject_rs_tables).
@@ -491,7 +505,7 @@ TT_HEADERS = {
     "Accept": "application/json",
     "Content-Type": "application/json",
 }
-TT_FIELDS = ["sid", "name", "ticker", "mrktCapf", "ttmPe"]
+TT_FIELDS = ["sid", "name", "ticker", "mrktCapf", "ttmPe", "pbr", "roe"]
 
 # The simple mean ignores multiples above this; median and weighted P/E do not
 # need a cap (see module docstring).
@@ -500,6 +514,13 @@ PE_CAP = 200.0
 # A median off two stocks is an anecdote. Sectors with fewer usable P/Es than
 # this are listed in the table but not charted.
 MIN_PE_STOCKS = 3
+
+# Bottom-up value and model forward P/E are shown only when the stocks that have
+# one hold at least this share of the sector's market cap.
+MIN_VAL_COVER = 0.30
+
+# A sector is the market in miniature, so its beta is 1 and CoE = risk-free + ERP.
+SECTOR_BETA = 1.0
 
 PE_COLOUR_NSE, PE_COLOUR_CUSTOM = "#1565c0", "#ef6c00"
 
@@ -539,6 +560,8 @@ def _pe_fetch_remote() -> pd.DataFrame:
                 "Name": info.get("name", ""),
                 "MCapCr": ratios.get("mrktCapf"),
                 "PE": ratios.get("ttmPe"),
+                "PB": ratios.get("pbr"),
+                "ROE": ratios.get("roe"),
             })
         if len(results) < TT_PAGE_SIZE or len(rows) >= total:
             break
@@ -557,7 +580,9 @@ def load_pe_universe(verbose: bool = True) -> pd.DataFrame:
     fresh = (os.path.exists(PE_CACHE) and
              (time.time() - os.path.getmtime(PE_CACHE)) < PE_CACHE_HOURS * 3600)
     if fresh:
-        return pd.read_csv(PE_CACHE)
+        cached = pd.read_csv(PE_CACHE)
+        if {"PB", "ROE"} <= set(cached.columns):   # an older cache has P/E only
+            return cached
     try:
         if verbose:
             print("  [pe] Fetching P/E for the listed universe (Tickertape) ...")
@@ -607,13 +632,77 @@ def _pe_stats(symbols, pe_by_sym: pd.DataFrame) -> dict:
     return out
 
 
-def sector_pe_table(sectors: dict, benchmark_syms, pe_df: pd.DataFrame) -> pd.DataFrame:
-    """One row per sector (plus the NIFTY 500 benchmark), with its P/E stats."""
-    by_sym = pe_df.set_index("Ticker")[["PE", "MCapCr"]]
-    rows = [dict(Sector=BENCHMARK, Group="Benchmark", **_pe_stats(benchmark_syms, by_sym))]
+def _val_stats(symbols, by_sym: pd.DataFrame, val_by_sym) -> dict:
+    """P/B, ROE, justified multiples and the bottom-up value roll-up of one member set.
+
+    ``by_sym`` has PE, MCapCr, PB, ROE per ticker; ``val_by_sym`` (or None) is
+    valuation_screen.member_values indexed by symbol.
+    """
+    nan = float("nan")
+    out = {"MedianPB": nan, "WeightedPB": nan, "MedianROE": nan, "JustPB": nan,
+           "PBvsJust": nan, "IntrinsicRatio": nan, "ValCover": nan,
+           "ValN": 0, "FwdPE": nan, "FwdCover": nan, "FwdN": 0}
+    syms = [s for s in symbols if s]
+    m = by_sym.reindex(syms)
+    mcap, pe = (pd.to_numeric(m[c], errors="coerce") for c in ("MCapCr", "PE"))
+    pb, roe = (pd.to_numeric(m[c], errors="coerce") for c in ("PB", "ROE"))
+
+    ok_pb = pb.notna() & mcap.notna() & (pb > 0) & (mcap > 0) & np.isfinite(pb)
+    if ok_pb.any():
+        out["MedianPB"] = float(pb[ok_pb].median())
+        out["WeightedPB"] = float(mcap[ok_pb].sum() / (mcap[ok_pb] / pb[ok_pb]).sum())
+    ok_roe = roe.notna() & np.isfinite(roe)
+    if ok_roe.sum() >= MIN_PE_STOCKS:
+        out["MedianROE"] = float(roe[ok_roe].median())
+        coe = vm.cost_of_equity(SECTOR_BETA)
+        r = out["MedianROE"] / 100.0
+        jpb = vm.justified_pb(r, coe, vm.TERMINAL_GROWTH)
+        if jpb:
+            out["JustPB"] = jpb
+            if pd.notna(out["MedianPB"]):
+                out["PBvsJust"] = out["MedianPB"] / jpb
+
+    if val_by_sym is None or val_by_sym.empty:
+        return out
+    v = val_by_sym.reindex(syms)
+    price, fair = (pd.to_numeric(v[c], errors="coerce") for c in ("Price", "Fair"))
+    total = mcap[mcap > 0].sum()
+    good = (fair.notna() & price.notna() & (price > 0) & mcap.notna() & (mcap > 0)
+            & v["Confidence"].isin(["high", "medium"]))
+    if total > 0:
+        out["ValN"] = int(good.sum())
+        out["ValCover"] = float(mcap[good].sum() / total * 100)
+        if good.sum() >= MIN_PE_STOCKS and out["ValCover"] >= MIN_VAL_COVER * 100:
+            out["IntrinsicRatio"] = float((mcap[good] * fair[good] / price[good]).sum()
+                                          / mcap[good].sum())
+
+    # Model forward P/E: each member's earnings x (1 + its model growth)
+    growth = pd.to_numeric(v["Growth"], errors="coerce")
+    pe_ok = pe.notna() & (pe > 0) & mcap.notna() & (mcap > 0)
+    fwd = pe_ok & growth.notna()
+    if pe_ok.any():
+        out["FwdN"] = int(fwd.sum())
+        out["FwdCover"] = float(mcap[fwd].sum() / mcap[pe_ok].sum() * 100)
+        if fwd.sum() >= MIN_PE_STOCKS and out["FwdCover"] >= MIN_VAL_COVER * 100:
+            earn = mcap[fwd] / pe[fwd]
+            out["FwdPE"] = float(mcap[fwd].sum() / (earn * (1 + growth[fwd])).sum())
+    return out
+
+
+def sector_pe_table(sectors: dict, benchmark_syms, pe_df: pd.DataFrame,
+                    val_df: pd.DataFrame | None = None) -> pd.DataFrame:
+    """One row per sector (plus the NIFTY 500 benchmark): P/E stats, then valuation stats."""
+    full = pe_df.set_index("Ticker").reindex(columns=["PE", "MCapCr", "PB", "ROE"])
+    by_sym = full[["PE", "MCapCr"]]
+    val_by_sym = val_df.set_index("Symbol") if val_df is not None and len(val_df) else None
+
+    def stats(syms):
+        return {**_pe_stats(syms, by_sym), **_val_stats(syms, full, val_by_sym)}
+
+    rows = [dict(Sector=BENCHMARK, Group="Benchmark", **stats(benchmark_syms))]
     for name, syms in sectors.items():
         group = "Custom" if name.startswith(CUSTOM_PREFIX) else "NSE"
-        rows.append(dict(Sector=name, Group=group, **_pe_stats(syms, by_sym)))
+        rows.append(dict(Sector=name, Group=group, **stats(syms)))
     df = pd.DataFrame(rows)
 
     bm = df.loc[df["Sector"] == BENCHMARK, "Median"]
@@ -712,28 +801,92 @@ def _pe_fmt(v, nd=1):
     return "&mdash;" if v is None or (isinstance(v, float) and math.isnan(v)) else ("%.*f" % (nd, v))
 
 
+# (header, column, format, how to colour against the NIFTY 500 row, tooltip)
+_VAL_COLS = [
+    ("Wtd P/B", "WeightedPB", "%.1f", None,
+     "Total market cap / total book value of members with a positive P/B."),
+    ("Median P/B", "MedianPB", "%.1f", None, "Typical member's price-to-book."),
+    ("Median ROE %", "MedianROE", "%.1f", None, "Median reported return on equity of the members."),
+    ("Justified P/B", "JustPB", "%.2f", None,
+     "(ROE - g) / (CoE - g) with the median ROE, g 5%, CoE 13% (beta 1). Blank if ROE <= g."),
+    ("P/B \u00f7 justified", "PBvsJust", "%.1fx", "dear",
+     "Median P/B over justified P/B. Above 1x = priced for more than its ROE earns. "
+     "Read it against the NIFTY 500 row, not against 1x."),
+    ("Fwd P/E (model)", "FwdPE", "%.1f", None,
+     "MODEL, not consensus: market cap / sum of each member's earnings x (1 + its own profit growth, "
+     "last year or 3-yr CAGR whichever is lower, clamped -20%..+25%)."),
+    ("Value \u00f7 mcap", "IntrinsicRatio", "%.2fx", "cheap",
+     "Market-cap-weighted fair value / price of members with a HIGH or MEDIUM confidence value: "
+     "DCF, or P/B-ROE for banks, NBFCs and insurers. Above 1x = trades below model value."),
+    ("Value cover %", "ValCover", "%.0f%%", None,
+     "Share of the sector's market cap behind the Value \u00f7 mcap figure. Blank figures had under 30% cover or under 3 stocks."),
+]
+
+_VAL_EXPLAIN = """<b>The columns to the right of &ldquo;Median vs N500&rdquo;.</b>
+<b>P/B and ROE</b> come from the same Tickertape query as the P/E. <b>Justified P/B</b>
+asks what multiple the sector's median ROE earns under one fixed rule
+(growth 5%, cost of equity 13%). With those inputs almost every sector scores above 1x,
+because the market pays for growth above 5%; so the level is not the message &mdash;
+the sector's <b>ratio against the NIFTY 500 row</b> is. Red = dearer than the market
+relative to what its ROE supports, green = cheaper. (A justified <i>P/E</i> is not
+shown: under the same rule it is about 9x for any ROE between 12% and 25%, so it would
+only rescale the P/E column.)
+<b>Value &divide; mcap</b> is built bottom-up: every member with a usable model value
+(DCF on free cash flow; P/B-ROE for banks, NBFCs and insurers) contributes its fair value
+over price, weighted by market cap. Members whose value is low confidence (substituted or
+volatile cash flow, or a model value over 5x from the price) are left out, so read the
+<b>Value cover %</b> beside it &mdash; a figure on 35% cover is a hint, not a verdict.
+The DCF uses risk-free 7% and equity risk premium 6%, which is conservative, so read each
+sector against the NIFTY 500 row, not against 1x. Single-stock models over 3x are fragile.
+<b>Fwd P/E (model)</b> is <b>not</b> consensus and not a forecast: it extends each member's
+own recent profit growth by one year. Treat it as &ldquo;P/E if the recent trend holds&rdquo;.
+<b>Watch out.</b> None of this is a price target. Banks and NBFCs are valued on P/B-ROE and
+everything else on a DCF, so the two kinds of sector are not on a common footing; a custom
+sector mixing both is blended by market cap."""
+
+
+def _val_cell(r, bench, col, fmt, kind) -> str:
+    v = r[col]
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return '<td>&mdash;</td>'
+    cls = ""
+    b = bench[col]
+    if kind and r["Group"] != "Benchmark" and pd.notna(b) and b:
+        higher = v > b
+        cls = ("up" if higher else "dn") if kind == "dear" else ("dn" if higher else "up")
+    title = ' title="%d stocks"' % r["ValN"] if col == "IntrinsicRatio" else ""
+    if col == "FwdPE":
+        title = ' title="%d stocks, %.0f%% of market cap"' % (r["FwdN"], r["FwdCover"])
+    return '<td class="%s"%s>%s</td>' % (cls, title, fmt % v)
+
+
 def _pe_table_html(df: pd.DataFrame, label_fn) -> str:
     d = df.copy()
     d["_k"] = d["Median"].fillna(-1)
     d = d.sort_values(["Group", "_k"], ascending=[True, False])
+    bench = df[df["Group"] == "Benchmark"].iloc[0]
     group_name = {"Benchmark": "Benchmark", "NSE": "NSE Industry", "Custom": "Curated (C:)"}
     head = ("<tr><th class=\"sn\">S.No</th><th>Sector</th><th>Group</th><th>Stocks</th><th>With P/E</th>"
             "<th>Loss-making</th><th>No data</th><th>Median P/E</th>"
-            "<th>Weighted P/E</th><th>Mean P/E (&le; %d)</th><th>Median vs N500</th></tr>"
+            "<th>Weighted P/E</th><th>Mean P/E (&le; %d)</th><th>Median vs N500</th>"
             % int(PE_CAP))
+    head += "".join('<th title="%s">%s</th>' % (_escape(tip, quote=True), _escape(h))
+                    for h, _, _, _, tip in _VAL_COLS) + "</tr>"
     body = []
     for n, (_, r) in enumerate(d.iterrows(), 1):
         vs = r["VsBench%"]
         cls = "" if pd.isna(vs) or r["Group"] == "Benchmark" else (" up" if vs > 0 else " dn")
         thin = ' class="thin"' if r["WithPE"] < MIN_PE_STOCKS else ""
+        extra = "".join(_val_cell(r, bench, c, f, k) for _, c, f, k, _ in _VAL_COLS)
         body.append(
             "<tr%s><td class=\"sn\">%d</td><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td>"
-            "<td><b>%s</b></td><td>%s</td><td>%s</td><td class=\"%s\">%s</td></tr>"
+            "<td><b>%s</b></td><td>%s</td><td>%s</td><td class=\"%s\">%s</td>%s</tr>"
             % (thin, n, label_fn(r["Sector"]), group_name[r["Group"]], r["Members"],
                r["WithPE"], r["LossMaking"], r["NoData"], _pe_fmt(r["Median"]),
                _pe_fmt(r["Weighted"]), _pe_fmt(r["Mean"]), cls.strip(),
-               "&mdash;" if pd.isna(vs) or r["Group"] == "Benchmark" else "%+.0f%%" % vs))
-    return '<table class="pe-table">%s%s</table>' % (head, "".join(body))
+               "&mdash;" if pd.isna(vs) or r["Group"] == "Benchmark" else "%+.0f%%" % vs, extra))
+    return ('<div style="overflow-x:auto"><table class="pe-table">%s%s</table></div>'
+            % (head, "".join(body)))
 
 
 _PE_CSS = """<style>
@@ -749,6 +902,21 @@ _PE_CSS = """<style>
 </style>"""
 
 
+def _member_valuations(sectors: dict, benchmark_syms, verbose: bool):
+    """Per-stock model values for every sector member, or None if they cannot be built.
+
+    Never raises: the P/E table must still render without the value columns.
+    """
+    try:
+        import valuation_screen
+        syms = sorted({s for v in sectors.values() for s in v if s} |
+                      {s for s in benchmark_syms if s})
+        return valuation_screen.member_values(syms, verbose=verbose)
+    except Exception as e:
+        print("  [sector-val] value columns skipped (%s: %s)" % (type(e).__name__, e))
+        return None
+
+
 def _build_pe_panel(sectors: dict, benchmark_syms, label_fn=lambda s: s,
                     verbose: bool = True):
     """HTML body for the P/E section of the "Valuation" tab, or ``None`` if no P/E data.
@@ -760,7 +928,8 @@ def _build_pe_panel(sectors: dict, benchmark_syms, label_fn=lambda s: s,
     if pe_df.empty:
         return None
 
-    table = sector_pe_table(sectors, benchmark_syms, pe_df)
+    table = sector_pe_table(sectors, benchmark_syms, pe_df, _member_valuations(
+        sectors, benchmark_syms, verbose))
     bm = table[table["Sector"] == BENCHMARK].iloc[0]
     bench_median = bm["Median"]
 
@@ -782,6 +951,7 @@ def _build_pe_panel(sectors: dict, benchmark_syms, label_fn=lambda s: s,
         parts.append(fig.to_html(full_html=False, include_plotlyjs=False,
                                  config={"displaylogo": False}))
     parts.append('<div class="pe-h">All sectors &mdash; detail</div>')
+    parts.append('<div class="explain">%s</div>' % _VAL_EXPLAIN)
     parts.append(_pe_table_html(table, label_fn))
     return "".join(parts)
 

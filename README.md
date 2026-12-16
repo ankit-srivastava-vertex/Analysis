@@ -62,7 +62,7 @@ python3 portfolio/portfolio_run_all.py --no-email
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         ORCHESTRATORS                                    │
-│  run_all.py (7 market scenarios)   portfolio/portfolio_run_all.py (9)   │
+│  run_all.py (7 market scenarios)   portfolio/portfolio_run_all.py (10)   │
 └────────────┬───────────────────────────────────────┬────────────────────┘
              │                                       │
      ┌───────▼───────┐                     ┌────────▼────────┐
@@ -96,7 +96,7 @@ python3 portfolio/portfolio_run_all.py --no-email
 | **Daily market sweep** (8 scenarios) | `run_all.py` | Mon–Fri 18:00 IST (launchd) |
 | **Breakout scanner** | `breakout_scanner_angel.py` | On demand |
 | **Single-stock deep PDF** | `forensic_accounting.py` | On demand |
-| **Portfolio analysis** (9 scenarios) | `portfolio/portfolio_run_all.py` | On demand |
+| **Portfolio analysis** (10 scenarios) | `portfolio/portfolio_run_all.py` | On demand |
 
 ---
 
@@ -131,7 +131,7 @@ Analysis/
 ├── email_sender.py               # SMTP helper (Gmail App Password)
 │
 ├── portfolio/                    # Portfolio analysis subsystem
-│   ├── portfolio_run_all.py      # Portfolio orchestrator (9 scenarios)
+│   ├── portfolio_run_all.py      # Portfolio orchestrator (10 scenarios)
 │   ├── portfolio_tracker.py      # P&L, sector exposure, concentration
 │   ├── position_health.py        # DMA/RSI/drawdown technical scan
 │   ├── sl_target_tracker.py      # SL/Target hit alerts
@@ -897,6 +897,13 @@ python3 india_macro.py --print cement_production
 **Analysis Modules:**
 - **Forensic Scores:** Beneish M-Score, Altman Z-Score, Piotroski F-Score, DuPont decomposition, Springate S-Score, Ohlson O-Score, Montier C-Score, Benford's Law digit analysis
 - **Deep Fundamentals:** Shareholding trend, insider trading, peer comparison, relative strength, technical structure, Graham/Magic Formula valuation, capex cycle, tax sustainability, institutional holdings, credit rating intelligence
+- **Valuation (maths in `valuation_models.py`, inputs in `valuation_inputs.py`):**
+  - DCF (3-stage FCF) for non-financials, with an intrinsic **range** (WACC +/-1%, terminal growth 3-5%), a HIGH/MEDIUM/LOW confidence grade and the FCF basis used. LOW (substituted FCF, or a model value more than 5x from the price) is shown but never scored.
+  - **P/B-ROE** for banks, NBFCs and insurers: fair P/B = (ROE - g) / (CoE - g) x book value; CoE floored at 10%.
+  - **Historical P/E band** from financial-year-end points (market cap / net income, split-safe); needs 3+ years, else N/A.
+  - **Forward P/E** always labelled: consensus (3+ analysts) > thin consensus > model estimate (trailing EPS x (1+g), g in -20%..+25%; NOT a forecast).
+  - Beta: Tickertape, else computed from the OHLCV cache (2y weekly vs Nifty 500); Yahoo's beta for Indian stocks is not used (INFY 0.02, RELIANCE 0.15).
+  - Statements Yahoo reports in USD (e.g. INFY) skip the DCF rather than mixing currencies.
 
 **Data Sources:**
 - yfinance (financials, prices, MF holders, corporate actions)
@@ -928,7 +935,20 @@ python3 forensic_accounting.py              # uses default COMPANY_SYMBOL in fil
 python3 -c "from forensic_accounting import run; run('RELIANCE')"
 ```
 
-**Note:** Not part of `run_all.py` — always run independently.
+**Note:** Not part of `run_all.py` — always run independently. The holdings-wide valuation sheet is `valuation_screen.py` (below).
+
+---
+
+### valuation_screen.py — Fair Value, Intrinsic Value & Forward P/E for every holding
+
+One row per held stock (Angel + Groww): method (DCF or P/B-ROE), fair/intrinsic value and range, margin of safety, upside to fair value, confidence, verdict, trailing and forward P/E with the forward source, beta and its source. Fast (Tickertape + Yahoo consensus, 4 threads); the per-stock PDF uses richer statements, so values can differ. Runs as scenario 10 of `portfolio_run_all.py` (sheets `Valuation`, `Valuation Notes`).
+
+`valuation_screen.member_values()` is also what the Breadth tab's Valuation sub-tab uses: the "All sectors - detail" table has P/B, ROE, justified P/B, a bottom-up value-to-market-cap ratio with its coverage, and a model forward P/E (not consensus), built in `sector_breadth.py`. Per-stock results are cached 7 days in `.cache/sector_member_valuation.json`; the first run fetches ~880 stocks (about a minute).
+
+```bash
+python3 valuation_screen.py                         # all holdings -> valuation_screen.xlsx
+python3 valuation_screen.py --only KEI,FEDERALBNK   # chosen symbols
+```
 
 ---
 
@@ -966,14 +986,14 @@ Located in `portfolio/`. A parallel analysis pipeline focused on owned positions
 
 ### portfolio_run_all.py — Portfolio Orchestrator
 
-Runs all 9 portfolio scenarios in sequence, consolidates into a unified workbook, and optionally emails.
+Runs all 10 portfolio scenarios in sequence, consolidates into a unified workbook, and optionally emails.
 
 ```bash
 python3 portfolio/portfolio_run_all.py              # all + email
 python3 portfolio/portfolio_run_all.py --no-email   # dry run
 ```
 
-### Execution Order (9 Scenarios)
+### Execution Order (10 Scenarios)
 
 | # | Module | Purpose |
 |---|--------|---------|
@@ -986,6 +1006,7 @@ python3 portfolio/portfolio_run_all.py --no-email   # dry run
 | 7 | `mf_overlap` | Mutual fund crowding analysis |
 | 8 | `events_calendar` | Upcoming corporate events for owned names (30 days) |
 | 9 | `premarket_dashboard` | Global cues, FX/commodities, NIFTY 500 breadth |
+| 10 | `valuation_screen` (repo root) | Fair/intrinsic value (DCF or P/B-ROE) and forward P/E per holding |
 
 ### Output
 
@@ -1022,7 +1043,7 @@ python3 portfolio/position_health.py     # writes portfolio/position_health.xlsx
 
 | Flag | Effect |
 |------|--------|
-| `--no-email` | Run all 9 scenarios but skip email delivery |
+| `--no-email` | Run all 10 scenarios but skip email delivery |
 
 > `portfolio_run_all.py` has **no** `--skip` flag — unlike `run_all.py`. To run a
 > subset, invoke the individual modules above.
@@ -1796,8 +1817,8 @@ python3 run_all.py --skip bulk_block rrg            # skip named scenarios
 # scenario names: bulk_block sector_index fii_flows fii_sector_flows
 #                 sector_momentum nse_sector_rs rrg
 
-python3 portfolio/portfolio_run_all.py              # 9 scenarios + email
-python3 portfolio/portfolio_run_all.py --no-email   # 9 scenarios, no email
+python3 portfolio/portfolio_run_all.py              # 10 scenarios + email
+python3 portfolio/portfolio_run_all.py --no-email   # 10 scenarios, no email
 ```
 
 ### Scenario modules (also runnable standalone)

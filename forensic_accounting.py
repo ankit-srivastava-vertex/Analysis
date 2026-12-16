@@ -42,6 +42,13 @@ WORKFLOW
    - Capex cycle, tax sustainability, institutional holding trends
    - Credit rating intelligence
 6. Score: Forensic Score (0-100) + Deep Fundamental Score (0-100).
+   Valuation inside the deep score uses valuation_models.py (shared with
+   valuation_screen.py): 3-stage DCF with an intrinsic range and a confidence
+   grade (LOW is shown but never scored), P/B-ROE for banks/NBFCs/insurers,
+   a split-safe FY-end historical P/E band, and a forward P/E that always
+   states its source (consensus / thin consensus / model estimate). Beta is
+   Tickertape's or computed from the OHLCV cache, never Yahoo's (see
+   _backfill_info); USD-reporting companies skip the DCF.
 7. Generate PDF report with all sections and save to script directory.
 
 DATA SOURCES
@@ -148,6 +155,8 @@ except Exception:
     tickertape_client = None
 
 import screener_client
+import valuation_models as vm
+import valuation_inputs
 
 try:
     from llm_client import llm_json, is_available as llm_is_available
@@ -522,6 +531,7 @@ class FinancialData:
         self.promoter_holding = None     # dict with promoter holding info
         # ── Deep Fundamental Analysis Data ──
         self.historical_prices = None    # DataFrame of daily OHLCV (5+ years)
+        self.historical_prices_raw = None  # same, close NOT dividend-adjusted (FY-end P/E)
         self.peer_symbols = []           # list of peer NSE symbols
         self.concall_texts = []          # list of dicts: {quarter, text}
         self.annual_report_texts = []    # list of dicts: {year, text}
@@ -545,6 +555,9 @@ class FinancialData:
 # ── Resolved-ticker cache so we only resolve once per symbol per process ───
 _RESOLVED_TICKERS = {}
 
+# A symbol Yahoo does not list: its Ticker returns empty frames, which is what a
+# rejected (wrong-company) match must hand back.
+_NO_MATCH_TICKER = "NOMATCH-NO-SUCH-SYMBOL.NS"
 # ── Manual alias map for SME / unusual tickers where Yahoo abbreviates the symbol
 #    differently from the exchange listing. Add new entries here as needed.
 #    Key = user-friendly symbol (uppercased); value = list of yfinance suffixed
@@ -623,6 +636,9 @@ def _resolve_yf_ticker(symbol):
         _try(symbol + ".NS")
         _try(symbol + ".BO")
 
+    # 1b) Yahoo lists NSE SME shares as SYMBOL-SM.NS
+    _try(symbol + "-SM.NS")
+
     # 2) Manual alias map (handles SME tickers Yahoo abbreviates)
     for alias in _TICKER_ALIASES.get(symbol, []):
         _try(alias)
@@ -656,9 +672,22 @@ def _resolve_yf_ticker(symbol):
         _RESOLVED_TICKERS[symbol] = result
         return result
 
-    # Pick best: most years > most info > most price
+    # Pick best: most years > most info > most price, but never a different company.
+    # Fuzzy search once resolved AERON (Aeron Composite) to HAL.NS (Hindustan
+    # Aeronautics); every later number would have been HAL's.
     candidates.sort(key=lambda c: (c[2], c[3], c[4]), reverse=True)
-    best = candidates[0]
+    best = None
+    for cand in candidates:
+        ok, why = valuation_inputs.validate_yf_candidate(symbol, cand[0], cand[5])
+        if ok:
+            best = cand
+            break
+        print("    REJECTED %s (wrong company): %s" % (cand[0], why))
+    if best is None:
+        print("    -> no Yahoo candidate matched; Tickertape/Screener will supply the data")
+        result = (yf.Ticker(_NO_MATCH_TICKER), symbol + ".NS", {}, False)
+        _RESOLVED_TICKERS[symbol] = result
+        return result
     yf_sym, ticker, years, has_info, has_price, info = best
     is_sme = False
     # Heuristic: BSE-only listings (no .NS candidate with data) often = SME
@@ -865,6 +894,12 @@ def fetch_financial_data(symbol):
     except Exception as e:
         print("  Screener backfill failed: %s" % e)
 
+    # ── Fill what Yahoo lacks (price, shares, EPS, book value, beta) ──
+    try:
+        _backfill_info(data, symbol)
+    except Exception as e:
+        print("  Info backfill failed: %s" % e)
+
     # ── Credit ratings from NSE filings ──
     data.credit_ratings = fetch_credit_ratings(symbol)
 
@@ -887,6 +922,14 @@ def fetch_financial_data(symbol):
             data.historical_prices = hist
             print("  Historical Prices    : %d days (%.1f years)" % (
                 len(hist), len(hist) / 252))
+            # Split-adjusted but NOT dividend-adjusted close: needed for FY-end P/E,
+            # because dividend adjustment shrinks old prices and understates old P/Es.
+            try:
+                raw = ticker.history(period="10y", auto_adjust=False)
+                if raw is not None and not raw.empty:
+                    data.historical_prices_raw = raw
+            except Exception:
+                pass
     except Exception as e:
         print("  Historical Prices    : FAILED (%s)" % e)
 
@@ -2158,7 +2201,15 @@ def _screener_section_to_df(headers, raw_data, mapping):
 
 
 def _screener_period_to_ts(period_str):
-    """Convert 'Mar 2025' -> pd.Timestamp at month-end."""
+    """Convert 'Mar 2025' -> pd.Timestamp at month-end.
+
+    Screener sometimes labels a column 'Mar 2023 (S)' (standalone) with embedded
+    newlines; the bracketed tag and extra whitespace are stripped first, otherwise
+    the column stays a raw string and every date-based lookup skips it.
+    """
+    import re as _re
+    if isinstance(period_str, str):
+        period_str = " ".join(_re.sub(r"\(.*?\)", "", period_str).split())
     try:
         return pd.Timestamp(datetime.datetime.strptime(period_str, "%b %Y")) + pd.offsets.MonthEnd(0)
     except Exception:
@@ -2278,6 +2329,11 @@ def _merge_screener_into_data(data, sc):
             return yf_df
         # yf has data — only augment by union of indices, prefer yf values
         merged = sc_df.copy()
+        # Keep rows that only Yahoo has (e.g. "Ordinary Shares Number"); building
+        # from the Screener frame alone used to drop them silently.
+        extra_rows = [i for i in yf_df.index if i not in merged.index]
+        if extra_rows:
+            merged = merged.reindex(list(merged.index) + extra_rows)
         # Align on column timestamps where possible: just keep both column sets,
         # preferring yfinance columns for overlapping months
         for col in yf_df.columns:
@@ -2314,6 +2370,77 @@ def _merge_screener_into_data(data, sc):
             data.quarters = data.income_quarterly.shape[1]
             data.q_labels = [c.strftime("%b-%Y") if hasattr(c, "strftime") else str(c)
                              for c in data.income_quarterly.columns]
+
+
+def _backfill_info(data, symbol):
+    """Fill price, market cap, shares, EPS, book value and beta that Yahoo lacks.
+
+    Yahoo returns no ``sharesOutstanding``, ``beta`` or forward estimates for most
+    SME names and nothing at all for some BSE-only ones, which left the DCF,
+    Graham and WACC maths with zeros. Sources, in order: Tickertape snapshot,
+    the balance-sheet share count, a beta computed from the local OHLCV cache.
+    A value Yahoo supplied is never overwritten, EXCEPT beta (Yahoo's is replaced by
+    Tickertape's or a computed one; see below). What was filled, and from where,
+    is recorded in ``info['_filled']`` and printed.
+    """
+    info = data.info if isinstance(data.info, dict) else {}
+    data.info = info
+    filled = info.setdefault("_filled", {})
+
+    def missing(key):
+        v = info.get(key)
+        return v is None or (isinstance(v, (int, float)) and (v != v or v == 0))
+
+    def put(key, value, source):
+        if value is not None and value == value and missing(key):
+            info[key] = value
+            filled[key] = source
+
+    ref = {}
+    try:
+        sid = tickertape_client.resolve_sid(symbol) if tickertape_client else None
+        ref = tickertape_client.fetch_info(sid) if sid else {}
+    except Exception:
+        ref = {}
+    price, ttm_pe = ref.get("price"), ref.get("ttm_pe")
+    put("currentPrice", price, "tickertape")
+    put("marketCap", ref.get("market_cap_cr") and ref["market_cap_cr"] * 1e7, "tickertape")
+    shares_bs = safe_get(data.balance_annual, "shares_outstanding", 0)
+    mcap, px = info.get("marketCap"), info.get("currentPrice") or info.get("previousClose")
+    if not _nan(shares_bs):
+        put("sharesOutstanding", shares_bs, "balance sheet")
+    elif mcap and px:
+        put("sharesOutstanding", mcap / px, "market cap / price")
+    eps = price / ttm_pe if price and ttm_pe and ttm_pe > 0 else ref.get("eps")
+    put("trailingEps", eps, "tickertape")
+    put("bookValue", ref.get("bvps"), "tickertape")
+    put("trailingPE", ttm_pe or ref.get("pe"), "tickertape")
+    put("priceToBook", ref.get("pb"), "tickertape")
+    # Beta: Yahoo's figure for Indian stocks is not usable (INFY 0.02, RELIANCE 0.15,
+    # HDFCBANK 0.34 in testing: it is measured against a non-Indian index), and a
+    # beta of 0.2 would put a bank's cost of equity at 8%. Tickertape's beta and one
+    # computed from the local OHLCV cache (2y weekly vs Nifty 500) agree with each
+    # other, so they replace Yahoo's; Yahoo's is kept only when neither exists.
+    yahoo_beta = info.get("beta")
+    new_beta, new_src = ref.get("beta"), "tickertape"
+    if not new_beta:
+        b = valuation_inputs.compute_beta(symbol)
+        if b:
+            new_beta, new_src = b[0], "computed (%dw vs Nifty 500)" % b[1]
+    if new_beta:
+        info["beta"] = new_beta
+        filled["beta"] = new_src + ((" - replaced Yahoo %.2f" % yahoo_beta)
+                                    if isinstance(yahoo_beta, (int, float)) and yahoo_beta == yahoo_beta and yahoo_beta else "")
+    if missing("enterpriseValue") and info.get("marketCap"):
+        debt = safe_get(data.balance_annual, "total_debt", 0)
+        cash = safe_get(data.balance_annual, "cash", 0)
+        put("enterpriseValue", info["marketCap"] + (0 if _nan(debt) else debt)
+            - (0 if _nan(cash) else cash), "market cap + debt - cash")
+    if ref.get("sector"):
+        info["_tt_sector"] = ref["sector"]
+    if filled:
+        print("  Info backfill (Yahoo had no value): %s" % ", ".join(
+            "%s<-%s" % kv for kv in filled.items()))
 
 
 # ── Auto-Fetch: Financial Results Filings (NSE corporate-announcements) ─────
@@ -4596,10 +4723,23 @@ class DeepFundamentalAnalyzer:
         self.cf_q = data.cashflow_quarterly
         self.info = data.info
         self.prices = data.historical_prices
+        self.prices_raw = getattr(data, "historical_prices_raw", None)
         self.results = {}
         self.insights = []       # qualitative insights from NLP
         self.risk_factors = []   # identified risks
         self.moat_signals = []   # competitive advantage signals
+
+    def _net_debt_col(self):
+        """Balance-sheet column for debt and cash: the first of the newest 3 with a cash
+        figure. Column 0 is often a part-filled interim column (cash NaN), which made
+        cash count as zero and understated equity value."""
+        try:
+            for c in range(min(3, self.bal.shape[1])):
+                if not _nan(self._b("cash", c)):
+                    return c
+        except Exception:
+            pass
+        return 0
 
     # ── Shorthand getters ────────────────────────────────────────────────────
     def _i(self, key, col=0):
@@ -4620,14 +4760,38 @@ class DeepFundamentalAnalyzer:
     # ─────────────────────────────────────────────────────────────────────────
     # VALUATION: Discounted Cash Flow (3-Stage)
     # ─────────────────────────────────────────────────────────────────────────
+    def _is_financial(self):
+        """Bank, NBFC or insurer (valued on P/B-ROE), from Yahoo industry / Tickertape sector."""
+        return vm.is_financial(self.info.get("_tt_sector"), self.info.get("industry"))
+
     def dcf_valuation(self):
         """
-        3-stage DCF model:
+        3-stage DCF model (maths in valuation_models.dcf_value):
           Stage 1: High growth (5 years) — based on recent FCF CAGR
           Stage 2: Fade period (5 years) — linear decline to terminal
           Stage 3: Terminal value — perpetuity growth
+
+        Banks, NBFCs and insurers are skipped (free cash flow is not meaningful for
+        a lender; see pb_roe_valuation). The result carries ``confidence``
+        (high / medium / low), the FCF ``basis`` actually used, and an intrinsic
+        value RANGE over WACC +/-1% and terminal growth 3-5%. A low-confidence
+        value is shown but never scored.
         """
         print("  DCF Valuation...")
+
+        if self._is_financial():
+            self.results["dcf"] = {"status": "skipped_financial"}
+            print("    Skipped: lender/insurer — valued on P/B-ROE instead")
+            return
+
+        # Yahoo reports some Indian companies' statements in USD (INFY.NS: financialCurrency
+        # = USD) while the share price is in INR; mixing them gave an intrinsic value of
+        # Rs. 5 against a Rs. 1,128 price. Skip rather than convert with a guessed FX rate.
+        fin_ccy = str(self.info.get("financialCurrency") or "INR").upper()
+        if fin_ccy != "INR":
+            self.results["dcf"] = {"status": "foreign_currency", "currency": fin_ccy}
+            print("    Skipped: statements are in %s, price is in INR" % fin_ccy)
+            return
 
         # Get FCF history
         fcf_values = []
@@ -4643,21 +4807,25 @@ class DeepFundamentalAnalyzer:
 
         # Latest FCF (most recent year)
         fcf_latest = fcf_values[0]
+        fcf_basis = "latest annual FCF"
         if fcf_latest <= 0:
             # Use average of positive FCFs or operating CF
             positive_fcfs = [f for f in fcf_values if f > 0]
             if positive_fcfs:
                 fcf_latest = sum(positive_fcfs) / len(positive_fcfs)
+                fcf_basis = "average of positive years (latest FCF <= 0)"
             else:
                 ocf = safe_get(self.cf, "operating_cf", 0)
                 capex = abs(safe_get(self.cf, "capex", 0))
                 fcf_latest = ocf - capex if not (_nan(ocf) or _nan(capex)) else 0
+                fcf_basis = "operating cash flow - capex (no positive FCF year)"
 
         if fcf_latest <= 0:
             self.results["dcf"] = {"status": "negative_fcf", "fcf_latest": fcf_latest}
             return
 
         # FCF growth rate (historical CAGR)
+        cagr_from_fcf = len(fcf_values) >= 3 and fcf_values[-1] > 0 and fcf_values[0] > 0
         if len(fcf_values) >= 3 and fcf_values[-1] > 0 and fcf_values[0] > 0:
             n_years = len(fcf_values) - 1
             fcf_cagr = (fcf_values[0] / fcf_values[-1]) ** (1 / n_years) - 1
@@ -4672,17 +4840,18 @@ class DeepFundamentalAnalyzer:
                 fcf_cagr = 0.10  # default 10%
 
         # Cap growth assumptions
-        high_growth = min(max(fcf_cagr, 0.05), 0.35)  # 5% to 35%
-        terminal_growth = 0.05  # 5% perpetuity (India nominal GDP)
+        high_growth = min(max(fcf_cagr, vm.HIGH_GROWTH_MIN), vm.HIGH_GROWTH_MAX)  # 5% to 35%
+        cagr_capped = high_growth != fcf_cagr
+        terminal_growth = vm.TERMINAL_GROWTH  # 5% perpetuity (India nominal GDP)
 
-        # Cost of equity (CAPM approximation)
+        # Cost of equity (CAPM). Beta: Tickertape, else computed from the OHLCV
+        # cache, else Yahoo (see _backfill_info); 1.0 only if none exists.
         beta = self.info.get("beta", 1.0) or 1.0
-        risk_free = 0.07   # India 10Y G-Sec yield ~7%
-        market_premium = 0.06  # equity risk premium India
-        cost_of_equity = risk_free + beta * market_premium
+        cost_of_equity = vm.cost_of_equity(beta)
 
-        # WACC estimation
-        total_debt = self._b("total_debt", 0)
+        # WACC estimation (debt and cash from the same, non-empty balance-sheet column)
+        nd_col = self._net_debt_col()
+        total_debt = self._b("total_debt", nd_col)
         equity_val = self.info.get("marketCap", 0)
         if _nan(total_debt):
             total_debt = 0
@@ -4698,39 +4867,11 @@ class DeepFundamentalAnalyzer:
         effective_tax = safe_div(tax_rate_val, pretax, 0.25) if not (_nan(tax_rate_val) or _nan(pretax)) else 0.25
         effective_tax = min(max(effective_tax, 0.15), 0.35)
 
-        total_capital = equity_val + total_debt
-        we = safe_div(equity_val, total_capital, 0.8)
-        wd = safe_div(total_debt, total_capital, 0.2)
-        wacc = we * cost_of_equity + wd * cost_of_debt * (1 - effective_tax)
-        wacc = max(wacc, 0.08)  # Floor at 8%
+        wacc = vm.blended_wacc(cost_of_equity, equity_val, total_debt, cost_of_debt, effective_tax)
 
-        # Stage 1: High growth (years 1-5)
-        stage1_cf = []
-        cf = fcf_latest
-        for yr in range(1, 6):
-            cf *= (1 + high_growth)
-            stage1_cf.append(cf / (1 + wacc) ** yr)
-
-        # Stage 2: Fade (years 6-10) — linear decline from high_growth to terminal
-        stage2_cf = []
-        for yr in range(6, 11):
-            fade_rate = high_growth - (high_growth - terminal_growth) * ((yr - 5) / 5)
-            cf *= (1 + fade_rate)
-            stage2_cf.append(cf / (1 + wacc) ** yr)
-
-        # Stage 3: Terminal value
-        terminal_cf = cf * (1 + terminal_growth)
-        terminal_value = terminal_cf / (wacc - terminal_growth)
-        pv_terminal = terminal_value / (1 + wacc) ** 10
-
-        # Enterprise value
-        ev = sum(stage1_cf) + sum(stage2_cf) + pv_terminal
-
-        # Equity value
-        cash = self._b("cash", 0)
+        cash = self._b("cash", nd_col)
         if _nan(cash):
             cash = 0
-        equity_value = ev - total_debt + cash
 
         # Per share
         shares = self.info.get("sharesOutstanding", 0)
@@ -4738,13 +4879,43 @@ class DeepFundamentalAnalyzer:
             shares_val = self._b("shares_outstanding", 0)
             shares = shares_val if not _nan(shares_val) else 1
 
-        intrinsic_per_share = equity_value / shares if shares > 0 else 0
+        val = vm.dcf_value(fcf_latest, high_growth, terminal_growth, wacc,
+                           total_debt, cash, shares)
+        ev, equity_value = val["ev"], val["equity_value"]
+        intrinsic_per_share = val["per_share"]
+        sens = vm.dcf_sensitivity(fcf_latest, high_growth, terminal_growth, wacc,
+                                  total_debt, cash, shares)
         cmp = self.info.get("currentPrice", self.info.get("previousClose", 0)) or 0
 
         margin_of_safety = safe_div(intrinsic_per_share - cmp, intrinsic_per_share) * 100 if intrinsic_per_share > 0 else 0
 
+        # Confidence: only a DCF built on the latest, positive, real FCF history is
+        # high; substituted FCF is low; a capped growth rate costs one notch.
+        n_positive = sum(1 for f in fcf_values if f > 0)
+        if fcf_basis != "latest annual FCF":
+            confidence = "low"
+        elif cagr_from_fcf and len(fcf_values) >= 3 and n_positive >= 3:
+            confidence = "high"
+        else:
+            confidence = "medium"
+        if cagr_capped and confidence != "low":
+            confidence = "medium" if confidence == "high" else "low"
+        if confidence == "high" and vm.fcf_is_volatile(fcf_values):
+            confidence = "medium"
+        if cmp and not vm.value_plausible(intrinsic_per_share, cmp):
+            confidence = "low"
+            fcf_basis += "; model value is >5x away from price, treat as not meaningful"
+        beta_source = (self.info.get("_filled", {}).get("beta")
+                       or ("yahoo" if self.info.get("beta") else "default 1.0 (no beta found)"))
+
         self.results["dcf"] = {
             "status": "computed",
+            "confidence": confidence,
+            "basis": fcf_basis,
+            "beta_source": beta_source,
+            "intrinsic_low": sens["low"],
+            "intrinsic_high": sens["high"],
+            "sens_cells": sens["cells"],
             "fcf_latest_cr": to_cr(fcf_latest),
             "fcf_cagr_pct": fcf_cagr * 100,
             "high_growth_pct": high_growth * 100,
@@ -4757,20 +4928,21 @@ class DeepFundamentalAnalyzer:
             "intrinsic_per_share": intrinsic_per_share,
             "cmp": cmp,
             "margin_of_safety_pct": margin_of_safety,
-            "pv_stage1_cr": to_cr(sum(stage1_cf)),
-            "pv_stage2_cr": to_cr(sum(stage2_cf)),
-            "pv_terminal_cr": to_cr(pv_terminal),
+            "pv_stage1_cr": to_cr(val["pv_stage1"]),
+            "pv_stage2_cr": to_cr(val["pv_stage2"]),
+            "pv_terminal_cr": to_cr(val["pv_terminal"]),
             "shares": shares,
         }
 
-        # Flag interpretation
-        if margin_of_safety > 30:
-            self.moat_signals.append("DCF suggests %.0f%% margin of safety — significantly undervalued" % margin_of_safety)
-        elif margin_of_safety < -30:
-            self.risk_factors.append("DCF suggests stock is %.0f%% overvalued vs intrinsic value" % abs(margin_of_safety))
+        # Flag interpretation (a low-confidence DCF never raises a flag)
+        if confidence != "low":
+            if margin_of_safety > 30:
+                self.moat_signals.append("DCF suggests %.0f%% margin of safety — significantly undervalued" % margin_of_safety)
+            elif margin_of_safety < -30:
+                self.risk_factors.append("DCF suggests stock is %.0f%% overvalued vs intrinsic value" % abs(margin_of_safety))
 
-        print("    Intrinsic Value: Rs. %.0f | CMP: Rs. %.0f | MoS: %.1f%%" % (
-            intrinsic_per_share, cmp, margin_of_safety))
+        print("    Intrinsic Value: Rs. %.0f | CMP: Rs. %.0f | MoS: %.1f%% | confidence: %s" % (
+            intrinsic_per_share, cmp, margin_of_safety, confidence))
 
     # ─────────────────────────────────────────────────────────────────────────
     # VALUATION: Reverse DCF (What growth is the market pricing in?)
@@ -4791,39 +4963,20 @@ class DeepFundamentalAnalyzer:
             return
 
         market_equity_value = cmp * shares
-        total_debt = self._b("total_debt", 0)
-        cash = self._b("cash", 0)
+        nd_col = self._net_debt_col()
+        total_debt = self._b("total_debt", nd_col)
+        cash = self._b("cash", nd_col)
         if _nan(total_debt): total_debt = 0
         if _nan(cash): cash = 0
         market_ev = market_equity_value + total_debt - cash
 
         wacc = dcf_data["wacc_pct"] / 100
-        terminal_growth = 0.05
+        terminal_growth = dcf_data["terminal_growth_pct"] / 100
 
         # Get latest FCF
         fcf_latest = dcf_data["fcf_latest_cr"] * 1e7  # back to absolute
 
-        # Binary search for implied growth
-        low, high = -0.10, 0.60
-        for _ in range(50):
-            mid = (low + high) / 2
-            # Compute EV at this growth rate
-            cf = fcf_latest
-            pv_sum = 0
-            for yr in range(1, 11):
-                growth = mid - (mid - terminal_growth) * max(0, (yr - 5)) / 5 if yr > 5 else mid
-                cf *= (1 + growth)
-                pv_sum += cf / (1 + wacc) ** yr
-            term_cf = cf * (1 + terminal_growth)
-            term_val = term_cf / (wacc - terminal_growth)
-            pv_sum += term_val / (1 + wacc) ** 10
-
-            if pv_sum < market_ev:
-                low = mid
-            else:
-                high = mid
-
-        implied_growth = (low + high) / 2
+        implied_growth = vm.implied_growth(market_ev, fcf_latest, wacc, terminal_growth)
 
         # Compare with historical growth
         hist_growth = dcf_data["fcf_cagr_pct"] / 100
@@ -4831,12 +4984,15 @@ class DeepFundamentalAnalyzer:
 
         self.results["reverse_dcf"] = {
             "status": "computed",
+            "confidence": dcf_data.get("confidence"),
             "implied_growth_pct": implied_growth * 100,
             "historical_growth_pct": hist_growth * 100,
             "growth_premium_pct": growth_premium * 100,
         }
 
-        if implied_growth > 0.30:
+        if dcf_data.get("confidence") == "low":
+            pass  # built on substituted FCF: shown, never flagged
+        elif implied_growth > 0.30:
             self.risk_factors.append("Market pricing in %.0f%% growth — very aggressive expectation" % (implied_growth * 100))
         elif implied_growth < hist_growth * 0.5:
             self.moat_signals.append("Market pricing in only %.0f%% growth vs %.0f%% historical — potential re-rating candidate" % (
@@ -4848,8 +5004,57 @@ class DeepFundamentalAnalyzer:
     # ─────────────────────────────────────────────────────────────────────────
     # VALUATION: Historical P/E and P/B Bands
     # ─────────────────────────────────────────────────────────────────────────
+    def _historical_pe_points(self):
+        """FY-end P/E points (valuation_models.historical_pe_points); [] if not buildable.
+
+        Uses Yahoo's split-adjusted but NOT dividend-adjusted close when available
+        (``prices_raw``), else the dividend-adjusted close, which biases old P/Es a
+        little low. Share counts come from the balance sheet column within 10 days
+        of each financial year-end, else the diluted average share count.
+        """
+        try:
+            if self.inc is None or self.inc.empty:
+                return []
+            raw = getattr(self, "prices_raw", None)
+            px = raw if raw is not None and not raw.empty else self.prices
+            if px is None or px.empty or "Close" not in px.columns:
+                return []
+            close = px["Close"].copy()
+            if getattr(close.index, "tz", None) is not None:
+                close.index = close.index.tz_localize(None)
+            splits = px["Stock Splits"].copy() if "Stock Splits" in px.columns else pd.Series(dtype=float)
+            if getattr(splits.index, "tz", None) is not None:
+                splits.index = splits.index.tz_localize(None)
+            fy, ni, shares = [], [], []
+            for c in range(self.inc.shape[1]):
+                try:
+                    d = pd.Timestamp(self.inc.columns[c])
+                except Exception:
+                    continue
+                if pd.isna(d):
+                    continue
+                s = float("nan")
+                if self.bal is not None and not self.bal.empty:
+                    for bc in range(self.bal.shape[1]):
+                        try:
+                            if abs((pd.Timestamp(self.bal.columns[bc]) - d).days) <= 10:
+                                s = safe_get(self.bal, "shares_outstanding", bc)
+                                break
+                        except Exception:
+                            continue
+                if _nan(s):
+                    s = self._i("diluted_shares", c)
+                fy.append(d)
+                ni.append(self._i("net_income", c))
+                shares.append(s)
+            return vm.historical_pe_points(fy, ni, shares, close, splits)
+        except Exception:
+            return []
+
     def valuation_bands(self):
-        """10-year historical P/E and P/B bands to assess relative valuation."""
+        """Historical P/E band from financial-year-end points, plus P/B, EV/EBITDA and
+        the 52-week position. The old band divided the 5-year price high/low/average
+        by TODAY's EPS, which is only a rescaled price range; it is gone."""
         print("  Valuation Bands...")
 
         if self.prices is None or self.prices.empty:
@@ -4862,10 +5067,10 @@ class DeepFundamentalAnalyzer:
         pb = self.info.get("priceToBook", float("nan"))
         ev_ebitda = self.info.get("enterpriseToEbitda", float("nan"))
 
-        # Historical PE approximation from price history + EPS
+        # Historical P/E from financial-year-end points (split-safe)
         eps_trailing = self.info.get("trailingEps", 0) or 0
 
-        # Get 5-year price stats for band analysis
+        # 5-year price stats (kept for the report)
         prices_5y = self.prices.tail(252 * 5) if len(self.prices) > 252 * 5 else self.prices
         price_high_5y = prices_5y["High"].max() if "High" in prices_5y.columns else float("nan")
         price_low_5y = prices_5y["Low"].min() if "Low" in prices_5y.columns else float("nan")
@@ -4873,14 +5078,17 @@ class DeepFundamentalAnalyzer:
 
         cmp = self.info.get("currentPrice", self.info.get("previousClose", 0)) or 0
 
-        # PE band estimation
-        pe_high = safe_div(price_high_5y, eps_trailing) if eps_trailing > 0 else float("nan")
-        pe_low = safe_div(price_low_5y, eps_trailing) if eps_trailing > 0 else float("nan")
-        pe_avg = safe_div(price_avg_5y, eps_trailing) if eps_trailing > 0 else float("nan")
+        pe_points = self._historical_pe_points()
+        pe_vals = [p["pe"] for p in pe_points]
+        if len(pe_vals) >= 3:
+            pe_high, pe_low = max(pe_vals), min(pe_vals)
+            pe_avg = sum(pe_vals) / len(pe_vals)
+        else:
+            pe_high = pe_low = pe_avg = float("nan")
 
-        # Where does current PE sit in the band (percentile)
-        if not (_nan(pe_trailing) or _nan(pe_low) or _nan(pe_high)) and pe_high > pe_low:
-            pe_percentile = (pe_trailing - pe_low) / (pe_high - pe_low) * 100
+        # Rank of today's P/E among those years (0% = cheapest, 100% = dearest)
+        if len(pe_vals) >= 3 and not _nan(pe_trailing):
+            pe_percentile = sum(1 for v in pe_vals if v <= pe_trailing) / len(pe_vals) * 100
         else:
             pe_percentile = float("nan")
 
@@ -4902,6 +5110,12 @@ class DeepFundamentalAnalyzer:
             "pe_low_5y": pe_low,
             "pe_avg_5y": pe_avg,
             "pe_percentile": pe_percentile,
+            "pe_n": len(pe_vals),
+            "pe_points": [(p["date"].strftime("%b-%Y"), p["pe"]) for p in pe_points],
+            "pe_method": ("FY-end P/E, %d year(s): market cap / net income, split-safe" % len(pe_vals)
+                          if len(pe_vals) >= 3 else
+                          "not computed: only %d usable FY-end point(s), 3 needed%s" % (
+                              len(pe_vals), " (price history too short)" if len(self.prices) < 250 else "")),
             "price_high_5y": price_high_5y,
             "price_low_5y": price_low_5y,
             "cmp": cmp,
@@ -4914,15 +5128,146 @@ class DeepFundamentalAnalyzer:
         # Interpretation
         if not _nan(pe_percentile):
             if pe_percentile > 85:
-                self.risk_factors.append("PE at %.0f percentile of 5Y band — near historical highs" % pe_percentile)
+                self.risk_factors.append("PE at %.0f percentile of its %d FY-end history — near historical highs" % (pe_percentile, len(pe_vals)))
             elif pe_percentile < 20:
-                self.moat_signals.append("PE at %.0f percentile of 5Y band — near historical lows" % pe_percentile)
+                self.moat_signals.append("PE at %.0f percentile of its %d FY-end history — near historical lows" % (pe_percentile, len(pe_vals)))
 
         print("    PE: %.1f (Fwd: %.1f) | P/B: %.1f | EV/EBITDA: %.1f" % (
             pe_trailing if not _nan(pe_trailing) else 0,
             pe_forward if not _nan(pe_forward) else 0,
             pb if not _nan(pb) else 0,
             ev_ebitda if not _nan(ev_ebitda) else 0))
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # VALUATION: P/B-ROE for banks, NBFCs and insurers
+    # ─────────────────────────────────────────────────────────────────────────
+    def pb_roe_valuation(self):
+        """Fair value of a lender or insurer: justified P/B x book value per share.
+
+        justified P/B = (ROE - g) / (CoE - g) (valuation_models.pb_roe_value). ROE is
+        the mean of up to 3 financial years (net income / average equity); CoE is
+        CAPM floored at vm.MIN_COE (10%) because a bank's raw beta is often 0.1-0.3;
+        g is 5%. The range is CoE +/-1%. Companies that are not lenders get
+        status 'not_applicable' (they are valued by the DCF).
+        """
+        print("  P/B-ROE Valuation...")
+        if not self._is_financial():
+            self.results["pb_roe"] = {"status": "not_applicable"}
+            print("    Not a lender/insurer — DCF applies")
+            return
+
+        shares = self.info.get("sharesOutstanding") or self._b("shares_outstanding", 0)
+        bvps = self.info.get("bookValue")
+        if not bvps:
+            eq = self._b("equity", 0)
+            bvps = eq / shares if not _nan(eq) and shares and not _nan(shares) else None
+        roes = []
+        for col in range(min(3, self.inc.shape[1] if self.inc is not None else 0)):
+            ni = self._i("net_income", col)
+            eq0, eq1 = self._b("equity", col), self._b("equity", col + 1)
+            if _nan(ni):
+                continue
+            base = (eq0 + eq1) / 2 if not (_nan(eq0) or _nan(eq1)) else eq0
+            if not _nan(base) and base > 0:
+                roes.append(ni / base)
+        if not roes or not bvps:
+            self.results["pb_roe"] = {"status": "insufficient_data"}
+            print("    Insufficient data (need book value and at least one year of ROE)")
+            return
+
+        roe = sum(roes) / len(roes)
+        beta = self.info.get("beta", 1.0) or 1.0
+        coe_raw = vm.cost_of_equity(beta)
+        coe = max(coe_raw, vm.MIN_COE)
+        res = vm.pb_roe_value(bvps, roe, coe)
+        cmp = self.info.get("currentPrice", self.info.get("previousClose", 0)) or 0
+        if res["fair_value"] is None:
+            self.results["pb_roe"] = {"status": "not_meaningful", "roe_pct": roe * 100,
+                                     "coe_pct": coe * 100,
+                                     "reason": "ROE is not positive or CoE - g is under 2%"}
+            print("    Not meaningful: ROE %.1f%%, CoE %.1f%%" % (roe * 100, coe * 100))
+            return
+
+        fv = res["fair_value"]
+        mos = safe_div(fv - cmp, fv) * 100 if fv > 0 else 0
+        pb_conf = "medium" if (not cmp or vm.value_plausible(fv, cmp)) else "low"
+        beta_source = (self.info.get("_filled", {}).get("beta")
+                       or ("yahoo" if self.info.get("beta") else "default 1.0 (no beta found)"))
+        self.results["pb_roe"] = {
+            "status": "computed",
+            "confidence": pb_conf,
+            "bvps": bvps, "roe_pct": roe * 100, "roe_years": len(roes),
+            "coe_pct": coe * 100, "coe_floored": coe > coe_raw,
+            "growth_pct": vm.TERMINAL_GROWTH * 100,
+            "beta": beta, "beta_source": beta_source,
+            "justified_pb": res["justified_pb"],
+            "current_pb": cmp / bvps if bvps else float("nan"),
+            "fair_value": fv, "fair_low": res["low"], "fair_high": res["high"],
+            "cmp": cmp, "margin_of_safety_pct": mos,
+        }
+        if pb_conf == "low":
+            pass  # model value is >5x from price: shown, but raises no flag
+        elif mos > 30:
+            self.moat_signals.append("P/B-ROE suggests %.0f%% margin of safety — trades below justified P/B" % mos)
+        elif mos < -30:
+            self.risk_factors.append("P/B-ROE suggests stock is %.0f%% above justified value" % abs(mos))
+        print("    Fair Value: Rs. %.0f (range %.0f-%.0f) | CMP: Rs. %.0f | MoS: %.1f%% | ROE %.1f%% CoE %.1f%%" % (
+            fv, res["low"] or fv, res["high"] or fv, cmp, mos, roe * 100, coe * 100))
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # VALUATION: Forward P/E with its basis stated
+    # ─────────────────────────────────────────────────────────────────────────
+    def forward_pe_view(self):
+        """Forward P/E, always labelled with where it came from.
+
+        * consensus      Yahoo forward P/E backed by 3 or more analysts
+        * thin consensus Yahoo forward P/E backed by 1-2 analysts (or an unknown count)
+        * model estimate trailing EPS x (1 + g), g the LOWER of the 3-year profit CAGR
+                         and last year's profit growth, clamped to [-20%, +25%].
+                         It is a projection of the past, NOT a forecast or consensus.
+        The model P/E is also kept next to a consensus one so the two can be compared.
+        Must run after revenue_margin_analysis (needs the profit CAGR).
+        """
+        print("  Forward P/E...")
+        cmp = self.info.get("currentPrice", self.info.get("previousClose", 0)) or 0
+        eps_ttm = self.info.get("trailingEps") or 0
+        n = self.info.get("numberOfAnalystOpinions")
+        n = int(n) if isinstance(n, (int, float)) and n == n else 0
+        y_pe, y_eps = self.info.get("forwardPE"), self.info.get("forwardEps")
+        consensus_pe = float(y_pe) if isinstance(y_pe, (int, float)) and y_pe == y_pe and y_pe > 0 else None
+        consensus_eps = float(y_eps) if isinstance(y_eps, (int, float)) and y_eps == y_eps and y_eps > 0 else None
+        if consensus_pe is None and consensus_eps and cmp:
+            consensus_pe = cmp / consensus_eps
+
+        g_cagr = self.results.get("revenue_margins", {}).get("pat_cagr_3y_pct")
+        g_cagr = g_cagr / 100 if isinstance(g_cagr, (int, float)) and g_cagr == g_cagr else None
+        ni0, ni1 = self._i("net_income", 0), self._i("net_income", 1)
+        g_yoy = ni0 / ni1 - 1 if not (_nan(ni0) or _nan(ni1)) and ni1 > 0 else None
+        est = vm.forward_eps(eps_ttm, [g_cagr, g_yoy])
+        model_pe = cmp / est["eps"] if est and cmp else None
+
+        out = {"status": "computed", "analysts": n, "consensus_pe": consensus_pe,
+               "consensus_eps": consensus_eps, "eps_ttm": eps_ttm or None,
+               "model_pe": model_pe, "model_eps": est["eps"] if est else None,
+               "model_growth_pct": est["growth"] * 100 if est else None}
+        if consensus_pe and n >= 3:
+            out.update(value=consensus_pe, kind="consensus",
+                       source="consensus (%d analysts)" % n)
+        elif consensus_pe:
+            out.update(value=consensus_pe, kind="thin consensus",
+                       source=("thin consensus (%d analyst%s)" % (n, "" if n == 1 else "s")) if n
+                       else "Yahoo forward P/E (analyst count not given)")
+        elif model_pe:
+            out.update(value=model_pe, kind="model",
+                       source="model estimate: trailing EPS x (1 %+.0f%%) — not consensus"
+                       % (est["growth"] * 100))
+        else:
+            out.update(status="unavailable", value=None, kind="none",
+                       source="n/a",
+                       reason="no consensus, and trailing EPS or growth history not usable")
+        self.results["forward_pe"] = out
+        print("    Forward P/E: %s (%s)" % (
+            "%.1f" % out["value"] if out.get("value") else "n/a", out["source"]))
 
     # ─────────────────────────────────────────────────────────────────────────
     # QUALITY: Capital Allocation & ROCE Analysis
@@ -6008,14 +6353,21 @@ class DeepFundamentalAnalyzer:
 
         scores = {}
 
-        # 1. Valuation (25%) — from DCF margin of safety + PE band position
+        # 1. Valuation (25%) — margin of safety + P/E-history position.
+        # Margin of safety comes from the DCF (only when its confidence is not low)
+        # or, for banks/NBFCs/insurers, from the P/B-ROE value. Neither -> neutral.
         dcf = self.results.get("dcf", {})
-        mos = dcf.get("margin_of_safety_pct", 0)
+        pbr = self.results.get("pb_roe", {})
+        mos, mos_ok = 0, False
+        if dcf.get("status") == "computed" and dcf.get("confidence") != "low":
+            mos, mos_ok = dcf.get("margin_of_safety_pct", 0), True
+        elif pbr.get("status") == "computed" and pbr.get("confidence") != "low":
+            mos, mos_ok = pbr.get("margin_of_safety_pct", 0), True
         vb = self.results.get("valuation_bands", {})
         pe_pctile = vb.get("pe_percentile", 50)
 
         val_score = 50  # neutral default
-        if dcf.get("status") == "computed":
+        if mos_ok:
             if mos > 40: val_score = 90
             elif mos > 20: val_score = 75
             elif mos > 0: val_score = 60
@@ -6877,8 +7229,10 @@ class DeepFundamentalAnalyzer:
         self.dcf_valuation()
         self.reverse_dcf()
         self.valuation_bands()
+        self.pb_roe_valuation()
         self.capital_allocation_analysis()
         self.revenue_margin_analysis()
+        self.forward_pe_view()
         self.working_capital_efficiency()
         self.earnings_quality_analysis()
         self.debt_stress_test()
@@ -7525,7 +7879,7 @@ class ForensicReport(FPDF):
 
     def add_llm_executive_summary(self):
         """LLM-generated narrative connecting forensic indicators. Skipped if unavailable."""
-        llm_data = getattr(self.d, "llm_executive_summary", None)
+        llm_data = getattr(self.data, "llm_executive_summary", None)
         if not llm_data:
             return
 
@@ -8387,10 +8741,15 @@ class ForensicReport(FPDF):
         pb = info.get("priceToBook", 0)
         ev_ebitda = info.get("enterpriseToEbitda", 0)
         fwd_pe = info.get("forwardPE", 0)
+        fwd_src = ""
+        if hasattr(self, "deep_analyzer") and self.deep_analyzer:
+            fp = self.deep_analyzer.results.get("forward_pe", {})
+            if fp.get("value"):
+                fwd_pe, fwd_src = fp["value"], " [%s]" % fp["source"]
         cmp = info.get("currentPrice", 0)
         self._metric("Current Price", "Rs. %.2f" % cmp if cmp else "N/A")
         self._metric("Trailing P/E", "%.1f" % pe if pe else "N/A")
-        self._metric("Forward P/E", "%.1f" % fwd_pe if fwd_pe else "N/A")
+        self._metric("Forward P/E", ("%.1f%s" % (fwd_pe, fwd_src)) if fwd_pe else "N/A")
         self._metric("P/B Ratio", "%.1f" % pb if pb else "N/A")
         self._metric("EV/EBITDA", "%.1f" % ev_ebitda if ev_ebitda else "N/A")
 
@@ -8398,11 +8757,19 @@ class ForensicReport(FPDF):
         if hasattr(self, "deep_analyzer") and self.deep_analyzer:
             da = self.deep_analyzer.results
             dcf = da.get("dcf", {})
-            if dcf and dcf.get("intrinsic_value"):
-                iv = dcf["intrinsic_value"]
+            if dcf and dcf.get("status") == "computed":
+                iv = dcf["intrinsic_per_share"]
                 upside = ((iv - cmp) / cmp * 100) if cmp else 0
-                self._metric("DCF Intrinsic Value", "Rs. %.0f (%.0f%% %s)" % (
-                    iv, abs(upside), "upside" if upside > 0 else "downside"),
+                self._metric("DCF Intrinsic Value", "Rs. %.0f-%.0f (mid %.0f, %.0f%% %s, %s confidence)" % (
+                    dcf["intrinsic_low"], dcf["intrinsic_high"], iv, abs(upside),
+                    "upside" if upside > 0 else "downside", dcf["confidence"]),
+                    C_GREEN if upside > 20 else C_RED if upside < -20 else C_YELLOW)
+            pbr = da.get("pb_roe", {})
+            if pbr and pbr.get("status") == "computed":
+                fv = pbr["fair_value"]
+                upside = ((fv - cmp) / cmp * 100) if cmp else 0
+                self._metric("P/B-ROE Fair Value", "Rs. %.0f (%.0f%% %s)" % (
+                    fv, abs(upside), "upside" if upside > 0 else "downside"),
                     C_GREEN if upside > 20 else C_RED if upside < -20 else C_YELLOW)
             graham = da.get("graham_magic", {})
             if graham and graham.get("graham_number"):
@@ -8487,8 +8854,8 @@ class ForensicReport(FPDF):
             ds = self.deep_analyzer.results.get("deep_score", {})
             if ds:
                 self.ln(2)
-                self._metric("Deep Fundamental Score", "%.0f / 100" % ds.get("total_score", 0))
-                sub = ds.get("sub_scores", {})
+                self._metric("Deep Fundamental Score", "%.0f / 100" % ds.get("final_score", 0))
+                sub = ds.get("component_scores", {})
                 if sub:
                     for k, v in sub.items():
                         self._metric("  " + k.replace("_", " ").title(), "%.0f" % v)
@@ -8598,6 +8965,7 @@ class ForensicReport(FPDF):
         # Phase 5: Deep Fundamental Analysis
         if hasattr(self, "deep_analyzer") and self.deep_analyzer:
             self.add_deep_dcf_section()
+            self.add_deep_pb_roe_section()
             self.add_deep_valuation_bands_section()
             self.add_deep_capital_allocation_section()
             self.add_deep_earnings_quality_section()
@@ -8666,6 +9034,9 @@ class ForensicReport(FPDF):
             ["Equity Value", "Rs. %.0f Cr" % dr["equity_value_cr"]],
             ["", ""],
             ["Intrinsic Value / Share", "Rs. %.0f" % dr["intrinsic_per_share"]],
+            ["Intrinsic Range (WACC +/-1%, g 3-5%)", "Rs. %.0f - %.0f" % (dr["intrinsic_low"], dr["intrinsic_high"])],
+            ["Confidence", "%s (FCF basis: %s)" % (dr["confidence"].upper(), dr["basis"])],
+            ["Beta source", str(dr.get("beta_source", "n/a"))],
             ["Current Market Price", "Rs. %.0f" % dr["cmp"]],
             ["Margin of Safety", "%.1f%%" % dr["margin_of_safety_pct"]],
         ]
@@ -8674,12 +9045,55 @@ class ForensicReport(FPDF):
         # Interpretation
         mos = dr["margin_of_safety_pct"]
         self.ln(3)
-        if mos > 20:
+        if dr["confidence"] == "low":
+            self._metric("Verdict", "LOW CONFIDENCE - shown for reference only, not scored", C_YELLOW)
+        elif mos > 20:
             self._metric("Verdict", "UNDERVALUED (%.0f%% upside to intrinsic)" % mos, C_GREEN)
         elif mos > -10:
             self._metric("Verdict", "FAIRLY VALUED", C_YELLOW)
         else:
             self._metric("Verdict", "OVERVALUED (%.0f%% above intrinsic)" % abs(mos), C_RED)
+
+    def add_deep_pb_roe_section(self):
+        """P/B-ROE fair value page for banks, NBFCs and insurers."""
+        pr = self.deep_analyzer.results.get("pb_roe", {})
+        if pr.get("status") != "computed":
+            return
+        self._check_page_break(80)
+        self._section("P/B-ROE VALUATION (Banks, NBFCs, Insurers)")
+        self._intro(
+            "What it is: A lender's cash flow is its loan book, so a DCF is meaningless. "
+            "Fair P/B = (ROE - g) / (Cost of Equity - g): a bank earning more than its cost "
+            "of equity deserves to trade above book value, one earning less deserves a discount. "
+            "Fair value = fair P/B x book value per share."
+        )
+        self.set_font("Calibri", "", 9)
+        rows = [
+            ["Book Value / Share", "Rs. %.0f" % pr["bvps"]],
+            ["ROE (avg of %d yr)" % pr["roe_years"], "%.1f%%" % pr["roe_pct"]],
+            ["Cost of Equity (CAPM%s)" % (", floored at %.0f%%" % (vm.MIN_COE * 100) if pr.get("coe_floored") else ""), "%.1f%%" % pr["coe_pct"]],
+            ["Beta (%s)" % pr["beta_source"], "%.2f" % pr["beta"]],
+            ["Long-term Growth (g)", "%.1f%%" % pr["growth_pct"]],
+            ["", ""],
+            ["Fair P/B", "%.2f" % pr["justified_pb"]],
+            ["Current P/B", "%.2f" % pr["current_pb"] if not _nan(pr["current_pb"]) else "N/A"],
+            ["Fair Value / Share", "Rs. %.0f" % pr["fair_value"]],
+            ["Range (CoE +/-1%)", "Rs. %.0f - %.0f" % (pr["fair_low"] or pr["fair_value"], pr["fair_high"] or pr["fair_value"])],
+            ["Current Market Price", "Rs. %.0f" % pr["cmp"]],
+            ["Margin of Safety", "%.1f%%" % pr["margin_of_safety_pct"]],
+            ["Confidence", pr.get("confidence", "medium").upper() + (" (model value >5x from price)" if pr.get("confidence") == "low" else "")],
+        ]
+        self._table(["Parameter", "Value"], rows, col_widths=[100, 80])
+        mos = pr["margin_of_safety_pct"]
+        self.ln(3)
+        if pr.get("confidence") == "low":
+            self._metric("Verdict", "LOW CONFIDENCE - shown for reference only, not scored", C_YELLOW)
+        elif mos > 20:
+            self._metric("Verdict", "UNDERVALUED (%.0f%% upside to fair value)" % mos, C_GREEN)
+        elif mos > -10:
+            self._metric("Verdict", "FAIRLY VALUED", C_YELLOW)
+        else:
+            self._metric("Verdict", "OVERVALUED (%.0f%% above fair value)" % abs(mos), C_RED)
 
     def add_deep_valuation_bands_section(self):
         """Valuation bands and relative valuation."""
@@ -8689,21 +9103,29 @@ class ForensicReport(FPDF):
         self._check_page_break(80)
         self._section("VALUATION BANDS & RELATIVE METRICS")
         self._intro(
-            "What it is: Where today's PE sits inside its own 5-year high-low band. "
-            "A percentile near 0% = historically cheap; near 100% = historically expensive."
+            "What it is: Where today's P/E sits among this company's own P/E at each "
+            "financial year-end (market cap / net income, split-adjusted). A percentile near "
+            "0% = historically cheap; near 100% = historically expensive. Needs 3+ usable years; "
+            "otherwise shown as N/A rather than guessed."
         )
         self.set_font("Calibri", "", 9)
+        fp = self.deep_analyzer.results.get("forward_pe", {})
+        fwd_row = ["Forward P/E", ("%.1f  [%s]" % (fp["value"], fp["source"])) if fp.get("value") else "N/A"]
+
+        def _n(key, f="%.1f"):
+            v = vb.get(key)
+            return f % v if isinstance(v, (int, float)) and not _nan(v) else "N/A"
 
         rows = [
             ["Trailing P/E", fmt_num(vb.get("pe_trailing", 0), 1)],
-            ["Forward P/E", fmt_num(vb.get("pe_forward", 0), 1)],
+            fwd_row,
             ["P/B Ratio", fmt_num(vb.get("pb_ratio", 0), 1)],
             ["EV/EBITDA", fmt_num(vb.get("ev_ebitda", 0), 1)],
             ["", ""],
-            ["5Y PE High (approx)", fmt_num(vb.get("pe_high_5y", 0), 1)],
-            ["5Y PE Low (approx)", fmt_num(vb.get("pe_low_5y", 0), 1)],
-            ["5Y PE Average", fmt_num(vb.get("pe_avg_5y", 0), 1)],
-            ["PE Percentile (5Y band)", fmt_num(vb.get("pe_percentile", 0), 0) + "%"],
+            ["P/E High (FY-end, %d yr)" % vb.get("pe_n", 0), _n("pe_high_5y")],
+            ["P/E Low (FY-end)", _n("pe_low_5y")],
+            ["P/E Average (FY-end)", _n("pe_avg_5y")],
+            ["P/E Percentile", _n("pe_percentile", "%.0f%%")],
             ["", ""],
             ["52W High", "Rs. %.0f" % vb.get("high_52w", 0) if not _nan(vb.get("high_52w", 0)) else "N/A"],
             ["52W Low", "Rs. %.0f" % vb.get("low_52w", 0) if not _nan(vb.get("low_52w", 0)) else "N/A"],

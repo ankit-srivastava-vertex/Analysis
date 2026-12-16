@@ -11,7 +11,7 @@ sequence, consolidates their sheets into one unified Excel workbook
 WORKFLOW
 --------
 1. Parse CLI args (--no-email).
-2. Run 9 scenarios in order:
+2. Run 10 scenarios in order:
 
    1. portfolio_tracker    → P&L, sector exposure, concentration
    2. position_health      → DMA/RSI/drawdown technical scan
@@ -28,6 +28,9 @@ WORKFLOW
    8. events_calendar      → owned-name corp events (NSE)
    9. premarket_dashboard  → global cues, FX/commodities, NIFTY 500
                              breadth + 6-month chart
+  10. valuation_screen     → fair / intrinsic value (DCF, or P/B-ROE for
+                             banks/NBFCs/insurers) and forward P/E with its
+                             source, per holding (valuation_screen.py)
 
    Each scenario is wrapped in try/except — a single failure does not
    abort the pipeline; failures are reported in the email body + summary.
@@ -146,6 +149,11 @@ def run_mf_overlap():
     return mf_run().get("sheets", {})
 
 
+def run_valuation():
+    from valuation_screen import run as v_run
+    return v_run().get("sheets", {})
+
+
 # ─── Unified Excel builder ─────────────────────────────────────
 
 def build_unified_excel(all_sheets: dict, output_path: Path):
@@ -179,24 +187,26 @@ def main():
     errors: list = []
 
     runners = [
-        ("portfolio_tracker",   "1/9: Portfolio Tracker (P&L, exposure, concentration)",
+        ("portfolio_tracker",   "1/10: Portfolio Tracker (P&L, exposure, concentration)",
          run_portfolio_tracker),
-        ("position_health",     "2/9: Position Health (technical scan)",
+        ("position_health",     "2/10: Position Health (technical scan)",
          run_position_health),
-        ("sl_target",           "3/9: Stop-Loss / Target Monitor",
+        ("sl_target",           "3/10: Stop-Loss / Target Monitor",
          run_sl_target),
-        ("risk_metrics",        "4/9: Risk Metrics (beta, VaR, Sharpe, MDD)",
+        ("risk_metrics",        "4/10: Risk Metrics (beta, VaR, Sharpe, MDD)",
          run_risk_metrics),
-        ("correlation_clusters","5/9: Correlation & Cluster Concentration",
+        ("correlation_clusters","5/10: Correlation & Cluster Concentration",
          run_correlation_clusters),
-        ("pledge_promoter",     "6/9: Pledge & Promoter Holding Scan",
+        ("pledge_promoter",     "6/10: Pledge & Promoter Holding Scan",
          run_pledge_promoter),
-        ("mf_overlap",          "7/9: Mutual-Fund Overlap (crowding)",
+        ("mf_overlap",          "7/10: Mutual-Fund Overlap (crowding)",
          run_mf_overlap),
-        ("events_calendar",     "8/9: Events Calendar (owned-name corp events)",
+        ("events_calendar",     "8/10: Events Calendar (owned-name corp events)",
          run_events_calendar),
-        ("premarket",           "9/9: Pre-Market Dashboard (global cues + breadth)",
+        ("premarket",           "9/10: Pre-Market Dashboard (global cues + breadth)",
          run_premarket),
+        ("valuation",           "10/10: Valuation (fair value, intrinsic value, forward P/E)",
+         run_valuation),
     ]
 
     for name, label, fn in runners:

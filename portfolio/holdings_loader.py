@@ -85,22 +85,45 @@ GROWW_FILE = "Stocks_Holdings_Statement.xlsx"
 
 # ─────────────────────────── NSE master cache ───────────────────────────────
 
-def _fetch_nse_csv(url: str, cache_name: str) -> pd.DataFrame:
-    """Download NSE EQUITY_L / SME_EQUITY_L csv with weekly cache."""
+def _fetch_nse_csv(url: str, cache_name: str, min_rows: int = 1) -> pd.DataFrame:
+    """Download NSE EQUITY_L / SME_EQUITY_L csv with weekly cache.
+
+    A response (or cached file) shorter than ``min_rows`` is treated as truncated
+    and skipped: NSE once returned a 6-line SME master that was cached and then
+    left every SME ISIN unresolved. Fallbacks, in order: a stale cache, then the
+    copy in data/index_engine/.
+    """
+    def _usable(df):
+        return df is not None and len(df) >= min_rows
+
     cache_path = CACHE_DIR / cache_name
     if cache_path.exists() and (time.time() - cache_path.stat().st_mtime) < NSE_MASTER_TTL:
-        return pd.read_csv(cache_path)
+        cached = pd.read_csv(cache_path)
+        if _usable(cached):
+            return cached
+        print(f"  [holdings_loader] cached {cache_name} has {len(cached)} rows; refetching")
+    err = None
     try:
         r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
         r.raise_for_status()
-        cache_path.write_bytes(r.content)
-        return pd.read_csv(io.BytesIO(r.content))
+        fresh = pd.read_csv(io.BytesIO(r.content))
+        if _usable(fresh):
+            cache_path.write_bytes(r.content)
+            return fresh
+        err = f"only {len(fresh)} rows returned"
     except Exception as e:
-        if cache_path.exists():
-            print(f"  [holdings_loader] NSE fetch failed ({e}); using stale cache")
-            return pd.read_csv(cache_path)
-        print(f"  [holdings_loader] NSE fetch failed ({e}); ISIN resolution disabled")
-        return pd.DataFrame()
+        err = str(e)
+    for label, path in (("stale cache", cache_path),
+                        ("data/index_engine copy", PROJECT_ROOT / "data" / "index_engine" / cache_name)):
+        try:
+            fallback = pd.read_csv(path)
+        except Exception:
+            continue
+        if _usable(fallback):
+            print(f"  [holdings_loader] NSE fetch failed ({err}); using {label}")
+            return fallback
+    print(f"  [holdings_loader] NSE fetch failed ({err}); ISIN resolution disabled")
+    return pd.DataFrame()
 
 
 _isin_map: Optional[dict] = None
@@ -112,11 +135,11 @@ def _isin_to_symbol_map() -> dict:
     if _isin_map is not None:
         return _isin_map
     out: dict = {}
-    for url, name, default_series in [
-        (NSE_EQ_URL, "EQUITY_L.csv", "EQ"),
-        (NSE_SME_URL, "SME_EQUITY_L.csv", "SM"),
+    for url, name, default_series, min_rows in [
+        (NSE_EQ_URL, "EQUITY_L.csv", "EQ", 1000),
+        (NSE_SME_URL, "SME_EQUITY_L.csv", "SM", 100),
     ]:
-        df = _fetch_nse_csv(url, name)
+        df = _fetch_nse_csv(url, name, min_rows)
         if df.empty:
             continue
         df.columns = [c.strip().upper() for c in df.columns]
