@@ -58,6 +58,7 @@ All three are abstracted behind `../data_provider.py`.
 | `GET /api/symbols` | Full NSE symbol list |
 | `GET /api/search?q=REL` | Symbol prefix search |
 | `GET /api/historical?symbol=&interval=&days=` | OHLCV candles |
+| `GET /api/insider?symbol=` | Insider trades (NSE + BSE) for the Insider indicator |
 | `GET /api/quote?symbol=` | Live LTP / OHLC |
 | `GET /api/ticks` | Batched live ticks (1s poll, populated by Angel WS) |
 | `POST /api/subscribe` / `unsubscribe` | Manage WS subscriptions |
@@ -72,7 +73,8 @@ All three are abstracted behind `../data_provider.py`.
 - **Timeframes:** 30m, 1h, 1d, 1w, 1mo. View ranges 1M – 10Y.
 - **Indicators:** SmartVPSG (gap/volume markers, 52w stats, R.Vol, optional
   Volume Profile), SupResEPS (MAs 10/20/50/200 + pivots), RSI, MACD, Relative
-  Strength vs 9 benchmark indices.
+  Strength vs 9 benchmark indices, Insider (NSE + BSE insider buys / sells /
+  pledges on the trade date).
 - **Drawings:** 14 TradingView-style tools (trendline, ray, horizontal,
   vertical, parallel channel, rectangle, price/date/date+price ranges, text,
   comment, fib retracement, fib extension). Stable IDs, alert-referenceable.
@@ -123,6 +125,36 @@ analysis.
 If a chart stays empty, check the server log for Angel's `Access denied
 because of exceeding access rate`; it is a temporary throttle and the chart
 loads once it clears.
+
+## Insider indicator
+
+Enable **Insider** in the indicator menu (right-click for settings). Arrows sit
+on the **trade date**: green up = insider buy, red down = insider sell, amber
+square = pledge / revoke / invoke. A number after `I` is how many trades fall on
+that bar. Hover for person, category, mode, shares, rupee value, price and %
+of prior holding. Works on daily, weekly and monthly charts.
+
+Settings (saved as `insiderOpts`): buys / sells / pledges; trade type (market
+only by default; ESOP / allotment and off-market / gift / inter-se are opt-in);
+who (promoters and directors / KMP by default; designated persons, relatives
+and trusts are opt-in); minimum value in rupees. Changing them re-filters locally
+and never refetches.
+
+Data (`insider.py`): NSE PIT Form C (via `BulkBlock.InsiderTrades`) plus BSE
+Reg 7(2) disclosures, merged into `.cache/insider/trades.csv`. A trade filed with
+both exchanges is stored once (source `NSE+BSE`). BSE is the only source for
+BSE-only companies.
+
+- Sync runs in a background thread 20 s after boot, then every 6 h. First run
+  backfills `INSIDER_NSE_BACKFILL_DAYS` (default 180) of NSE filings.
+- A BSE-listed symbol's own history (`INSIDER_BSE_HISTORY_DAYS`, default 1825)
+  is fetched in the background the first time you open it, so its first load can
+  be incomplete for a few seconds; the chart asks again and fills in.
+- BSE caps each query at 25 rows (long ranges are split) and "all companies for
+  a date range" is unreliable, so history is pulled per company.
+- Status and last errors are in `GET /api/health` under `insider`.
+- Filings arrive up to 2 working days after the trade. NSE Reg 29 (SAST) rows
+  are not included.
 
 ## State persistence
 

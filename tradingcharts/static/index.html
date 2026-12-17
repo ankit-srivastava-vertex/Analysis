@@ -21,6 +21,7 @@
         'chartTheme',
         'smartVPSGOpts',
         'ehlersOpts',
+        'insiderOpts',
         'chartSync',
     ];
     // 1) Synchronous hydrate (blocks parser briefly; localhost <1ms typical).
@@ -1107,6 +1108,11 @@ body {
         <span class="indi-name">InstAccum</span>
         <span class="indi-hint">right-click: settings</span>
     </div>
+    <div class="indi-flyout-row" data-indi="insider">
+        <span class="indi-check"></span>
+        <span class="indi-name">Insider</span>
+        <span class="indi-hint">right-click: settings</span>
+    </div>
     <div class="indi-flyout-row" data-indi="rsi">
         <span class="indi-check"></span>
         <span class="indi-name">RSI</span>
@@ -1165,6 +1171,22 @@ body {
             <label><span style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="indi_ppOn" checked style="width:auto;margin:0"> Pocket Pivot Lookback</span><input type="number" id="indi_ppLookback" value="10" min="3" max="50"></label>
             <label><span style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="indi_mfOn" checked style="width:auto;margin:0"> Money-Flow Divergence Lookback</span><input type="number" id="indi_mfLookback" value="20" min="5" max="100"></label>
             <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_showDeals" checked style="width:auto;margin:0"> Show Bulk/Block Deals</label>
+        </div>
+        <div class="indi-modal-body" id="indiModalInsider" style="display:none">
+            <div style="font-size:11px;color:var(--text-secondary)">Show</div>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insBuys" checked style="width:auto;margin:0"> Buys</label>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insSells" checked style="width:auto;margin:0"> Sells</label>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insPledges" checked style="width:auto;margin:0"> Pledges / revokes / invokes</label>
+            <div style="font-size:11px;color:var(--text-secondary);margin-top:4px">Trade type (buys and sells)</div>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insMkt" checked style="width:auto;margin:0"> Market purchases / sales</label>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insIssue" style="width:auto;margin:0"> ESOP / allotments</label>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insOther" style="width:auto;margin:0"> Off-market, gift, inter-se, other</label>
+            <div style="font-size:11px;color:var(--text-secondary);margin-top:4px">Who</div>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insPromoter" checked style="width:auto;margin:0"> Promoters / promoter group</label>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insDirector" checked style="width:auto;margin:0"> Directors / KMP</label>
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="indi_insOthers" style="width:auto;margin:0"> Other insiders (designated persons, relatives, trusts)</label>
+            <label>Min value (&#8377; lakh)<input type="number" id="indi_insMinLakh" value="0" min="0" max="1000000" step="1"></label>
+            <div style="font-size:11px;color:var(--text-secondary);margin-top:4px">NSE + BSE disclosures. Daily / weekly / monthly charts. Filed up to 2 working days after the trade; markers sit on the trade date.</div>
         </div>
         <div class="indi-modal-body" id="indiModalRSI" style="display:none">
             <label>Period<input type="number" id="indi_rsiPeriod" value="14" min="2" max="100"></label>
@@ -2141,6 +2163,13 @@ function createPane(container, idx, symbol, interval, skipInitialLoad) {
                     ttHtml += lines.join('<br>');
                 }
             }
+            if (pane._insiderMap) {
+                const lines = pane._insiderMap.get(param.time);
+                if (lines && lines.length) {
+                    if (ttHtml) ttHtml += '<br>';
+                    ttHtml += lines.join('<br>');
+                }
+            }
             if (pane._svClassMap) {
                 const svInfo = pane._svClassMap.get(param.time);
                 if (svInfo && svInfo.cls !== 'belowAvg') {
@@ -2480,6 +2509,10 @@ async function applyAllIndicators(pane) {
         if (m) allMarkers = allMarkers.concat(m);
         const dm = await fetchInstAccumDeals(pane, candles);
         if (dm) allMarkers = allMarkers.concat(dm);
+    }
+    if (activeIndicators.has('insider')) {
+        const im = await applyInsider(pane, candles);
+        if (im) allMarkers = allMarkers.concat(im);
     }
     if (activeIndicators.has('rsi'))  applyRSI(pane, candles);
     if (activeIndicators.has('macd')) applyMACD(pane, candles);
@@ -3292,6 +3325,166 @@ function removeInstAccum(pane) {
     pane._instAccumMap = null;
     const panel = pane.el.querySelector('.instaccum-panel');
     if (panel) panel.style.display = 'none';
+}
+
+// ─── Insider Indicator ────────────────────────────────────────────────────────
+// Insider trades from NSE (PIT Form C) + BSE (Reg 7(2)), merged server-side.
+// Markers sit on the TRADE date (filings arrive up to 2 working days later).
+// Rows are fetched once per symbol and cached; settings and toggles re-filter
+// locally, so they never refetch (RULES Pillar 4).
+const insiderSettings = (() => {
+    const def = { buys: true, sells: true, pledges: true, mkt: true, issue: false, other: false,
+                  promoter: true, director: true, others: false, minLakh: 0 };
+    try {
+        const saved = JSON.parse(localStorage.getItem('insiderOpts') || '{}');
+        const out = { ...def };
+        for (const k of Object.keys(def)) if (k in saved) out[k] = saved[k];
+        return out;
+    } catch (e) { return def; }
+})();
+function saveInsiderSettings() {
+    try { localStorage.setItem('insiderOpts', JSON.stringify(insiderSettings)); } catch (e) {}
+}
+
+const _insiderCache = new Map();      // SYMBOL -> { rows, at, tries }
+const _insiderInflight = new Map();   // SYMBOL -> Promise (dedupes multi-pane fan-out)
+const _INSIDER_TTL_MS = 300000;
+const _INSIDER_SYMBOL_RE = /^[A-Z0-9&._-]{1,30}$/;
+
+function _escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function fetchInsiderRows(sym) {
+    const hit = _insiderCache.get(sym);
+    if (hit && Date.now() - hit.at < _INSIDER_TTL_MS) return hit.rows;
+    if (_insiderInflight.has(sym)) return _insiderInflight.get(sym);
+    const p = (async () => {
+        const tries = hit ? hit.tries : 0;
+        try {
+            const resp = await fetch(`${API_BASE}/api/insider?symbol=${encodeURIComponent(sym)}`, { signal: _fetchSignal(8000) });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const data = await resp.json();
+            const rows = Array.isArray(data.rows) ? data.rows : [];
+            _insiderCache.set(sym, { rows, at: Date.now(), tries: tries + (data.refreshing ? 1 : 0) });
+            // BSE history for this scrip is still being fetched server-side: ask again.
+            if (data.refreshing && tries < 2) {
+                setTimeout(() => {
+                    const e = _insiderCache.get(sym);
+                    if (e) e.at = 0;
+                    panes.forEach(pn => {
+                        if (String(pn.symbol || '').toUpperCase() === sym && activeIndicators.has('insider')) applyAllIndicators(pn);
+                    });
+                }, tries === 0 ? 8000 : 20000);
+            }
+            return rows;
+        } catch (e) {
+            console.error('Insider fetch failed for ' + sym + ':', e);
+            const rows = hit ? hit.rows : [];
+            _insiderCache.set(sym, { rows, at: Date.now() - _INSIDER_TTL_MS + 60000, tries: 2 });
+            return rows;
+        }
+    })();
+    _insiderInflight.set(sym, p);
+    try { return await p; } finally { _insiderInflight.delete(sym); }
+}
+
+function _insiderPass(r) {
+    const s = insiderSettings;
+    const isTrade = r.a === 'Buy' || r.a === 'Sell';
+    if (r.a === 'Buy' && !s.buys) return false;
+    if (r.a === 'Sell' && !s.sells) return false;
+    if (!isTrade && !s.pledges) return false;
+    if (isTrade) {
+        if (r.mc === 'market' ? !s.mkt : r.mc === 'issue' ? !s.issue : !s.other) return false;
+        if (s.minLakh > 0 && !(r.v != null && r.v >= s.minLakh * 1e5)) return false;
+    }
+    if (r.g === 'promoter') return !!s.promoter;
+    if (r.g === 'director') return !!s.director;
+    return !!s.others;
+}
+
+function _fmtInr(v) {
+    if (v == null || !isFinite(v)) return '';
+    const a = Math.abs(v);
+    if (a >= 1e7) return '\u20b9' + (v / 1e7).toFixed(2) + ' Cr';
+    if (a >= 1e5) return '\u20b9' + (v / 1e5).toFixed(2) + ' L';
+    return '\u20b9' + Math.round(v).toLocaleString('en-IN');
+}
+function _fmtShares(q) {
+    if (q == null || !isFinite(q)) return '';
+    if (q >= 1e7) return (q / 1e7).toFixed(2) + ' Cr sh';
+    if (q >= 1e5) return (q / 1e5).toFixed(2) + ' L sh';
+    return Math.round(q).toLocaleString('en-IN') + ' sh';
+}
+
+const _INSIDER_STYLE = {
+    buy:    { label: 'INSIDER BUY',  color: '#00e676', position: 'belowBar', shape: 'arrowUp' },
+    sell:   { label: 'INSIDER SELL', color: '#ff1744', position: 'aboveBar', shape: 'arrowDown' },
+    pledge: { label: 'PLEDGE',       color: '#ffab00', position: 'aboveBar', shape: 'square' },
+};
+
+async function applyInsider(pane, candles) {
+    pane._insiderMap = null;
+    if (!candles || !candles.length) return [];
+    const slack = { '1d': 0, '1w': 7, '1mo': 31 }[pane.interval];
+    if (slack === undefined) return [];
+    const sym = String(pane.symbol || '').toUpperCase();
+    if (!_INSIDER_SYMBOL_RE.test(sym)) return [];
+    const rows = await fetchInsiderRows(sym);
+    if (pane._candles !== candles) return [];   // symbol/timeframe changed mid-fetch
+
+    const first = candles[0].time, last = candles[candles.length - 1].time;
+    const snap = (d) => {
+        if (d > last) return null;
+        if (d < first && (Date.parse(first) - Date.parse(d)) / 864e5 > slack) return null;
+        let lo = 0, hi = candles.length - 1;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (candles[mid].time >= d) hi = mid; else lo = mid + 1;
+        }
+        return candles[lo].time;
+    };
+
+    const groups = new Map();   // barTime|side -> { t, side, items }
+    for (const r of rows) {
+        if (!_insiderPass(r)) continue;
+        const t = snap(r.d);
+        if (t === null) continue;
+        const side = r.a === 'Buy' ? 'buy' : r.a === 'Sell' ? 'sell' : 'pledge';
+        const k = t + '|' + side;
+        if (!groups.has(k)) groups.set(k, { t, side, items: [] });
+        groups.get(k).items.push(r);
+    }
+
+    const markers = [];
+    const tips = new Map();
+    for (const g of groups.values()) {
+        const st = _INSIDER_STYLE[g.side];
+        const base = g.side === 'pledge' ? 'PL' : 'I';
+        markers.push({ time: g.t, position: st.position, color: st.color, shape: st.shape,
+                       text: g.items.length > 1 ? base + g.items.length : base, size: 1 });
+        g.items.sort((a, b) => (b.v || 0) - (a.v || 0));
+        const lines = g.items.slice(0, 4).map(r => {
+            const parts = [_escHtml(r.d), _escHtml((r.p || '(name n/a)').slice(0, 36)) + ' (' + _escHtml(r.c || r.g) + ')',
+                           g.side === 'pledge' ? _escHtml(r.a) : _escHtml(r.m || ''), _fmtShares(r.q), _fmtInr(r.v)];
+            if (r.px) parts.push('@ \u20b9' + Number(r.px).toFixed(2));
+            if (r.pph != null) parts.push(Number(r.pph).toFixed(2) + '% of prior holding');
+            parts.push(_escHtml(r.s));
+            return '\u2022 ' + parts.filter(Boolean).join(' \u00b7 ');
+        });
+        const more = g.items.length > 4 ? '<br>\u2022 \u2026 +' + (g.items.length - 4) + ' more' : '';
+        const html = `<span style="color:${st.color};font-weight:600">${st.label} (${g.items.length})</span><br>` + lines.join('<br>') + more;
+        if (!tips.has(g.t)) tips.set(g.t, []);
+        tips.get(g.t).push(html);
+    }
+    pane._insiderMap = tips;
+    return markers;
+}
+
+function removeInsider(pane) {
+    pane._insiderMap = null;
 }
 
 // ─── RSI Indicator ────────────────────────────────────────────────────────────
@@ -4408,6 +4601,7 @@ document.querySelectorAll('.indi-flyout-row').forEach(row => {
                 if (indi === 'smartvpsg') removeSmartVPSG(pane);
                 if (indi === 'supreseps') removeSupResEPS(pane);
                 if (indi === 'instaccum') removeInstAccum(pane);
+                if (indi === 'insider') removeInsider(pane);
                 if (indi === 'rsi') removeRSI(pane);
                 if (indi === 'macd') removeMACD(pane);
                 if (indi === 'rs') removeRelativeStrength(pane);
@@ -4443,7 +4637,7 @@ indiMenuBtn.classList.toggle('has-active', activeIndicators.size > 0);
 const indiModal = document.getElementById('indiModalOverlay');
 
 function openIndiSettings(indi) {
-    const allPanels = ['indiModalSmartVPSG', 'indiModalSupResEPS', 'indiModalInstAccum', 'indiModalRSI', 'indiModalMACD', 'indiModalRS', 'indiModalStage', 'indiModalEhlers', 'indiModalSimpleVol'];
+    const allPanels = ['indiModalSmartVPSG', 'indiModalSupResEPS', 'indiModalInstAccum', 'indiModalInsider', 'indiModalRSI', 'indiModalMACD', 'indiModalRS', 'indiModalStage', 'indiModalEhlers', 'indiModalSimpleVol'];
     allPanels.forEach(id => document.getElementById(id).style.display = 'none');
     const title = document.getElementById('indiModalTitle');
     if (indi === 'supreseps') {
@@ -4493,6 +4687,20 @@ function openIndiSettings(indi) {
         document.getElementById('indi_ppOn').checked = !!instAccumSettings.ppOn;
         document.getElementById('indi_mfOn').checked = !!instAccumSettings.mfOn;
         document.getElementById('indi_showDeals').checked = !!instAccumSettings.showDeals;
+    } else if (indi === 'insider') {
+        document.getElementById('indiModalInsider').style.display = '';
+        title.textContent = 'Insider Trades Settings';
+        const s = insiderSettings;
+        document.getElementById('indi_insBuys').checked = !!s.buys;
+        document.getElementById('indi_insSells').checked = !!s.sells;
+        document.getElementById('indi_insPledges').checked = !!s.pledges;
+        document.getElementById('indi_insMkt').checked = !!s.mkt;
+        document.getElementById('indi_insIssue').checked = !!s.issue;
+        document.getElementById('indi_insOther').checked = !!s.other;
+        document.getElementById('indi_insPromoter').checked = !!s.promoter;
+        document.getElementById('indi_insDirector').checked = !!s.director;
+        document.getElementById('indi_insOthers').checked = !!s.others;
+        document.getElementById('indi_insMinLakh').value = s.minLakh;
     } else if (indi === 'ehlers') {
         document.getElementById('indiModalEhlers').style.display = '';
         title.textContent = 'Ehlers Cycle Settings';
@@ -4577,6 +4785,19 @@ document.getElementById('indiModalApply').addEventListener('click', () => {
         instAccumSettings.mfOn = document.getElementById('indi_mfOn').checked;
         instAccumSettings.showDeals = !!document.getElementById('indi_showDeals').checked;
         panes.forEach(p => { p._instDealsCache = null; p._instDealsSym = null; });
+    } else if (indi === 'insider') {
+        const s = insiderSettings;
+        s.buys = document.getElementById('indi_insBuys').checked;
+        s.sells = document.getElementById('indi_insSells').checked;
+        s.pledges = document.getElementById('indi_insPledges').checked;
+        s.mkt = document.getElementById('indi_insMkt').checked;
+        s.issue = document.getElementById('indi_insIssue').checked;
+        s.other = document.getElementById('indi_insOther').checked;
+        s.promoter = document.getElementById('indi_insPromoter').checked;
+        s.director = document.getElementById('indi_insDirector').checked;
+        s.others = document.getElementById('indi_insOthers').checked;
+        s.minLakh = Math.max(0, parseFloat(document.getElementById('indi_insMinLakh').value) || 0);
+        saveInsiderSettings();
     } else if (indi === 'ehlers') {
         ehlersSettings.showPeriod = document.getElementById('indi_ehShowPeriod').checked;
         ehlersSettings.showSine = document.getElementById('indi_ehShowSine').checked;

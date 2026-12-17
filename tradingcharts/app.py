@@ -27,6 +27,10 @@ Key responsibilities:
   - Self-healing port 5050: _ensure_port_free() kills stale tradingcharts
     processes on boot; aborts with a clear error if a foreign process holds
     the port.
+  - GET /api/insider: insider trades for one symbol (NSE PIT Form C + BSE
+    Reg 7(2), merged and de-duplicated by insider.py). Memory-only on the
+    request path; exchange fetches run in daemon threads, status is in
+    /api/health under "insider". Powers the frontend Insider indicator.
   - Live ticks: Angel WS thread (server-side) writes the latest tick into
     an in-memory _LAST_TICKS dict; browser polls GET /api/ticks once per
     second to pull the latest LTPs for all visible panes in one round-trip.
@@ -56,6 +60,11 @@ no backend change required to support any of these):
     - Rel. Strength      Normalized RS vs any of 9 benchmark indices
                          (NIFTY 50, 500, BANK, MIDCAP 100/150,
                          SMALLCAP 100/250, MIDSMALL 400, FINNIFTY).
+    - Insider            Arrow markers on the trade date for insider buys /
+                         sells (green / red) and pledges (amber), NSE + BSE.
+                         Daily / weekly / monthly. Settings filter by person
+                         group, trade mode (market vs ESOP / off-market) and
+                         minimum rupee value; hover lists the trades.
 
   Drawings (TradingView-style, canvas overlay per pane)
     - 14 tools           Trendline, ray, horizontal, vertical, parallel
@@ -115,6 +124,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pandas as pd
 from flask import Flask, jsonify, request, send_from_directory, abort
 from flask_cors import CORS
+
+import insider as _insider
 
 app = Flask(__name__, static_folder="static")
 CORS(app, resources={r"/api/*": {"origins": [
@@ -855,6 +866,24 @@ def api_bulkblock():
         return jsonify({"deals": [], "error": str(e)})
 
 
+@app.route("/api/insider")
+def api_insider():
+    """Insider trades (NSE PIT Form C + BSE Reg 7(2)) for one symbol.
+    Params: symbol. Returns {rows, refreshing, bse_listed, coverage}.
+    Reads memory only; a BSE history fetch for the scrip runs in the background
+    and `refreshing` tells the client to ask again shortly."""
+    symbol = request.args.get("symbol", "").strip().upper()
+    if not _insider.SYMBOL_RE.match(symbol):
+        return jsonify({"error": "invalid symbol", "rows": []}), 400
+    if _is_index_symbol(symbol) or symbol in _INDEX_YF_MAP:
+        return jsonify({"rows": [], "refreshing": False, "bse_listed": False, "coverage": {}})
+    try:
+        return jsonify(_insider.lookup(symbol))
+    except Exception as e:
+        app.logger.warning("insider lookup failed for %s: %s", symbol, e)
+        return jsonify({"error": "insider lookup failed", "rows": []}), 502
+
+
 @app.route("/api/symbols")
 def api_symbols():
     """Return popular symbols + custom indices (full list searched via /api/search)."""
@@ -1369,6 +1398,7 @@ def api_health():
             int(time.time() - _last_candle_fetch_ts) if _last_candle_fetch_ts else None
         ),
         "subscribed_tokens": len(_subscribed_tokens),
+        "insider": _insider.status(),
         "candle_cache": {"size": cache_size, "hits": hits, "misses": misses,
                           "hit_rate": (hits / (hits + misses)) if (hits + misses) else 0.0},
     })
@@ -1757,6 +1787,8 @@ if __name__ == "__main__":
     threading.Thread(target=_prewarm_caches, daemon=True).start()
     # Gently pre-warm custom (CIDX) index baskets off the request path.
     threading.Thread(target=_prewarm_custom_indices, daemon=True).start()
+    # Insider trades: NSE + BSE sync (first run backfills), then every 6h.
+    threading.Thread(target=_insider.run_forever, daemon=True).start()
     # Start Angel WebSocket in background (non-blocking) — it populates
     # _LAST_TICKS, which the browser pulls via /api/ticks every second.
     threading.Thread(target=_start_angel_ws, daemon=True).start()

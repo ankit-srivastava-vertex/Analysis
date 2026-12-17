@@ -62,7 +62,7 @@ python3 portfolio/portfolio_run_all.py --no-email
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         ORCHESTRATORS                                    │
-│  run_all.py (7 market scenarios)   portfolio/portfolio_run_all.py (10)   │
+│  run_all.py (9 market scenarios)   portfolio/portfolio_run_all.py (10)   │
 └────────────┬───────────────────────────────────────┬────────────────────┘
              │                                       │
      ┌───────▼───────┐                     ┌────────▼────────┐
@@ -93,7 +93,7 @@ python3 portfolio/portfolio_run_all.py --no-email
 
 | Subsystem | Entry point | Cadence |
 |---|---|---|
-| **Daily market sweep** (8 scenarios) | `run_all.py` | Mon–Fri 18:00 IST (launchd) |
+| **Daily market sweep** (9 scenarios) | `run_all.py` | Mon–Fri 18:00 IST (launchd) |
 | **Breakout scanner** | `breakout_scanner_angel.py` | On demand |
 | **Single-stock deep PDF** | `forensic_accounting.py` | On demand |
 | **Portfolio analysis** (10 scenarios) | `portfolio/portfolio_run_all.py` | On demand |
@@ -104,29 +104,42 @@ python3 portfolio/portfolio_run_all.py --no-email
 
 ```
 Analysis/
-├── run_all.py                    # Master orchestrator (8 scenarios)
+├── run_all.py                    # Master orchestrator (9 scenarios)
 ├── scripts/
 │   └── run_market_analysis.sh    # launchd wrapper: cd / venv / .env / log
 │
-├── BulkBlock.py                  # NSE+BSE bulk/block deals (scenario 1)
-├── fii_stake_tracker.py          # FII quarterly stake streaks (standalone, run quarterly)
+├── BulkBlock.py                  # NSE+BSE bulk/block deals + insider trades (scenario 1)
 ├── custom_sector_index.py        # Equal-weighted sector indices (scenario 2)
 ├── fii_flows.py                  # FII daily equity cash flows (scenario 3)
 ├── fii_sector_flows.py           # FII fortnightly sector flows (scenario 4)
 ├── sector_momentum.py            # Comparative RS per sector (scenario 5)
 ├── nse_ready_sectors.py          # Comparative RS on official NSE sector indices, self-contained provider (scenario 6)
 ├── rrg_chart.py                  # Relative Rotation Graph (scenario 7)
+├── sector_breadth.py             # Sector breadth + Valuation tab (scenario 8)
+├── stage_analysis.py             # Weinstein stage analysis + Mansfield RS (scenario 9)
 │
+├── fii_stake_tracker.py          # FII quarterly stake streaks (standalone, run quarterly)
+├── sector_rotation.py            # Sector rotation model → Output/sector_rotation.{html,xlsx} (standalone)
 ├── breakout_scanner_angel.py     # Pre-breakout scanner (standalone)
+├── breakout_validation.py        # Walk-forward test of the scanner vs a random control (standalone)
 ├── fno_max_oi.py                 # F&O Max OI strike scanner (standalone)
 ├── india_macro.py                # India macro dashboard (standalone)
 ├── forensic_accounting.py        # Single-stock forensic PDF report (standalone)
 ├── ipo_listing_gainers.py        # IPO >=50% gainers + FULL anchor-investor lists (standalone)
-├── breakout_deep_analysis.py     # Rule-mining on review data → elite-subset filters (standalone)
+├── valuation_screen.py           # Holdings-wide fair value (standalone + portfolio scenario 10; also feeds the Breadth tab)
+├── backfill_history.py           # One-off: deepen the OHLCV cache to Angel's full history (standalone)
+├── cache_cleanup.py              # One-off: clean legacy OHLCV cache files (standalone)
 │
 ├── data_provider.py              # Unified OHLCV router (Angel→jugaad→yfinance)
 ├── angel_client.py               # Angel One SmartAPI session + scrip-master
 ├── screener_client.py            # Shared Screener.in client (one login, one cache, one rate limiter)
+├── tickertape_client.py          # Tickertape API client
+├── exchange_http.py              # Shared NSE/BSE HTTP sessions (BulkBlock, IPO, sector index)
+├── investor_registry.py          # Tracked-investor registry (BulkBlock, fii_stake_tracker)
+├── llm_client.py                 # LLM JSON helper used by the scanner, stage_analysis, etc.
+├── valuation_models.py           # Valuation maths (DCF, P/B-ROE)
+├── valuation_inputs.py           # Per-stock inputs for valuation_models
+├── breakout_labels.py            # Outcome labelling used by breakout_validation
 ├── ohlcv_cache.py                # 2-tier incremental daily-bar cache in front of Angel
 ├── email_sender.py               # SMTP helper (Gmail App Password)
 │
@@ -366,54 +379,69 @@ python -c "import os,dotenv; dotenv.load_dotenv(); print('env keys:', sorted(k f
 
 ## What Runs via run_all.py — and What Doesn't
 
-The single most common source of confusion in this repo. **Only 8 of the 26 root
-scripts execute inside `run_all.py`.** Everything else must be invoked
-explicitly — nothing schedules it for you.
+The single most common source of confusion in this repo. **Only 9 scenarios
+(9 of the 33 root `.py` files) execute inside `run_all.py`.** Everything else must
+be invoked explicitly — nothing schedules it for you.
 
-### Runs INSIDE `run_all.py` (8 scenarios)
+### Runs INSIDE `run_all.py` (9 scenarios)
 
 Invoked as imported functions, not subprocesses. Each is wrapped in try/except,
 so one failure never aborts the pipeline. Their standalone Excel files are
-deleted after capture — only the unified workbook survives.
+deleted after capture — only the unified workbook survives. Every one of these
+modules also has its own `__main__`, so it can be run alone too.
 
-| # | Scenario name (`--skip`) | Module | Contributes |
+| # | Scenario name (`--skip`) | Module | Contributes to the unified workbook |
 |---|---|---|---|
-| 1 | `bulk_block` | `BulkBlock.py` | 3 sheets (BulkBlock, Watchlist, Insider Trades) |
-| 2 | `sector_index` | `custom_sector_index.py` | 2 sheets + chart |
-| 3 | `fii_flows` | `fii_flows.py` | 2 sheets + chart |
-| 4 | `fii_sector_flows` | `fii_sector_flows.py` | 2 sheets + chart |
-| 5 | `sector_momentum` | `sector_momentum.py` | 2 sheets + chart |
-| 6 | `nse_sector_rs` | `nse_ready_sectors.py` | 1 sheet + chart |
-| 7 | `rrg` | `rrg_chart.py` | 8 sheets + chart |
+| 1 | `bulk_block` | `BulkBlock.py` | `BulkBlock`, `Watchlist`, `Insider Trades` |
+| 2 | `sector_index` | `custom_sector_index.py` | `Sector Idx OHLC` + chart |
+| 3 | `fii_flows` | `fii_flows.py` | chart only |
+| 4 | `fii_sector_flows` | `fii_sector_flows.py` | chart only |
+| 5 | `sector_momentum` | `sector_momentum.py` | feeds `Sector RS Ranking` + chart |
+| 6 | `nse_sector_rs` | `nse_ready_sectors.py` | feeds `Sector RS Ranking` + chart |
+| 7 | `rrg` | `rrg_chart.py` | chart only |
+| 8 | `sector_breadth` | `sector_breadth.py` | chart only ("Breadth" tab, incl. the Valuation sub-tab) |
+| 9 | `stage_analysis` | `stage_analysis.py` | `Stage Sectors`, `Stage Stocks`, `Stage Transitions`, `Stage Narrative` + chart |
 
-### Runs INDIRECTLY (called by another script, never scheduled alone)
+Which sheets reach the workbook is controlled by `EXCLUDED_SHEETS` in
+`run_all.py`; chart-only data is left out of the Excel on purpose.
 
-| Module | Called by | Note |
+### Runs INDIRECTLY (imported by the scenarios above, never scheduled alone)
+
+| Module | Pulled in by | Note |
 |---|---|---|
-| `fii_stake_tracker.py` | `BulkBlock.py` | Runs inside scenario 1. Standalone use is quarterly/manual. |
+| `valuation_screen.py`, `valuation_models.py`, `valuation_inputs.py` | `sector_breadth.py` | Feed the Breadth tab's Valuation sub-tab. `valuation_screen.py` is also a standalone script and portfolio scenario 10. |
+| `exchange_http.py` | `BulkBlock.py`, `custom_sector_index.py`, `ipo_listing_gainers.py` | Shared NSE/BSE sessions |
+| `investor_registry.py` | `BulkBlock.py`, `fii_stake_tracker.py` | Tracked-investor lists |
+| `llm_client.py`, `screener_client.py`, `tickertape_client.py` | `stage_analysis.py`, the scanner, forensic and others | API / LLM helpers |
 
 ### Does NOT run via `run_all.py` — manual invocation only
 
 | Script | Why it is separate | Cadence |
 |---|---|---|
+| `fii_stake_tracker.py` | FII holdings are disclosed quarterly. **Not called by `BulkBlock.py` or `run_all.py`.** Its history file feeds `sector_rotation.py` | Quarterly (3–4 weeks after a quarter-end) |
+| `sector_rotation.py` | Own model, own `Output/sector_rotation.{html,xlsx}` | On demand |
 | `breakout_scanner_angel.py` | Heavy, long-running; its own pipeline | Weekly |
+| `breakout_validation.py` | Walk-forward test of the scanner (uses `breakout_labels.py`) | On demand |
 | `ipo_listing_gainers.py` | Needs you to supply anchor filings | On demand |
 | `fno_max_oi.py` | Expiry-cycle specific | Weekly/monthly |
 | `india_macro.py` | Monthly data cadence, not daily | Monthly |
 | `forensic_accounting.py` | Single-stock, argument-driven | On demand |
-| `breakout_deep_analysis.py` | Consumes review output | Review day |
-| `portfolio/portfolio_run_all.py` | Separate 9-scenario orchestrator | On demand |
+| `valuation_screen.py` | Holdings-wide valuation sheet | On demand |
+| `backfill_history.py`, `cache_cleanup.py` | One-off OHLCV cache maintenance | As needed |
+| `portfolio/portfolio_run_all.py` | Separate 10-scenario orchestrator | On demand |
 | `tradingcharts/`, `screener/` | Long-lived web servers | Always-on / on demand |
 
 ### Library modules (never run directly)
 
 `data_provider.py`, `angel_client.py`, `ohlcv_cache.py`, `email_sender.py`,
-`portfolio/holdings_loader.py`, `portfolio/_prices.py`. These have no `__main__`
-entry point worth invoking — importing them is the only intended use.
+`exchange_http.py`, `investor_registry.py`, `llm_client.py`, `tickertape_client.py`,
+`breakout_labels.py`, `valuation_models.py`, `valuation_inputs.py`,
+`portfolio/holdings_loader.py`, `portfolio/_prices.py`. Importing them is the
+only intended use (some, such as `screener_client.py`, have a small `__main__` for self-tests).
 
 > **`india_macro` naming trap:** older comments call it "Scenario 8". It is
-> **not** in `run_all.py` and never has been — the pipeline ends at scenario 7
-> (`rrg`). Run `india_macro.py` yourself.
+> **not** in `run_all.py` and never has been — scenario 8 is `sector_breadth`.
+> Run `india_macro.py` yourself.
 
 ---
 
@@ -424,7 +452,7 @@ The command-centre script that runs all market analysis scenarios in sequence.
 ### Usage
 
 ```bash
-python3 run_all.py                           # run all 7 scenarios + send email
+python3 run_all.py                           # run all 9 scenarios + send email
 python3 run_all.py --no-email                # run all, skip email
 python3 run_all.py --skip bulk_block rrg     # skip specific scenarios
 ```
@@ -438,36 +466,42 @@ python3 run_all.py --skip bulk_block rrg     # skip specific scenarios
 
 ### Available Scenario Names (for `--skip`)
 
-`bulk_block`, `sector_index`, `fii_flows`, `fii_sector_flows`, `sector_momentum`, `nse_sector_rs`, `rrg`
+`bulk_block`, `sector_index`, `fii_flows`, `fii_sector_flows`, `sector_momentum`, `nse_sector_rs`, `rrg`, `sector_breadth`, `stage_analysis`
 
 ### Execution Order
 
+Scenarios are listed below in **output order** (`ALL_SCENARIOS`: workbook sheet
+order and chart tab order). They are *executed* in `EXECUTION_ORDER` (widest
+download window first, as a cache optimisation), which never changes the output.
+
 | # | Scenario | Module | What It Does |
 |---|----------|--------|--------------|
-| 1 | `bulk_block` | `BulkBlock.py` | NSE+BSE bulk/block deals, FII stake tracker, HNI holdings |
-| 2 | `sector_index` | `custom_sector_index.py` | Custom equal-weighted sector indices (chart only) |
+| 1 | `bulk_block` | `BulkBlock.py` | NSE+BSE bulk/block deals (superstar-client and stock-watchlist filters) + insider trades |
+| 2 | `sector_index` | `custom_sector_index.py` | Custom equal-weighted sector indices (chart + `Sector Idx OHLC`) |
 | 3 | `fii_flows` | `fii_flows.py` | Daily FII equity cash flows (chart only) |
 | 4 | `fii_sector_flows` | `fii_sector_flows.py` | Fortnightly FII sector-wise flows (chart only) |
-| 5 | `sector_momentum` | `sector_momentum.py` | Comparative RS on custom baskets (chart + "RS Ranking" sheet) |
-| 6 | `nse_sector_rs` | `nse_ready_sectors.py` | Comparative RS on official NSE sector indices (chart + "NSE Sector RS Ranking" sheet) |
+| 5 | `sector_momentum` | `sector_momentum.py` | Comparative RS on custom baskets (chart; ranking merged into `Sector RS Ranking`) |
+| 6 | `nse_sector_rs` | `nse_ready_sectors.py` | Comparative RS on official NSE sector indices (chart; ranking merged into `Sector RS Ranking`) |
 | 7 | `rrg` | `rrg_chart.py` | Relative Rotation Graph (chart only) |
+| 8 | `sector_breadth` | `sector_breadth.py` | Sector breadth + Valuation sub-tab (chart only; the Comparative RS table is injected after all scenarios finish) |
+| 9 | `stage_analysis` | `stage_analysis.py` | Weinstein stage analysis (`Stage Sectors/Stocks/Transitions/Narrative` + chart) |
 
 ### Output
 
-- **`market_analysis_report.xlsx`** — the unified workbook (~19 sheets), written
-  to the project root. Sheets:
-  - `NSE Bulk`, `NSE Block`, `BSE Bulk`, `BSE Block` — deals filtered to superstar clients
-  - `Sector Idx Summary`, `Sector Idx Values` — from custom_sector_index
-  - `FII Flow Summary`, `FII Daily Data` — from fii_flows
-  - `FII Sector Net Flows`, `FII Sector Detail` — from fii_sector_flows
-  - `RS Ranking`, `RS History` — from sector_momentum
-  - `NSE Sector RS Ranking` — from nse_ready_sectors
-  - `RRG 3 Day` … `RRG Quarterly` — 8 timeframe sheets from rrg_chart
-- 6 interactive Plotly HTML charts: `custom_sector_index_chart.html`,
-  `fii_flows_chart.html`, `fii_sector_flows_chart.html`,
-  `sector_momentum_chart.html`, `nse_sector_rs_chart.html`, `rrg_chart.html`
-- `market_charts.html` — combined tabbed HTML embedding all 6 charts in iframes
-- Email with the workbook + charts attached (unless `--no-email`)
+- **`market_analysis_report.xlsx`** — the unified workbook, written to the project
+  root. Chart-only data is excluded (see `EXCLUDED_SHEETS` in `run_all.py`), so
+  it is small: the latest run had 9 sheets — `BulkBlock`, `Watchlist`,
+  `Sector RS Ranking`, `Insider Trades`, `Sector Idx OHLC`, `Stage Sectors`,
+  `Stage Stocks`, `Stage Transitions`, `Stage Narrative`.
+  - `Sector RS Ranking` merges the custom-sector and NSE-official rankings (a
+    `Source` column tells them apart). Each carries RS vs Nifty 500 for the last
+    5 weekly snapshots plus `RS Change 4w`, which is the sort key.
+- 8 interactive HTML charts (`custom_sector_index`, `fii_flows`,
+  `fii_sector_flows`, `sector_momentum`, `nse_sector_rs`, `rrg`, `sector_breadth`,
+  `stage_analysis`) are built per scenario, embedded into `market_charts.html`,
+  and the individual files are then **deleted**.
+- `market_charts.html` — combined tabbed HTML embedding all 8 charts in iframes
+- Email with the workbook + `market_charts.html` attached (unless `--no-email`)
 
 > **`BULK_BLOCK_Deals_<timestamp>.xlsx` is NOT produced by `run_all.py`.** That
 > file comes from running `BulkBlock.py` **standalone**. Inside the pipeline a
@@ -478,7 +512,7 @@ python3 run_all.py --skip bulk_block rrg     # skip specific scenarios
 ### Notes
 
 - `breakout_scanner_angel.py` is **not** part of run_all.py — run independently.
-- `india_macro.py` runs independently (Scenario 8 in concept but separate invocation).
+- `india_macro.py`, `sector_rotation.py` and `fii_stake_tracker.py` also run independently.
 - `forensic_accounting.py` is always standalone.
 - Each scenario is wrapped in try/except — a single failure does not abort the pipeline.
 
@@ -488,31 +522,34 @@ python3 run_all.py --skip bulk_block rrg     # skip specific scenarios
 
 ### BulkBlock.py — Bulk & Block Deal Scraper
 
-**Purpose:** Scrapes NSE and BSE for the day's bulk and block deals, integrates FII stake tracker data, identifies superstar/HNI investors, and produces a consolidated Excel report.
+**Purpose:** Scrapes NSE and BSE for bulk and block deals, filters them by known superstar/HNI investor names and by a stock watchlist, and adds an `insider_trades` sheet. Two modes: **daily** (latest session; this is what `run_all.py` drives) and **range** (any historical window).
 
-**Workflow:**
-1. Scrape NSE bulk deals (nseindia.com API) + BSE bulk deals (bseindia.com API)
-2. Scrape NSE block deals + BSE block deals
-3. Run `fii_stake_tracker.py` to get FII new entries + increasing stakes
-4. Filter deals by known superstar investor names (HNI tracking)
-5. Produce multi-sheet Excel workbook
-6. Add an `insider_trades` sheet: NSE insider (PIT Form C) and SAST Reg 29 filings of the last 30 days for tracked HNIs and owned companies, tagged `HNI` / `OWNED` / `HNI+OWNED` (see the INSIDER TRADES section in the `BulkBlock.py` docstring)
+**Workflow (daily):**
+1. Fetch NSE bulk + block deals (single-day snapshot endpoint) and BSE bulk + block deals
+2. Normalise both feeds onto one schema per exchange
+3. Filter the same four feeds two ways: by the superstar client names in `investor_registry.py` (who traded?) and by the hardcoded `STOCK_WATCHLIST` (what was traded?)
+4. Add an `insider_trades` sheet: NSE insider (PIT Form C) and SAST Reg 29 filings of the last 30 days for tracked HNIs and owned companies, tagged `HNI` / `OWNED` / `HNI+OWNED` (see the INSIDER TRADES section in the `BulkBlock.py` docstring)
+5. Save the Excel workbook, build an HTML email preview and send it (not under `run_all.py`)
 
-**Output:** `BULK_BLOCK_Deals_<timestamp>.xlsx` (sheets: NSE Bulk, BSE Bulk, NSE Block, BSE Block, FII_Summary, FII_New_Entry, FII_1-4Q_Increasing, HNIs)
+> `fii_stake_tracker.py` is **not** called from here — it is a separate quarterly script.
+
+**Output:**
+- Daily: `BULK_BLOCK_Deals_<timestamp>.xlsx` — 9 sheets: `nse_bulk`, `nse_block`, `bse_bulk`, `bse_block` (investor filter), `watchlist_nse_bulk`, `watchlist_nse_block`, `watchlist_bse_bulk`, `watchlist_bse_block` (scrip filter), `insider_trades`
+- Range: `BULK_BLOCK_Range_<from>_<to>.xlsx` — same 9 sheets, no email
 
 **CLI Options:**
 
 | Flag | Effect |
 |------|--------|
-| `--dry-run` | Scrape and report without writing the Excel file |
-
-> Parsed directly from `sys.argv` (not argparse), so it must be spelled exactly
-> `--dry-run`.
+| `--dry-run` | Daily mode: scrape and report without writing the Excel file or emailing |
+| `--from DD-MM-YYYY` / `--to DD-MM-YYYY` | Range mode; both ends inclusive |
+| `--out PATH` | Range mode: output filename |
 
 **Usage:**
 ```bash
-python3 BulkBlock.py              # standalone run
-python3 BulkBlock.py --dry-run    # scrape only, no file written
+python3 BulkBlock.py                                      # daily, Excel + email
+python3 BulkBlock.py --dry-run                            # scrape only, no file written
+python3 BulkBlock.py --from 01-06-2026 --to 11-09-2026    # range dump
 ```
 
 ---
@@ -709,6 +746,24 @@ python3 custom_sector_index.py -c my_sectors.json -o custom
 
 ---
 
+### sector_breadth.py — Sector Breadth & Valuation (scenario 8)
+
+**Purpose:** Sector-level market breadth for the NIFTY 500 grouped by NSE Industry, as the "Breadth" tab of `market_charts.html` (six sub-tabs; the last is Valuation: sector P/E charts, the "All sectors — detail" table and the Comparative RS table). Chart-only; emits no Excel sheets. Runs inside `run_all.py`; the Comparative RS table is injected after all scenarios finish because it needs the merged `Sector RS Ranking`.
+
+---
+
+### stage_analysis.py — Weinstein Stage Analysis (scenario 9)
+
+**Purpose:** Weinstein 30-week stage analysis of the NIFTY 500 and its NSE Industry composites, plus the window-independent Mansfield RS. Produces `Stage Sectors`, `Stage Stocks`, `Stage Transitions` and `Stage Narrative` sheets and the "Stage Analysis" chart tab. Runs inside `run_all.py`.
+
+```bash
+python3 stage_analysis.py                 # build xlsx + html
+python3 stage_analysis.py -o my_report    # custom output prefix
+python3 stage_analysis.py --lookback N --no-llm
+```
+
+---
+
 ### ipo_listing_gainers.py — IPO ≥50% Gainers + Full Anchor Lists
 
 **Purpose:** Screens every IPO listed since a chosen date (default 2025-01-01)
@@ -788,11 +843,19 @@ python3 ipo_listing_gainers.py --limit 10          # quick smoke test
 
 | Flag | Effect |
 |------|--------|
-| `-o` | Output prefix |
+| `-o`, `--output` | Output prefix (default `fii_stake_tracker`) |
+| `--no-llm` | Skip the LLM conviction shortlist |
 
-**Output:** Multi-sheet Excel (Summary, FII Stake Increase, New_Entry, Multi-Quarter_Increasing, Increased_Stake)
+**Output:** `fii_stake_tracker.xlsx` (FII stake sheets, HNI holdings, LLM shortlist) and `.cache/fii_stake_history.csv` (streak history, also read by `sector_rotation.py`)
 
-**Note:** Integrated into `BulkBlock.py` — not typically run standalone.
+**Usage:**
+```bash
+python3 fii_stake_tracker.py                  # default output
+python3 fii_stake_tracker.py -o my_report     # custom output prefix
+python3 fii_stake_tracker.py --no-llm
+```
+
+**Note:** Standalone, **not** part of `run_all.py` and not called by `BulkBlock.py`. FII holdings are disclosed quarterly, so run it once per quarter, 3–4 weeks after a quarter-end (a full run took about 4.5 minutes). Needs `SCREENER_USER` / `SCREENER_PASS` for the HNI sheet.
 
 ---
 
@@ -952,30 +1015,57 @@ python3 valuation_screen.py --only KEI,FEDERALBNK   # chosen symbols
 
 ---
 
-### breakout_deep_analysis.py — Breakout Rule Mining
+### sector_rotation.py — Sector Rotation Detector
 
-**Purpose:** Evidence-based pattern mining on the accumulated walk-forward
-review data. Finds selection **rules** (feature thresholds + combinations) that
-maximise the probability of a real, tradeable breakout — the highest-conviction
-"elite" subset of scanner candidates. Analysis-only; does **not** modify the
-scanner.
+**Purpose:** Layered, probabilistic sector-rotation model (price, breadth, flows, context, intensity, states) with calibrated 4/13-week probabilities, a backtest and a forward test. One run writes one workbook and one HTML page covering both the NSE and custom sector universes. Standalone — **not** part of `run_all.py`.
 
-**Input:** `Output/review_*.xlsx` (sheet `All Results`). The script that
-produced these files has been retired, so this now runs against the archived
-review workbooks already in `Output/`.
+**Output:** `Output/sector_rotation.xlsx`, `Output/sector_rotation.html` (same font and colour theme as `market_charts.html`); writes only to `data/sector_rotation/` and `Output/`.
 
-**Outcome targets per candidate:**
-- `true_bo` — status == `TRUE_BREAKOUT`
-- `tradeable` — max gain ≥ 15%
-- `big_win` — max gain ≥ 25%
-- `dud` — max gain < 5% and ended negative
-
-Gain-magnitude stats run on "mature" candidates only (≥ 15 sessions since scan).
-
-**Usage:**
 ```bash
-python3 breakout_deep_analysis.py                # latest review file
-python3 breakout_deep_analysis.py <review.xlsx>  # specific file
+python3 sector_rotation.py                    # both universes, everything
+python3 sector_rotation.py --universe nse     # nse | custom | both
+python3 sector_rotation.py --offline          # caches only
+python3 sector_rotation.py --no-llm           # fully deterministic
+python3 sector_rotation.py --selftest
+python3 sector_rotation.py --start 2018-01-01 --benchmark nifty500
+```
+
+It reads `.cache/fii_stake_history.csv`, so run `fii_stake_tracker.py` each quarter to keep its FII-stake layer fresh.
+
+---
+
+### breakout_validation.py — Scanner Walk-Forward Validation
+
+**Purpose:** Tests `breakout_scanner_angel.scan()` point-in-time on the cached universe against a random control, with walk-forward folds, a locked holdout and cost-adjusted labels (from `breakout_labels.py`). Standalone.
+
+```bash
+python3 breakout_validation.py                    # walk-forward, holdout locked
+python3 breakout_validation.py --folds 6
+python3 breakout_validation.py --collapse         # per-episode view too
+python3 breakout_validation.py --unlock-holdout   # FINAL test, once
+```
+
+---
+
+### backfill_history.py — OHLCV History Backfill
+
+**Purpose:** One-off job that deepens the daily OHLCV cache (`.ohlcv_cache/`) to Angel's full history for every cached ticker. Resumable; flags tickers with suspiciously sparse bars.
+
+```bash
+python3 backfill_history.py --dry-run          # show what would be fetched
+python3 backfill_history.py --years 20         # full backfill
+python3 backfill_history.py --limit 50 -v      # small trial first
+```
+
+---
+
+### cache_cleanup.py — OHLCV Cache Cleanup
+
+**Purpose:** One-time cleanup of `.ohlcv_cache/` (legacy `.pkl` files, duplicate bare-ticker files, rename to the `.NS` convention).
+
+```bash
+python3 cache_cleanup.py --dry-run    # preview only
+python3 cache_cleanup.py              # execute cleanup
 ```
 
 ---
@@ -1539,27 +1629,31 @@ history grows and is never pruned.
 
 | Producer | Output | Location | Lifecycle |
 |---|---|---|---|
-| `run_all.py` | `market_analysis_report.xlsx` (~19 sheets) | root | Overwritten |
-| `run_all.py` | `market_charts.html` (6 charts, tabbed) | root | Overwritten |
-| `run_all.py` | 6 × `*_chart.html` (see next table) | root | Overwritten |
+| `run_all.py` | `market_analysis_report.xlsx` (9 sheets in the latest run) | root | Overwritten |
+| `run_all.py` | `market_charts.html` (8 charts, tabbed) | root | Overwritten |
+| `run_all.py` | 8 per-scenario chart HTML files | root | Built, embedded into `market_charts.html`, then **deleted** |
 | `portfolio/portfolio_run_all.py` | `portfolio_report.xlsx` (~16 sheets) | `portfolio/` | Overwritten |
 | `portfolio/portfolio_run_all.py` | `premarket_dashboard_chart.html` | `portfolio/` | Overwritten |
 
 ### Scenario modules (when run standalone)
 
 Under `run_all.py` the `.xlsx` files below are **deleted after capture** — their
-data goes into `market_analysis_report.xlsx` and only the charts survive.
+data goes into `market_analysis_report.xlsx`; the chart HTML is embedded into
+`market_charts.html` and then deleted too. Both persist only on a standalone run.
 
 | Producer | Excel | Chart HTML |
 |---|---|---|
-| `BulkBlock.py` | `BULK_BLOCK_Deals_<timestamp>.xlsx` | — |
+| `BulkBlock.py` | `BULK_BLOCK_Deals_<timestamp>.xlsx` / `BULK_BLOCK_Range_<from>_<to>.xlsx` | — |
 | `custom_sector_index.py` | `custom_sector_index.xlsx` | `custom_sector_index_chart.html` |
 | `fii_flows.py` | `fii_flows.xlsx` | `fii_flows_chart.html` |
 | `fii_sector_flows.py` | `fii_sector_flows.xlsx` | `fii_sector_flows_chart.html` |
 | `sector_momentum.py` | `sector_momentum.xlsx` | `sector_momentum_chart.html` |
 | `nse_ready_sectors.py` | `nse_sector_rs.xlsx` | `nse_sector_rs_chart.html` |
 | `rrg_chart.py` | `rrg_chart.xlsx` | `rrg_chart.html` |
-| `fii_stake_tracker.py` | `fii_stake_tracker.xlsx` | — |
+| `sector_breadth.py` | — | `sector_breadth.html` |
+| `stage_analysis.py` | `stage_analysis.xlsx` | `stage_analysis.html` |
+| `fii_stake_tracker.py` (standalone only) | `fii_stake_tracker.xlsx` | — |
+| `sector_rotation.py` (standalone only) | `Output/sector_rotation.xlsx` | `Output/sector_rotation.html` |
 
 All of the above take `-o PREFIX` / `--output PREFIX`, which changes the stem of
 both the `.xlsx` and the `_chart.html`.
@@ -1577,17 +1671,6 @@ both the `.xlsx` and the `_chart.html`.
 | `breakout_scanner_angel.py` | `screener_data.xlsx` | `Output/` | Overwritten |
 | `breakout_scanner_angel.py` | `tv_breakouts_combined.txt` | root | Overwritten |
 | `breakout_scanner_angel.py` | `logs_breakout_scanner_angel_v35_<timestamp>.txt` | root | Timestamped |
-
-### Review family
-
-| Producer | Output | Lifecycle |
-|---|---|---|
-| `breakout_deep_analysis.py` | Console report only — reads `Output/review_*.xlsx` | No file |
-
-**Input contract:** `breakout_deep_analysis.py` reads archived review workbooks
-from `Output/review_*.xlsx`. The scripts that generated those workbooks and the
-weekly `Output/Week<N>-<DDMon>/` snapshots have been retired, so it now runs
-only against the files already on disk.
 
 ### Standalone analysis
 
@@ -1652,13 +1735,7 @@ Each writes into `portfolio/` and is overwritten every run. Under
 ```
 Analysis/
 ├── market_analysis_report.xlsx            ← run_all.py main report
-├── market_charts.html                     ← 6 charts, tabbed
-├── custom_sector_index_chart.html
-├── fii_flows_chart.html
-├── fii_sector_flows_chart.html
-├── sector_momentum_chart.html
-├── nse_sector_rs_chart.html
-├── rrg_chart.html
+├── market_charts.html                     ← 8 charts, tabbed (per-chart files are deleted)
 ├── breakout_watchlist.xlsx                ← scanner
 ├── tv_*.txt                               ← TradingView watchlists
 ├── ipo_listing_gainers.{csv,xlsx}         ← IPO gainers + anchor lists
@@ -1666,9 +1743,11 @@ Analysis/
 ├── india_macro_dashboard.html
 ├── fno_<month>.xlsx
 ├── BULK_BLOCK_Deals_<ts>.xlsx             ← only when BulkBlock.py is run alone
+├── fii_stake_tracker.xlsx                 ← quarterly, standalone
 ├── forensic_report_<SYM>_<ts>.pdf
 │
 ├── Output/
+│   ├── sector_rotation.{html,xlsx}        ← sector_rotation.py
 │   ├── screener_data.xlsx
 │   └── review_<ts>.xlsx  /  review_cumulative.csv     ← archived review data
 │
@@ -1695,18 +1774,26 @@ Analysis/
 
 ```
 run_all.py
- ├── BulkBlock.py
- │    └── fii_stake_tracker.py
- ├── custom_sector_index.py ──→ data_provider → angel_client
+ ├── BulkBlock.py ──→ exchange_http, investor_registry
+ ├── custom_sector_index.py ──→ data_provider → angel_client, exchange_http
  ├── fii_flows.py
  ├── fii_sector_flows.py
  ├── sector_momentum.py ──→ data_provider → angel_client
- └── rrg_chart.py ──→ data_provider → angel_client
+ ├── nse_ready_sectors.py
+ ├── rrg_chart.py ──→ data_provider → angel_client
+ ├── sector_breadth.py ──→ valuation_screen → valuation_inputs → valuation_models
+ └── stage_analysis.py ──→ data_provider, llm_client
 
-breakout_scanner_angel.py ──→ data_provider → angel_client
-
-Analysis (manual):
- breakout_deep_analysis.py ──→ reads archived Output/review_*.xlsx
+Standalone (manual):
+ fii_stake_tracker.py ──→ screener_client, investor_registry, llm_client
+                          └─ writes .cache/fii_stake_history.csv ──→ read by sector_rotation.py
+ sector_rotation.py
+ breakout_scanner_angel.py ──→ data_provider → angel_client, screener_client, llm_client
+ breakout_validation.py ──→ breakout_scanner_angel, breakout_labels
+ valuation_screen.py ──→ valuation_inputs → valuation_models
+ ipo_listing_gainers.py ──→ screener_client, exchange_http
+ forensic_accounting.py ──→ tickertape_client, screener_client, valuation_models
+ fno_max_oi.py, india_macro.py, backfill_history.py, cache_cleanup.py
 
 portfolio/portfolio_run_all.py
  ├── holdings_loader.py (shared by all below)
@@ -1811,11 +1898,11 @@ cd /Users/ankit.srivastava/Documents/Analysis && source .venv/bin/activate
 ### Orchestrators
 
 ```bash
-python3 run_all.py                                  # 7 scenarios + email
-python3 run_all.py --no-email                       # 7 scenarios, no email
+python3 run_all.py                                  # 9 scenarios + email
+python3 run_all.py --no-email                       # 9 scenarios, no email
 python3 run_all.py --skip bulk_block rrg            # skip named scenarios
 # scenario names: bulk_block sector_index fii_flows fii_sector_flows
-#                 sector_momentum nse_sector_rs rrg
+#                 sector_momentum nse_sector_rs rrg sector_breadth stage_analysis
 
 python3 portfolio/portfolio_run_all.py              # 10 scenarios + email
 python3 portfolio/portfolio_run_all.py --no-email   # 10 scenarios, no email
@@ -1824,14 +1911,26 @@ python3 portfolio/portfolio_run_all.py --no-email   # 10 scenarios, no email
 ### Scenario modules (also runnable standalone)
 
 ```bash
-python3 BulkBlock.py [--dry-run]                           # --dry-run via sys.argv
+python3 BulkBlock.py [--dry-run] [--from DD-MM-YYYY --to DD-MM-YYYY] [--out FILE]
 python3 custom_sector_index.py [-c FILE] [-o PREFIX]
 python3 fii_flows.py            [-o PREFIX] [--refresh]
 python3 fii_sector_flows.py     [-o PREFIX]
 python3 sector_momentum.py      [-c FILE] [-o PREFIX]
 python3 nse_ready_sectors.py    [-o PREFIX]
 python3 rrg_chart.py            [-o PREFIX]
-python3 fii_stake_tracker.py    [-o PREFIX]            # default prefix: fii_stake_tracker
+python3 sector_breadth.py
+python3 stage_analysis.py       [-o PREFIX] [--lookback N] [--no-llm]
+```
+
+### Standalone only (not in `run_all.py`)
+
+```bash
+python3 fii_stake_tracker.py    [-o PREFIX] [--no-llm]   # quarterly; default prefix: fii_stake_tracker
+python3 sector_rotation.py      [--universe nse|custom|both] [--offline] [--no-llm] [--selftest] [--start YYYY-MM-DD] [--benchmark exsector|nifty500]
+python3 valuation_screen.py     [--only SYM1,SYM2]
+python3 breakout_validation.py  [--folds N] [--collapse] [--unlock-holdout]
+python3 backfill_history.py     [--dry-run] [--years 20] [--limit N] [-v]
+python3 cache_cleanup.py        [--dry-run]
 ```
 
 ### Breakout family
@@ -1841,12 +1940,6 @@ python3 breakout_scanner_angel.py \
     [--max 0] [--min-score 50] [--lookback 252] [--no-strict] \
     [--high-conviction] [--symbols-csv FILE] [--screener-url URL] \
     [--out-tag TAG]
-```
-
-### Analysis
-
-```bash
-python3 breakout_deep_analysis.py    [REVIEW_XLSX]
 ```
 
 ### Standalone analysis

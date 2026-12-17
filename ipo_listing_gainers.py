@@ -57,7 +57,7 @@ Three printed stages ([1/3]..[3/3]), in this order:
         company not already matched by name against the NSE set.
 
   [2/3] PRICE EVERY IPO
-        compute_returns() runs in a ThreadPoolExecutor (--workers, default 5).
+        compute_returns() runs in a ThreadPoolExecutor (--workers, default 8).
         Each IPO's OHLCV comes from the repo's data_provider.download()
         (Angel One -> jugaad -> yfinance) through ohlcv_cache, so repeat runs
         fetch only new bars. Progress prints every 25 symbols. IPOs whose price
@@ -235,6 +235,66 @@ issues are recognised by the `exchange` field ("BSE SME"), not by an empty
 `nse_script_symbol` — IPOPlatform fills that with the ticker for BSE-only issues
 too, so the old test missed 39 of the 44 recent ones.
 
+FRESHNESS (Dec 2026) — VERIFY, DON'T ASSUME
+--------------------------------------------
+A run used to take ~60 minutes because several caches expired on a clock (a 7-day
+TTL) and were then re-downloaded in full, whether or not anything had changed.
+Every skip is now justified by a cheap CHECK against the source, so the output is
+as current as a full re-read while the work done tracks what actually changed:
+
+  IPOPlatform anchor-book page (one per issue)
+      Served from disk only if (a) the issue has LISTED, (b) our copy was taken
+      AFTER the listing date, (c) the index's `updated_at` for that issue is
+      older than our copy (1h margin), and (d) it is not the page's rotation day.
+      Otherwise it is refetched. Unlisted issues are trusted for 12h only. The
+      index is paged in every run all the way back to --start for this reason.
+      (Before this, the gainers path used a 7-day TTL on pages the scan path
+      treated as permanent, so ~140 settled pages were re-downloaded weekly.)
+  IPOPlatform investor deal list (two per investor)
+      A ONE-row request returns the live `recordsTotal`; the held list is served
+      only if it equals the total in our copy and it is not the rotation day.
+      Otherwise the full list is re-read. Probes and fetches run 4 at a time
+      behind one request pacer (IPL_MIN_INTERVAL), which doubles its interval
+      for the rest of the run on any 429/5xx.
+  Anchor filings (PDF)
+      Keyed on the file's content hash. A filing whose shares reconcile is frozen
+      (as before, and no longer rewritten every run). One that does not is stored
+      too, keyed on content hash + a hash of THIS script's code + whether OCR was
+      usable, so a parser change or a replaced PDF re-reads it; empty readings are
+      never stored; what the parser printed is replayed.
+  "Reserved no anchor portion" issues
+      Remembered (ANCHOR_PROBE_STORE) and re-asked every 7-13 days; open or
+      forthcoming issues and "report not published yet" are asked every run. An
+      NSE lookup that returns NOTHING is "could not be checked", never remembered.
+  Prices
+      Unchanged policy (open 30-day window 4h; unpriced 3h; closed window 14d),
+      now counted and timed; 8 workers by default.
+
+ROTATION (REVERIFY_DAYS = 7). A change-signal can miss an edit, so every item that
+was skipped is re-read on its own slot day (a stable hash puts ~1/7 of all items
+on each day) and always once it is 7 days old. The re-read replaces the held copy
+in the same run. If it DISAGREES with the copy although the signal said
+"unchanged", that is a silent change: it is appended to data/ipo/ipl_drift_log.jsonl
+and raises a WARN on the 'IPO Platform freshness' Data Health row.
+
+CAN STILL BE STALE: an edit with no change-signal that the rotation has not reached
+yet is visible for up to REVERIFY_DAYS days. Content the source has not published
+(15-Dec exchange tail, listing-day closes before 4pm, anchor reports before the
+day before bidding) cannot be fresher than the source — Data Health says so.
+
+MODES
+  default         verify everything as above (the one to act on).
+  --fast          opt-in: skips the rotation re-read, the weekly re-parse of
+                  unreconciled filings and the LLM profile. Change-signal and
+                  count checks still run. The Data Health row says it was used.
+  --refresh-all   emergency: treat every held page/list/verdict/reading as due, force
+                  a full index refresh. Differences are replaced and drift-logged.
+Every run prints RUN TIMINGS (stage by stage, plus what was fetched vs verified)
+and appends them to data/ipo/run_timings.jsonl.
+
+FIRST RUN AFTER THIS CHANGE is slower (~20-25 min): IPOPlatform stamped ~700 issues
+`updated_at` on 11-Dec, which postdates most held pages, so they are re-read once.
+
 DATA HEALTH (never silently stale)
 ----------------------------------
 Each source reports how it was served — OK (live), WARN (live but a content
@@ -300,12 +360,16 @@ not on its path, so the caches are machine-independent:
                 Bumping that constant discards all of them.
   render/       pdftoppm page images, keyed with OCR_RENDER_VERSION. Bump only
                 when the IMAGE changes (dpi / deskew / enhance).
-  ipoplatform/  Anchor-book HTML. Settled pages are kept effectively forever
-                (IPL_TTL_SETTLED); live/forthcoming pages carry a 7-day TTL.
+  ipoplatform/  Anchor-book HTML and investor deal lists. Kept while verified
+                fresh (see FRESHNESS), re-read on change or on the rotation.
+  attempts/     Stored readings of filings that do NOT reconcile (keyed on file
+                hash + code hash + OCR availability).
+  anchor_probe.json  Remembered "reserved no anchor portion" verdicts.
 
-Filings that have NOT reconciled are re-read on every run — that is the point,
-so a later parser improvement can still fix them. They are cheap because their
-OCR artefacts are cached. Only `--rebuild-anchors` bypasses the frozen store.
+Filings that have NOT reconciled are re-read when the parser's code changes, when
+the PDF changes, and on their rotation day (about weekly) — so a later parser
+improvement still fixes them. Only `--rebuild-anchors` bypasses the frozen and
+stored readings.
 
 MOVING TO ANOTHER MACHINE
 -------------------------
@@ -348,6 +412,8 @@ Common invocations:
     python3 ipo_listing_gainers.py --threshold 100     # only >=100% movers
     python3 ipo_listing_gainers.py --window-days 60    # wider peak lookback
     python3 ipo_listing_gainers.py --workers 6         # price-fetch concurrency
+    python3 ipo_listing_gainers.py --fast              # opt-in quick run (see FRESHNESS)
+    python3 ipo_listing_gainers.py --refresh-all       # emergency full re-verification
     python3 ipo_listing_gainers.py --limit 20          # debug: first N IPOs
     python3 ipo_listing_gainers.py --bse-recent        # add BSE live supplement
     python3 ipo_listing_gainers.py --no-ocr            # text-layer PDFs only
@@ -360,7 +426,7 @@ FLAGS
   --end DATE          default today        listing window end
   --threshold PCT     default 50           minimum qualifying gain
   --window-days N     default 30           peak lookback after listing
-  --workers N         default 5            price-fetch threads
+  --workers N         default 8            price-fetch threads
   --limit N           default 0 (all)      debug: first N IPOs only
   --bse-recent        off                  add BSE live-window supplement
   --anchor-dir PATH   ./anchor_pdfs        folder of anchor filings
@@ -370,6 +436,10 @@ FLAGS
   --no-fetch          off                  skip the NSE anchor-filing download
   --refresh-ipl       off                  force a FULL IPOPlatform index refresh
                                            (otherwise incremental; full weekly)
+  --fast              off                  opt-in quick run: no rotation re-read,
+                                           no unreconciled-filing re-parse, no LLM
+  --refresh-all       off                  emergency full re-verification of
+                                           everything held (see FRESHNESS)
   --strict-health     off                  exit 3 if any source is WARN/DEGRADED/
                                            STALE/FAILED (see Data Health sheet)
   --xlsx PATH         ./ipo_listing_gainers.xlsx
@@ -409,6 +479,13 @@ TROUBLESHOOTING
                                `which pdftoppm tesseract`.
   Run is slow again (~hours)   OCR_PIPELINE_VERSION was bumped, or .cache/ was
                                deleted. Frozen filings are still skipped.
+  Run is slow (30+ min)        read RUN TIMINGS at the end of the log: it names the
+                               stage. A one-off after IPOPlatform re-stamps all its
+                               rows (`updated_at`) is expected; so is --refresh-all.
+  Data Health: "IPO Platform   the rotation re-read found a page/list that had
+  freshness" WARN              changed although the index said it had not. The
+                               fix is already applied; see ipl_drift_log.jsonl.
+                               If it repeats for the same kind, tighten the check.
 
 DEPENDENCIES: requests, pandas, pdfplumber, openpyxl (+ the repo's
 data_provider / angel_client / exchange_http), and optionally tesseract/poppler
@@ -417,6 +494,7 @@ for scans.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import difflib
 import hashlib
@@ -428,6 +506,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import zipfile
@@ -461,6 +540,133 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 # Durable, append-only copies of the exchange feeds. Deliberately NOT under
 # .cache/ — that directory is disposable, this data is not recoverable.
 LEDGER_DIR = SCRIPT_DIR / "data" / "ipo"
+
+# ── run-speed & freshness infrastructure (Dec 2026) ─────────────────────────
+# See the "FRESHNESS" section of the module docstring. Three ideas live here:
+#   * TIMINGS  — every stage of a run is timed and printed at the end, so "why
+#                was it slow" is answered by the run itself, not by guessing.
+#   * rotation — an item that a cheap change-signal says is unchanged is still
+#                re-read once every REVERIFY_DAYS days, a different 1/N of the
+#                items each day, so silent source edits surface within a week.
+#   * drift    — whenever a re-read disagrees with the copy we held, the item
+#                is replaced in the same run and the disagreement is logged.
+REVERIFY_DAYS = 7          # every skipped item is re-read at least this often
+FAST_MODE = False          # --fast: no rotation re-read, no LLM (opt-in only)
+FORCE_ALL = False          # --refresh-all: treat EVERY held item as due a re-read
+DRIFT_LOG = LEDGER_DIR / "ipl_drift_log.jsonl"      # durable, append-only
+TIMINGS_LOG = LEDGER_DIR / "run_timings.jsonl"      # one line per run
+_STATS_LOCK = threading.Lock()
+FRESHNESS: "dict[str, dict[str, int]]" = {}   # kind -> reason -> item count
+DRIFT_EVENTS: "list[dict]" = []
+TIMINGS: "list[tuple[float, int, str, float]]" = []  # (start, depth, label, secs)
+_T0 = time.perf_counter()
+_T_DEPTH = [0]
+
+
+@contextlib.contextmanager
+def timed(label: str):
+    """Time a block of the main thread; nested blocks print indented."""
+    start = time.perf_counter() - _T0
+    depth = _T_DEPTH[0]
+    _T_DEPTH[0] += 1
+    t0 = time.perf_counter()
+    try:
+        yield
+    finally:
+        _T_DEPTH[0] -= 1
+        TIMINGS.append((start, depth, label, time.perf_counter() - t0))
+
+
+def timing_print() -> None:
+    """Print the stage timings (and append them to run_timings.jsonl)."""
+    if not TIMINGS:
+        return
+    rows = sorted(TIMINGS)
+    total = time.perf_counter() - _T0
+    print("\n" + "=" * 78)
+    print(f"  RUN TIMINGS  —  total {total / 60:.1f} min")
+    print("=" * 78)
+    for _, depth, label, secs in rows:
+        mark = f"{secs / 60:5.1f} min" if secs >= 60 else f"{secs:5.0f} s  "
+        print(f"  {'  ' * depth}{label:<{52 - 2 * depth}} {mark}")
+    for kind, d in sorted(FRESHNESS.items()):
+        print(f"  {kind}: " + ", ".join(f"{n} {r}" for r, n in
+                                        sorted(d.items(), key=lambda kv: -kv[1])))
+    try:
+        LEDGER_DIR.mkdir(parents=True, exist_ok=True)
+        with open(TIMINGS_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({
+                "when": datetime.now().isoformat(timespec="seconds"),
+                "fast": FAST_MODE, "refresh_all": FORCE_ALL,
+                "work": {k: dict(v) for k, v in FRESHNESS.items()},
+                "total_s": round(total, 1),
+                "stages": [{"label": lb, "depth": d, "s": round(sc, 1)}
+                           for _, d, lb, sc in rows]}) + "\n")
+    except OSError:
+        pass
+
+
+def freshness_note(kind: str, reason: str, n: int = 1) -> None:
+    """Count an item served/refetched for `reason` (thread-safe)."""
+    with _STATS_LOCK:
+        d = FRESHNESS.setdefault(kind, {})
+        d[reason] = d.get(reason, 0) + n
+
+
+def drift_record(kind: str, key: str, why: str, detail: str = "") -> None:
+    """Log that a re-read disagreed with the copy we held. Appended to the
+    durable DRIFT_LOG and kept in memory for the Data Health row."""
+    ev = {"when": datetime.now().isoformat(timespec="seconds"), "kind": kind,
+          "key": key, "why": why, "detail": detail[:400]}
+    with _STATS_LOCK:
+        DRIFT_EVENTS.append(ev)
+        try:
+            LEDGER_DIR.mkdir(parents=True, exist_ok=True)
+            with open(DRIFT_LOG, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(ev) + "\n")
+        except OSError:
+            pass
+
+
+def rotation_slot(key: str) -> int:
+    """Stable day-of-cycle (0..REVERIFY_DAYS-1) on which `key` is re-verified."""
+    return int(hashlib.sha1(key.encode("utf-8")).hexdigest()[:8], 16) % max(
+        REVERIFY_DAYS, 1)
+
+
+def reverify_due(key: str, stamp: float, now: "float | None" = None) -> bool:
+    """Is a held copy (written/verified at epoch `stamp`) due a re-read?
+
+    True on the item's own rotation day (spreading ~1/REVERIFY_DAYS of all items
+    over each day) or whenever it is REVERIFY_DAYS old — so a missed day, or a
+    freshly migrated cache, never leaves anything unverified for longer than the
+    cycle. Always true under --refresh-all; never true in --fast mode, which is
+    why that mode is opt-in."""
+    if FORCE_ALL:
+        return True
+    if FAST_MODE or REVERIFY_DAYS <= 0:
+        return False
+    now = time.time() if now is None else now
+    if (now - stamp) / 86400.0 >= REVERIFY_DAYS:
+        return True
+    today = date.fromtimestamp(now)
+    return (today.toordinal() % REVERIFY_DAYS == rotation_slot(key)
+            and date.fromtimestamp(stamp) < today)
+
+
+def _iso_epoch(text) -> "float | None":
+    """Epoch seconds of an ISO-8601 timestamp ('...Z' = UTC; naive = UTC)."""
+    t = str(text or "").strip()
+    if not t:
+        return None
+    try:
+        d = datetime.fromisoformat(t.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        from datetime import timezone
+        d = d.replace(tzinfo=timezone.utc)
+    return d.timestamp()
 
 # Sheets this script owns and rewrites on every run. Anything else in the
 # workbook was put there by hand and is preserved verbatim (see
@@ -1123,6 +1329,10 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
         the deterministic "already trading before listing" exclusion keep the
         long 14-day trust.
 
+    Every call is counted under FRESHNESS["prices"] ("served from cache" vs
+    "re-priced from the feeds") and the slowest IPOs are printed, so the cost of
+    this stage is visible in RUN TIMINGS.
+
     An IPO flagged `skip_price` (a BSE issue with no resolvable scrip code) is
     never looked up. A BSE SME issue is looked up on its numeric scrip code and,
     if that yields no bars (Yahoo and Angel know the newer ones only by ticker),
@@ -1151,6 +1361,7 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
                                                 else old_enough)
                    else (4 if has_price else 3))
         if age_h <= trust_h:
+            freshness_note("prices", "served from cache")
             ipo.listing_close = cached.get("lc")
             ipo.listing_pct = cached.get("lp")
             ipo.peak_close = cached.get("pc")
@@ -1159,6 +1370,7 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
             ipo.note = cached.get("note", "")
             return ipo
 
+    freshness_note("prices", "re-priced from the feeds")
     reported = ipo.listing_date
     start = reported - timedelta(days=12)
     end = reported + timedelta(days=window_days + 15)
@@ -1525,6 +1737,46 @@ def fetch_upcoming_issues(session: requests.Session) -> list[tuple[str, str, str
     return sorted(out.values())
 
 
+# Issues whose own detail record says they reserved NO anchor portion have no
+# filing to download, ever; without a memory of that, every run re-asked BSE and
+# NSE (and the detail endpoint) about each of them (61 issues, ~5 requests each).
+# The fact is remembered for a while rather than forever: an issue still open or
+# forthcoming is re-asked every run, a listed one every 7-13 days (staggered by
+# symbol so they do not all fall due together).
+ANCHOR_PROBE_STORE = CACHE_DIR / "anchor_probe.json"
+NO_ANCHOR_RECHECK_MIN_DAYS = 7
+NO_ANCHOR_RECHECK_SPREAD = 7
+
+
+def _probe_load() -> dict:
+    try:
+        d = json.loads(ANCHOR_PROBE_STORE.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _probe_save(d: dict) -> None:
+    try:
+        tmp = ANCHOR_PROBE_STORE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=0, sort_keys=True), encoding="utf-8")
+        tmp.replace(ANCHOR_PROBE_STORE)
+    except OSError:
+        pass
+
+
+def _no_anchor_still_valid(rec: "dict | None", sym: str, open_now: bool) -> bool:
+    """Is a remembered "reserved no anchor portion" verdict still trusted?"""
+    if not rec or rec.get("state") != "no_anchor" or open_now or FORCE_ALL:
+        return False
+    try:
+        age = (date.today() - date.fromisoformat(rec.get("checked", ""))).days
+    except ValueError:
+        return False
+    return age < NO_ANCHOR_RECHECK_MIN_DAYS + rotation_slot(
+        "probe:" + sym) % NO_ANCHOR_RECHECK_SPREAD
+
+
 def sync_anchor_filings(anchor_dir: Path, winners: list[IPO],
                         include_upcoming: bool = True) -> None:
     """Pull every missing anchor filing into `anchor_dir`, BSE first.
@@ -1535,7 +1787,12 @@ def sync_anchor_filings(anchor_dir: Path, winners: list[IPO],
     (every winner that has no local filing yet) and the front edge (issues open
     or announced right now, whose letters land the day before bidding opens).
     Symbols whose PDF is already on disk are never re-downloaded, so re-runs
-    cost nothing and hand-placed files are left alone."""
+    cost nothing and hand-placed files are left alone.
+
+    A symbol that has no filing because the issue reserved NO anchor portion is
+    remembered (ANCHOR_PROBE_STORE) and not re-asked for 7-13 days; issues that
+    are open or forthcoming, and issues whose report is merely not published
+    yet, are asked every run."""
     anchor_dir.mkdir(parents=True, exist_ok=True)
     have: set[str] = set()
     for p in anchor_dir.glob("*.pdf"):
@@ -1548,6 +1805,7 @@ def sync_anchor_filings(anchor_dir: Path, winners: list[IPO],
     targets: list[tuple[str, str, str]] = [
         (w.symbol.upper(), _series_for(w.segment), w.company) for w in winners]
     session = nse_session()
+    open_now: set[str] = set()
     if include_upcoming:
         try:
             upcoming = fetch_upcoming_issues(session)
@@ -1555,6 +1813,7 @@ def sync_anchor_filings(anchor_dir: Path, winners: list[IPO],
             upcoming = []
             print(f"  [fetch] upcoming-issues feed unavailable ({e}).",
                   file=sys.stderr)
+        open_now = {u[0] for u in upcoming}
         seen = {t[0] for t in targets}
         for sym, ser, comp in upcoming:
             if sym not in seen:
@@ -1574,9 +1833,16 @@ def sync_anchor_filings(anchor_dir: Path, winners: list[IPO],
     got: list[str] = []
     no_book: list[str] = []
     pending: list[str] = []
+    unknown: list[str] = []
     from_bse: list[str] = []
     from_nse: list[str] = []
+    probes = _probe_load()
+    remembered = 0
     for sym, ser, _comp in todo:
+        if _no_anchor_still_valid(probes.get(sym), sym, sym in open_now):
+            no_book.append(sym)
+            remembered += 1
+            continue
         # BSE first: its copy is born-digital (real text, no OCR needed).
         if _comp and download_bse_anchor_filing(_comp, sym, anchor_dir):
             from_bse.append(sym)
@@ -1595,7 +1861,24 @@ def sync_anchor_filings(anchor_dir: Path, winners: list[IPO],
         detail = fetch_ipo_detail(session, sym, ser)
         if not detail:
             detail = fetch_ipo_detail(session, sym, "SME" if ser == "EQ" else "EQ")
-        (pending if _issue_has_anchor_portion(detail) else no_book).append(sym)
+        if not detail:
+            # NSE gave no record at all (blocked, down, or unknown symbol). That
+            # is NOT evidence of "no anchor portion", so it is neither reported
+            # as such nor remembered; the next run asks again.
+            unknown.append(sym)
+            probes.pop(sym, None)
+        elif _issue_has_anchor_portion(detail):
+            pending.append(sym)
+            probes.pop(sym, None)
+        else:
+            no_book.append(sym)
+            probes[sym] = {"state": "no_anchor",
+                           "checked": date.today().isoformat()}
+    # A symbol that now has a filing, or is pending, carries no "none" verdict.
+    for sym in list(probes):
+        if sym in have or sym in from_bse or sym in from_nse:
+            probes.pop(sym, None)
+    _probe_save(probes)
 
     if from_bse:
         print(f"  [fetch] {len(from_bse)} from BSE notices (born-digital, no OCR "
@@ -1604,7 +1887,14 @@ def sync_anchor_filings(anchor_dir: Path, winners: list[IPO],
         print(f"  [fetch] {len(from_nse)} from NSE (scanned): {', '.join(from_nse)}")
     if no_book:
         print(f"  [fetch] {len(no_book)} issue(s) reserved NO anchor portion, so "
-              f"there is nothing to collect: {', '.join(no_book)}")
+              f"there is nothing to collect ({remembered} remembered from an "
+              f"earlier check, re-asked every {NO_ANCHOR_RECHECK_MIN_DAYS}-"
+              f"{NO_ANCHOR_RECHECK_MIN_DAYS + NO_ANCHOR_RECHECK_SPREAD - 1} "
+              f"days): {', '.join(no_book)}")
+    if unknown:
+        print(f"  [fetch] {len(unknown)} issue(s) could not be checked (no filing "
+              f"found and NSE returned no detail record); will be asked again "
+              f"next run: {', '.join(unknown)}")
     if pending:
         print(f"  [fetch] {len(pending)} issue(s) have an anchor portion but NSE "
               f"has not published the report yet: {', '.join(pending)}\n"
@@ -1811,12 +2101,91 @@ def _frozen_load(path: Path) -> "list[Anchor] | None":
 
 
 def _frozen_save(path: Path, anchors: list) -> None:
+    """Store a proven-complete reading. A reading identical to the one already
+    stored is not rewritten (every run used to re-save all ~80 of them)."""
     try:
         ANCHOR_RESULT_DIR.mkdir(parents=True, exist_ok=True)
-        _frozen_path(path).write_text(
-            json.dumps([asdict(a) for a in anchors]), encoding="utf-8")
+        fp = _frozen_path(path)
+        payload = json.dumps([asdict(a) for a in anchors])
+        if fp.exists() and fp.read_text(encoding="utf-8") == payload:
+            return
+        fp.write_text(payload, encoding="utf-8")
     except Exception:
         pass
+
+
+# ── readings of filings that do NOT reconcile ───────────────────────────────
+# A frozen reading (above) is only ever stored for a filing whose shares add up
+# to the declared total. The others used to be re-parsed on EVERY run "so a later
+# parser improvement can still fix them". The parse is deterministic — the same
+# PDF bytes, the same code and the same OCR availability give the same answer, and
+# the per-page OCR is cached — so the result is stored keyed on exactly those
+# three things:
+#   * the PDF's content hash        (a replaced PDF is read afresh),
+#   * a hash of THIS script's code  (any parser change re-reads every filing),
+#   * whether OCR was usable        (a run without tesseract never poisons it).
+# On top of that every stored reading is re-parsed on its rotation day (about
+# weekly), and --rebuild-anchors bypasses the store. Empty readings are never
+# stored. What the parser printed is stored too and replayed, so a reused
+# reading still tells you which filings are unverified.
+ANCHOR_ATTEMPT_DIR = CACHE_DIR / "attempts"
+
+
+@lru_cache(maxsize=1)
+def _code_sha() -> str:
+    try:
+        return hashlib.sha1(Path(__file__).read_bytes()).hexdigest()[:12]
+    except OSError:
+        return "nocode"
+
+
+def _attempt_path(path: Path, use_ocr: bool) -> Path:
+    ocr = "o" if (use_ocr and _ocr_available()) else "n"
+    return ANCHOR_ATTEMPT_DIR / f"{_file_sha(path)}-{ocr}-{_code_sha()}.json"
+
+
+def _attempt_load(path: Path, use_ocr: bool) -> "dict | None":
+    if _FROZEN_DISABLED:
+        return None
+    fp = _attempt_path(path, use_ocr)
+    try:
+        if not fp.exists() or reverify_due("attempt:" + fp.name,
+                                           fp.stat().st_mtime):
+            return None
+        d = json.loads(fp.read_text(encoding="utf-8"))
+        return d if isinstance(d.get("anchors"), list) and d["anchors"] else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _attempt_save(path: Path, use_ocr: bool, anchors: list, notes: str) -> None:
+    if not anchors:
+        return
+    try:
+        ANCHOR_ATTEMPT_DIR.mkdir(parents=True, exist_ok=True)
+        fp = _attempt_path(path, use_ocr)
+        for old in ANCHOR_ATTEMPT_DIR.glob(f"{_file_sha(path)}-*.json"):
+            if old != fp:
+                old.unlink(missing_ok=True)      # an older code version's reading
+        fp.write_text(json.dumps({"anchors": [asdict(a) for a in anchors],
+                                  "notes": notes,
+                                  "saved": date.today().isoformat()}),
+                      encoding="utf-8")
+    except OSError:
+        pass
+
+
+class _Tee:
+    """Write to the real stdout and keep a copy of what was written."""
+    def __init__(self, real, buf):
+        self.real, self.buf = real, buf
+
+    def write(self, text):
+        self.buf.write(text)
+        return self.real.write(text)
+
+    def flush(self):
+        self.real.flush()
 
 # Bumped whenever the IMAGE handed to tesseract changes, so that a cached
 # reading taken from the old image is not silently reused. The cache is keyed
@@ -3758,7 +4127,13 @@ def _split_glued_anchors(anchors: list[Anchor]) -> list[Anchor]:
 
 
 def extract_anchors_from_file(path: Path, use_ocr: bool = True) -> list[Anchor]:
-    """Anchor rows from an anchor-allocation filing, PDF or image."""
+    """Anchor rows from an anchor-allocation filing, PDF or image.
+
+    Order of preference: (1) the FROZEN reading, if this exact file ever
+    reconciled; (2) the stored reading of an unreconciled file, if the file, this
+    script's code and OCR availability are all unchanged and it is not due its
+    rotation re-parse (see ANCHOR_ATTEMPT_DIR); (3) a fresh parse, whose printed
+    notes are captured so (2) can replay them."""
     frozen = _frozen_load(path)
     if frozen is not None:
         # Re-asserted so a reading served from the store still REPLACES the
@@ -3767,9 +4142,26 @@ def extract_anchors_from_file(path: Path, use_ocr: bool = True) -> list[Anchor]:
         print(f"  [anchor] {path.name}: reusing the stored reading "
               f"({len(frozen)} names) — it reconciled exactly, so it is final.")
         return frozen
-    if path.suffix.lower() in IMAGE_SUFFIXES:
-        return extract_anchors_via_ocr(path) if use_ocr else []
-    return extract_anchors_from_pdf(path, use_ocr=use_ocr)
+    held = _attempt_load(path, use_ocr)
+    if held is not None:
+        # Same bytes, same code, same OCR availability: the parse would give this
+        # exact answer again. Replay what it said so the log stays informative.
+        _RECONCILED_FILINGS[path.name] = False
+        if held.get("notes"):
+            print(held["notes"].rstrip("\n"))
+        print(f"  [anchor] {path.name}: reused the stored reading "
+              f"({len(held['anchors'])} names, not reconciled; re-read on its "
+              f"{REVERIFY_DAYS}-day rotation or when the parser changes).")
+        return [Anchor(**r) for r in held["anchors"]]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(_Tee(sys.stdout, buf)):
+        if path.suffix.lower() in IMAGE_SUFFIXES:
+            anchors = extract_anchors_via_ocr(path) if use_ocr else []
+        else:
+            anchors = extract_anchors_from_pdf(path, use_ocr=use_ocr)
+    if not _RECONCILED_FILINGS.get(path.name):
+        _attempt_save(path, use_ocr, anchors, buf.getvalue())
+    return anchors
 
 
 def _serial_gaps(seq: list[int]) -> set[int]:
@@ -4032,13 +4424,16 @@ def extract_anchors_from_pdf(path: Path, use_ocr: bool = True) -> list[Anchor]:
 # SME participations. Mainboard therefore still comes from the PDFs above.
 IPL_BASE = "https://www.ipoplatform.com"
 IPL_CACHE_DIR = CACHE_DIR / "ipoplatform"
-IPL_TTL_HOURS = 24 * 7
-# An anchor book is FINAL once the issue has listed — allocations cannot change
-# afterwards — so its page is fetched once and then served from disk forever.
-# Without this the weekly TTL re-downloads all ~414 in-window pages on every run
-# a week apart, which is a full reload of data that is known not to have moved.
-IPL_TTL_SETTLED = 24 * 365 * 20
-IPL_DELAY = 0.8
+IPL_TTL_HOURS = 24 * 7      # default for `_ipl_get`, which only the register uses
+# An anchor book is expected to be FINAL once its issue lists, but "expected" is
+# not "verified": a page is therefore NOT trusted for a fixed time. It is served
+# from disk only while the index's `updated_at` for the issue is older than our
+# copy (see `_ipl_book_reason` and `_ipl_checked_get`), and it is re-read on a
+# REVERIFY_DAYS rotation as a net under any edit the signal does not show. The
+# old design — a 7-day TTL on one code path and a 20-year TTL on another — let
+# the 7-day path override the permanent one and re-downloaded ~140 settled pages
+# every week.
+IPL_DELAY = 0.8             # back-off unit for failed index pages
 # The IPO index is a Laravel DataTables endpoint that returns the whole row, so
 # one request with a large `length` replaces walking 1,520 paginated pages.
 IPL_INDEX_URL = IPL_BASE + "/main-board/index"
@@ -4087,10 +4482,80 @@ def _ipl_headers(ajax: bool) -> dict:
     return h
 
 
+# ── polite, parallel-safe access to ipoplatform.com ─────────────────────────
+# One global pacer keeps the REQUEST START rate under IPL_MIN_INTERVAL per
+# second no matter how many threads are fetching, so parallelism buys overlap of
+# the server's response time without raising the load we put on the site. Any
+# 429 / 5xx doubles the interval (to a 5s cap) for the rest of the run.
+IPL_MIN_INTERVAL = 0.6          # seconds between request STARTS, all threads
+IPL_WORKERS = 4                 # concurrent in-flight requests
+_IPL_PACER_LOCK = threading.Lock()
+_IPL_NEXT_START = [0.0]
+_IPL_INTERVAL = [IPL_MIN_INTERVAL]
+
+
+def _ipl_throttle() -> None:
+    """Block until this thread may start its request."""
+    with _IPL_PACER_LOCK:
+        now = time.monotonic()
+        wait = max(0.0, _IPL_NEXT_START[0] - now)
+        _IPL_NEXT_START[0] = max(now, _IPL_NEXT_START[0]) + _IPL_INTERVAL[0]
+    if wait:
+        time.sleep(wait)
+
+
+def _ipl_back_off(status: int) -> None:
+    """The site is pushing back: slow every thread down for this run."""
+    with _IPL_PACER_LOCK:
+        if _IPL_INTERVAL[0] < 5.0:
+            _IPL_INTERVAL[0] = min(5.0, _IPL_INTERVAL[0] * 2)
+            print(f"  [ipoplatform] HTTP {status}: slowing to one request per "
+                  f"{_IPL_INTERVAL[0]:.1f}s for the rest of this run.",
+                  file=sys.stderr)
+
+
+def _ipl_path(url: str, params: "dict | None") -> Path:
+    key = url + ("?" + urlencode(sorted(params.items())) if params else "")
+    return IPL_CACHE_DIR / (hashlib.sha1(key.encode()).hexdigest() + ".html")
+
+
+def _ipl_fetch_live(url: str, params: "dict | None") -> "tuple[str | None, str]":
+    """One paced GET, no cache involved. Returns (body, "") or (None, why)."""
+    headers = _ipl_headers(ajax=params is not None)
+    _ipl_throttle()
+    try:
+        r = requests.get(url, headers=headers, params=params, timeout=90)
+    except requests.RequestException as exc:
+        return None, str(exc)
+    if r.status_code != 200:
+        if r.status_code == 429 or r.status_code >= 500:
+            _ipl_back_off(r.status_code)
+        return None, f"HTTP {r.status_code}"
+    return r.text, ""
+
+
+def _ipl_note_failure(url: str, why: str, stale: str, fp: Path) -> str:
+    """Log, count and (if a cached copy exists) serve it — loudly: the age of
+    that copy is what the health report needs to flag."""
+    with _STATS_LOCK:
+        _IPL_STATS["failed"] += 1
+        _IPL_STATS["last_error"] = f"{url.split('.com')[-1]}: {why}"[:160]
+        if stale:
+            _IPL_STATS["stale_served"] += 1
+            age_d = int((time.time() - fp.stat().st_mtime) // 86400)
+            _IPL_STATS["max_stale_days"] = max(_IPL_STATS["max_stale_days"], age_d)
+    print(f"  [ipoplatform] {url}: {why}"
+          f"{' — serving the cached copy' if stale else ''}", file=sys.stderr)
+    return stale
+
+
 def _ipl_get(url: str, params: dict | None = None,
              ttl_hours: float = IPL_TTL_HOURS) -> str:
-    """Cached, paced GET. Returns "" on any failure, which callers treat as
-    'no data' and fall back to the PDF reader.
+    """Cached, paced GET with a TIME-based expiry. Returns "" on any failure,
+    which callers treat as 'no data' and fall back to the PDF reader.
+
+    Used for pages whose only freshness signal is their age (the anchor
+    register). Pages that have a real change-signal use `_ipl_checked_get`.
 
     ONLY successful responses are cached. An earlier version wrote the empty
     body of a failed request to the cache file too, which meant one transient
@@ -4100,40 +4565,114 @@ def _ipl_get(url: str, params: dict | None = None,
     data first and to the PDF reader only when there is nothing cached at
     all."""
     IPL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    key = url + ("?" + urlencode(sorted(params.items())) if params else "")
-    fp = IPL_CACHE_DIR / (hashlib.sha1(key.encode()).hexdigest() + ".html")
+    fp = _ipl_path(url, params)
     stale = ""
     if fp.exists():
         stale = fp.read_text(encoding="utf-8")
         if time.time() - fp.stat().st_mtime < ttl_hours * 3600:
             return stale
-    headers = _ipl_headers(ajax=params is not None)
-
-    def _failed(why: str) -> str:
-        """Log, count and (if a cached copy exists) serve it — loudly: the age
-        of that copy is what the health report needs to flag."""
-        _IPL_STATS["failed"] += 1
-        _IPL_STATS["last_error"] = f"{url.split('.com')[-1]}: {why}"[:160]
-        if stale:
-            _IPL_STATS["stale_served"] += 1
-            age_d = int((time.time() - fp.stat().st_mtime) // 86400)
-            _IPL_STATS["max_stale_days"] = max(_IPL_STATS["max_stale_days"], age_d)
-        print(f"  [ipoplatform] {url}: {why}"
-              f"{' — serving the cached copy' if stale else ''}", file=sys.stderr)
-        return stale
-
+    body, why = _ipl_fetch_live(url, params)
+    if body is None:
+        return _ipl_note_failure(url, why, stale, fp)
     try:
-        r = requests.get(url, headers=headers, params=params, timeout=90)
-    except requests.RequestException as exc:
-        return _failed(str(exc))
-    time.sleep(IPL_DELAY)
-    if r.status_code != 200:
-        return _failed(f"HTTP {r.status_code}")
-    try:
-        fp.write_text(r.text, encoding="utf-8")
+        fp.write_text(body, encoding="utf-8")
     except OSError:
         pass
-    return r.text
+    return body
+
+
+# ── verified-fresh fetching (replaces "assume unchanged for N days") ────────
+# A cached page is served only when a cheap check says it is still right:
+#   anchor books    — the issue's own `updated_at` in the index (which is paged
+#                     in every run) is not newer than our copy, the copy was
+#                     taken AFTER the issue listed, and it is not on today's
+#                     rotation slot;
+#   investor lists  — the server's `recordsTotal` (a 1-row request) equals the
+#                     total in our copy, and it is not on today's rotation slot.
+# Anything else is refetched. A refetch that disagrees with the copy we held
+# although the signal said "unchanged" is a SILENT change: it is logged to the
+# drift log and shown on the Data Health sheet.
+IPL_REGISTER_TTL_HOURS = 20     # the investor register: re-read about daily
+IPL_UNLISTED_TTL_HOURS = 12     # an unlisted issue's book is still being filled
+IPL_NO_SIGNAL_TTL_HOURS = 24    # no updated_at to compare: age is all we have
+IPL_SIGNAL_MARGIN = 3600        # a copy must post-date updated_at by this (s)
+_IPL_RUN_MEMO: "dict[str, str]" = {}
+
+
+def _ipl_checked_get(url: str, params: "dict | None", *, kind: str,
+                     decide, digest) -> str:
+    """Return the page for `url`, refetching it unless `decide` says the copy
+    we hold is verified fresh.
+
+    decide(mtime, old_text) -> "" when fresh, otherwise the REASON to refetch
+    ("new", "changed (signal)", "rotation", ...). digest(text) -> a comparable
+    summary of the page's CONTENT (HTML carries per-render noise, so raw text is
+    never compared). One verification per page per run (memoised), safe to call
+    from many threads, and a failed fetch serves the held copy and says so."""
+    IPL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    fp = _ipl_path(url, params)
+    memo_key = fp.name
+    with _STATS_LOCK:
+        if memo_key in _IPL_RUN_MEMO:
+            return _IPL_RUN_MEMO[memo_key]
+    old, mtime = "", None
+    if fp.exists():
+        try:
+            old = fp.read_text(encoding="utf-8")
+            mtime = fp.stat().st_mtime
+        except OSError:
+            old, mtime = "", None
+    reason = decide(mtime, old) if old else "new"
+    if old and not reason:
+        freshness_note(kind, "verified fresh")
+        with _STATS_LOCK:
+            _IPL_RUN_MEMO[memo_key] = old
+        return old
+    body, why = _ipl_fetch_live(url, params)
+    if body is None:
+        freshness_note(kind, "UNVERIFIED (fetch failed)")
+        return _ipl_note_failure(url, why, old, fp)
+    try:
+        fp.write_text(body, encoding="utf-8")
+    except OSError:
+        pass
+    if old:
+        try:
+            differs = digest(old) != digest(body)
+        except Exception:
+            differs = True
+        freshness_note(kind, reason + (" - changed" if differs else " - same"))
+        if differs and reason == "rotation":
+            drift_record(kind, url, "silent change: the change-signal said "
+                         "unchanged but the re-read differs",
+                         f"{str(digest(old))[:150]} -> {str(digest(body))[:150]}")
+    else:
+        freshness_note(kind, "new")
+    with _STATS_LOCK:
+        _IPL_RUN_MEMO[memo_key] = body
+    return body
+
+
+def _ipl_prefetch(tasks: "list", label: str) -> None:
+    """Run zero-argument fetch callables concurrently (the pacer still bounds
+    the request rate). Results land in the run memo / disk cache, so the
+    sequential code that follows finds every page already verified."""
+    if not tasks:
+        return
+    print(f"  [ipoplatform] verifying {len(tasks)} {label} "
+          f"({IPL_WORKERS} in flight, paced) ...")
+    done = 0
+    with ThreadPoolExecutor(max_workers=IPL_WORKERS) as ex:
+        futs = [ex.submit(t) for t in tasks]
+        for f in as_completed(futs):
+            done += 1
+            try:
+                f.result()
+            except Exception as exc:        # one bad page must not stop the rest
+                print(f"  [ipoplatform] {label}: {type(exc).__name__}: "
+                      f"{str(exc)[:100]}", file=sys.stderr)
+            if done % 100 == 0 and done != len(tasks):
+                print(f"            {done}/{len(tasks)} ...")
 
 
 def _html_cells(row_html: str) -> list[str]:
@@ -4187,6 +4726,7 @@ def _ipl_fetch_index_page(seg: str, start: int) -> dict:
               "search[value]": "", "search[regex]": "false"}
     last = ""
     for attempt in range(3):
+        _ipl_throttle()
         try:
             r = requests.get(IPL_INDEX_URL, headers=_ipl_headers(ajax=True),
                              params=params, timeout=90)
@@ -4208,24 +4748,33 @@ def _ipl_fetch_index_page(seg: str, start: int) -> dict:
     raise ExchangeFetchError(f"IPOPlatform index {seg} start={start}: {last}")
 
 
+# Oldest listing date the daily (incremental) index pass must reach. main() sets
+# it to the window start: an anchor-book page is verified against the issue's
+# `updated_at`, so every issue in the window needs a live index row each run.
+_IPL_COVER_FROM = ""
+IPL_INDEX_BATCH = 4          # index pages requested concurrently
+
+
 def _ipl_sync_segment(seg: str, store: dict, full: bool) -> tuple:
     """Page the live index for `seg` into `store`; returns (rows, pages, total).
 
     The index is sorted newest-listing-first, so an INCREMENTAL pass stops at the
-    first page whose newest listing is already older than IPL_INCREMENTAL_DAYS.
-    A FULL pass reads every page. Both stop when `recordsTotal` is reached.
-    Rows are slimmed to IPL_INDEX_FIELDS and merged by id; nothing is ever
+    first page whose newest listing is older than the cutoff — IPL_INCREMENTAL_DAYS
+    back, or the window start if that is further back (`_IPL_COVER_FROM`), so
+    that every issue in the window is refreshed every run. A FULL pass reads
+    every page. Both stop when `recordsTotal` is reached. Pages are requested
+    IPL_INDEX_BATCH at a time and merged in order; the request pacer bounds the
+    rate. Rows are slimmed to IPL_INDEX_FIELDS and merged by id; nothing is ever
     removed from `store`. Pages merged before an error are kept (the exception
     propagates after they are in `store`)."""
     stamp = date.today().isoformat()
     cutoff = (date.today() - timedelta(days=IPL_INCREMENTAL_DAYS)).isoformat()
+    if _IPL_COVER_FROM and _IPL_COVER_FROM < cutoff:
+        cutoff = _IPL_COVER_FROM
     start = fetched = pages = 0
     total = None
-    while True:
-        j = _ipl_fetch_index_page(seg, start)
-        data = j["data"]
-        pages += 1
-        total = j.get("recordsTotal", total)
+
+    def _merge(data: list) -> None:
         for raw in data:
             if raw.get("id") is None:
                 continue
@@ -4236,20 +4785,62 @@ def _ipl_sync_segment(seg: str, store: dict, full: bool) -> tuple:
             store[key] = {**prev, **slim,
                           "_first_seen": prev.get("_first_seen", stamp),
                           "_last_seen": stamp}
-        fetched += len(data)
-        start += len(data)
-        if not data:
-            break
-        try:
-            if total is not None and start >= int(total):
+
+    # The first page tells us recordsTotal; the rest are fetched in batches.
+    first = _ipl_fetch_index_page(seg, 0)
+    total = first.get("recordsTotal", total)
+    batch = [(0, first)]
+    while True:
+        stop = False
+        for st, j in batch:
+            data = j["data"]
+            pages += 1
+            total = j.get("recordsTotal", total)
+            _merge(data)
+            fetched += len(data)
+            start = st + len(data)
+            if not data:
+                stop = True
                 break
+            try:
+                if total is not None and start >= int(total):
+                    stop = True
+                    break
+            except (TypeError, ValueError):
+                pass
+            if not full:
+                dated = [d for d in map(_ipl_listing_date, data) if d]
+                if dated and max(dated) < cutoff:
+                    stop = True
+                    break
+        if stop:
+            break
+        # Next batch: IPL_INDEX_BATCH consecutive pages from `start`.
+        starts = [start + k * IPL_INDEX_PAGE for k in range(IPL_INDEX_BATCH)]
+        try:
+            if total is not None:
+                starts = [x for x in starts if x < int(total)]
         except (TypeError, ValueError):
             pass
-        if not full:
-            dated = [d for d in map(_ipl_listing_date, data) if d]
-            if dated and max(dated) < cutoff:
-                break
-        time.sleep(IPL_DELAY)
+        if not starts:
+            break
+        with ThreadPoolExecutor(max_workers=IPL_INDEX_BATCH) as ex:
+            futs = [ex.submit(_ipl_fetch_index_page, seg, x) for x in starts]
+            batch = []
+            err = None
+            for x, f in zip(starts, futs):
+                try:
+                    batch.append((x, f.result()))
+                except ExchangeFetchError as exc:
+                    err = exc
+                    break
+            if err is not None:
+                # keep what arrived in order, then propagate
+                for st, j in batch:
+                    _merge(j["data"])
+                    fetched += len(j["data"])
+                    pages += 1
+                raise err
     return fetched, pages, total
 
 
@@ -4319,11 +4910,44 @@ def ipl_health_record_pages() -> None:
                   last_live=(date.today() - timedelta(days=_IPL_STATS["max_stale_days"])
                              if failed else None),
                   detail=detail or "all requests answered live or from a fresh cache")
+    ipl_health_record_freshness()
+
+
+def ipl_health_record_freshness() -> None:
+    """Record, per page kind, how every IPOPlatform page this run used was
+    VERIFIED: fresh against its change-signal, refetched (and why), or — the
+    case that needs a human — UNVERIFIED because the check could not run and a
+    held copy was served. Silent changes found by the rotation (a re-read that
+    disagreed although the signal said "unchanged") raise a WARN, because they
+    mean the change-signal missed something."""
+    if not FRESHNESS:
+        return
+    parts, total, unverified = [], 0, 0
+    for kind in ("anchor books", "investor deal lists"):
+        d = FRESHNESS.get(kind)
+        if not d:
+            continue
+        total += sum(d.values())
+        unverified += sum(n for r, n in d.items() if r.startswith("UNVERIFIED"))
+        parts.append(f"{kind}: " + ", ".join(
+            f"{n} {r}" for r, n in sorted(d.items(), key=lambda kv: -kv[1])))
+    warn = []
+    if unverified:
+        warn.append(f"{unverified} page(s) could not be verified and a held "
+                    "copy was used")
+    if DRIFT_EVENTS:
+        warn.append(f"{len(DRIFT_EVENTS)} silent change(s) found by the "
+                    f"rotation re-read — see {DRIFT_LOG.relative_to(SCRIPT_DIR)}")
+    health_record("IPO Platform freshness", live_ok=True, rows=total,
+                  detail=" | ".join(parts)
+                  + ("  [--fast: no rotation re-read]" if FAST_MODE else ""),
+                  warn="; ".join(warn))
 
 
 @lru_cache(maxsize=1)
 def ipl_index() -> dict:
-    """NSE symbol -> {id, url, seg, anchor_shares} for every SME and mainboard
+    """NSE symbol -> {id, url, seg, company, anchor_shares, updated_at, listing}
+    for every SME and mainboard
     IPO IPOPlatform knows about (~2,300).
 
     Keyed on `nse_script_symbol` rather than the company name on purpose: the
@@ -4343,6 +4967,8 @@ def ipl_index() -> dict:
             "seg": row.get("_seg"),
             "company": row.get("company_name"),
             "anchor_shares": row.get("anchor_investor_shares_offered"),
+            "updated_at": row.get("updated_at"),
+            "listing": _ipl_listing_date(row),
         }
     return out
 
@@ -4387,6 +5013,8 @@ def ipl_bse_index() -> dict:
             "seg": "BSE SME",
             "company": name,
             "anchor_shares": row.get("anchor_investor_shares_offered"),
+            "updated_at": row.get("updated_at"),
+            "listing": _ipl_listing_date(row),
         }
     return out
 
@@ -4407,7 +5035,9 @@ def ipl_parents() -> tuple:
     vehicles, so these ids do NOT share a number space with the investor ids in
     an IPO page's anchor links — looking one up with the other returns a
     different investor's name."""
-    body = _ipl_get(IPL_PARENT_URL, {"draw": 1, "start": 0, "length": 5000})
+    # The register has no per-row change-signal, so it is simply re-read daily.
+    body = _ipl_get(IPL_PARENT_URL, {"draw": 1, "start": 0, "length": 5000},
+                    ttl_hours=IPL_REGISTER_TTL_HOURS)
     try:
         rows = json.loads(body or "").get("data") or []
     except ValueError:
@@ -4421,6 +5051,73 @@ def ipl_parents() -> tuple:
     return tuple(out)
 
 
+def _ipl_deal_params(parent_id: str, cat: str, length: int = 5000) -> dict:
+    return {"parent_id": str(parent_id), "ipo_category": cat,
+            "draw": 1, "start": 0, "length": length}
+
+
+def _ipl_deal_rows(body: str) -> "list[dict]":
+    try:
+        return json.loads(body or "").get("data") or []
+    except (ValueError, AttributeError):
+        return []
+
+
+def _ipl_deal_total(body: str) -> "int | None":
+    """The `recordsTotal` a deal-list response reported (rows held if absent)."""
+    try:
+        j = json.loads(body or "")
+    except ValueError:
+        return None
+    if not isinstance(j, dict):
+        return None
+    try:
+        return int(j.get("recordsTotal"))
+    except (TypeError, ValueError):
+        rows = j.get("data")
+        return len(rows) if isinstance(rows, list) else None
+
+
+def _ipl_deal_digest(body: str) -> tuple:
+    """Content summary of a deal list: sorted (company, listing date) pairs."""
+    return tuple(sorted((str(r.get("company_name") or "").strip(),
+                         str(r.get("ipo_year") or "")[:10])
+                        for r in _ipl_deal_rows(body)))
+
+
+def _ipl_probe_total(parent_id: str, cat: str) -> "int | None":
+    """Live `recordsTotal` of an investor's deal list, from a ONE-row request.
+    None if the site did not answer (the caller then re-reads in full)."""
+    body, _why = _ipl_fetch_live(IPL_INVESTED_URL,
+                                 _ipl_deal_params(parent_id, cat, length=1))
+    return _ipl_deal_total(body) if body is not None else None
+
+
+def _ipl_deal_text(parent_id: str, cat: str) -> str:
+    """The verified-fresh deal list (one category) of one investor.
+
+    The held copy is served only if the server's live `recordsTotal` equals the
+    total in it and the item is not on today's rotation slot; otherwise it is
+    re-read in full. A deal list only changes when the investor anchors a new
+    issue, which moves the total."""
+    params = _ipl_deal_params(parent_id, cat)
+    fp = _ipl_path(IPL_INVESTED_URL, params)
+
+    def decide(mtime, old):
+        live = _ipl_probe_total(parent_id, cat)
+        if live is None:
+            return "count unverifiable"
+        held = _ipl_deal_total(old)
+        if held is None or live != held:
+            return "count changed"
+        if reverify_due(fp.name, mtime):
+            return "rotation"
+        return ""
+
+    return _ipl_checked_get(IPL_INVESTED_URL, params, kind="investor deal lists",
+                            decide=decide, digest=_ipl_deal_digest)
+
+
 def ipl_parent_ipos(parent_id: str) -> tuple:
     """(company name, listing date) for every IPO one investor has anchored.
 
@@ -4429,14 +5126,7 @@ def ipl_parent_ipos(parent_id: str) -> tuple:
     mainboard book alone — 26 of Rajasthan Global's 187."""
     out: list[tuple[str, str]] = []
     for cat in ("sme", "mainboard"):
-        body = _ipl_get(IPL_INVESTED_URL,
-                        {"parent_id": str(parent_id), "ipo_category": cat,
-                         "draw": 1, "start": 0, "length": 5000})
-        try:
-            rows = json.loads(body or "").get("data") or []
-        except ValueError:
-            continue
-        for r in rows:
+        for r in _ipl_deal_rows(_ipl_deal_text(parent_id, cat)):
             comp = str(r.get("company_name") or "").strip()
             when = str(r.get("ipo_year") or "")[:10]
             if comp and re.fullmatch(r"\d{4}-\d{2}-\d{2}", when):
@@ -4474,6 +5164,10 @@ def ipl_participation(anchor_map: dict, label, start: str, end: str) -> dict:
     every investor a hit rate near 100%. IPOPlatform dates every participation,
     so the full count is a filter rather than 300-odd more filings to read.
 
+    Each investor's two deal lists are VERIFIED, not assumed: a one-row request
+    gives the live `recordsTotal`, and the held list is used only if it matches
+    (see `_ipl_deal_text`); all lists are verified concurrently first.
+
     Counted under OUR grouping, not theirs: their register rolls vehicles up to
     a parent entity while ours clusters spellings, and the two disagree. Several
     of their parents can land on one of our labels, so the companies are unioned
@@ -4499,6 +5193,9 @@ def ipl_participation(anchor_map: dict, label, start: str, end: str) -> dict:
               if _ipl_label_matches(investor_key(nm), ours)]
     print(f"  [ipoplatform] {len(wanted)} of {len(parents)} register entries "
           f"match an investor in the workbook; reading their deal lists ...")
+    _ipl_prefetch([(lambda pid=pid, cat=cat: _ipl_deal_text(pid, cat))
+                   for pid, _nm in wanted for cat in ("sme", "mainboard")],
+                  "investor deal lists")
     out: dict[str, set] = {}
     for n, (pid, nm) in enumerate(wanted, 1):
         labels = _ipl_label_matches(investor_key(nm), ours)
@@ -4565,8 +5262,53 @@ def _ipl_deslug(row_html: str) -> str:
     return re.sub(r"[-_]+", " ", m.group(1)).strip().upper() if m else ""
 
 
-def _ipl_anchors_for(info: dict,
-                     ttl_hours: float = IPL_TTL_HOURS) -> "list[tuple[Anchor, str]]":
+def _ipl_book_reason(info: dict, mtime: "float | None") -> str:
+    """Why the held copy of an issue's anchor-book page must be refetched, or ""
+    when it is verified fresh. See the FRESHNESS section of the module docstring.
+
+      new / no copy       — nothing held;
+      unlisted            — the book is still being filled: trusted 12h only;
+      pre-listing copy    — taken on or before the listing date, so it may
+                            predate the final allocation: refetched once after;
+      changed (signal)    — the index says the issue was updated after our copy
+                            was taken (with a 1h margin for clock skew);
+      no change-signal    — the index carries no `updated_at`: trusted 24h;
+      rotation            — this item's turn in the REVERIFY_DAYS cycle."""
+    if mtime is None:
+        return "new"
+    now = time.time()
+    age_h = (now - mtime) / 3600.0
+    listing = str(info.get("listing") or "")
+    if not listing or listing >= date.today().isoformat():
+        return "unlisted (live book)" if age_h >= IPL_UNLISTED_TTL_HOURS else ""
+    if date.fromtimestamp(mtime).isoformat() <= listing:
+        return "pre-listing copy"
+    upd = _iso_epoch(info.get("updated_at"))
+    if upd is None:
+        return "no change-signal" if age_h >= IPL_NO_SIGNAL_TTL_HOURS else ""
+    if mtime < upd + IPL_SIGNAL_MARGIN:
+        return "changed (signal)"
+    if reverify_due(str(info.get("url") or ""), mtime, now):
+        return "rotation"
+    return ""
+
+
+def _ipl_book_digest(body: str) -> tuple:
+    """Content summary of an anchor-book page: the (name, shares, price) rows,
+    which is all the rest of the script reads. Raw HTML is never compared — it
+    carries per-render tokens and timestamps."""
+    return tuple((a.name, a.shares, a.price) for a, _ in _ipl_parse_book(body))
+
+
+def _ipl_book_text(info: dict) -> str:
+    """The verified-fresh anchor-book page for an index record."""
+    return _ipl_checked_get(
+        info["url"], None, kind="anchor books",
+        decide=lambda mtime, old: _ipl_book_reason(info, mtime),
+        digest=_ipl_book_digest)
+
+
+def _ipl_anchors_for(info: dict) -> "list[tuple[Anchor, str]]":
     """(Anchor, investor_id) for an already-resolved index record.
 
     The name on the IPO page is TRUNCATED for display — "SageOne India
@@ -4578,7 +5320,12 @@ def _ipl_anchors_for(info: dict,
 
     The slug only WINS where it extends the display string. Equal readings keep
     the display text, which has the punctuation and case the slug flattened."""
-    body = _ipl_get(info["url"], ttl_hours=ttl_hours)
+    return _ipl_parse_book(_ipl_book_text(info))
+
+
+def _ipl_parse_book(body: str) -> "list[tuple[Anchor, str]]":
+    """Parse an anchor-book page into (Anchor, investor_id) rows ([] if the
+    page is empty or carries no anchor table). Pure: no network, no cache."""
     if not body:
         return []
     out: list[tuple[Anchor, str]] = []
@@ -4816,22 +5563,23 @@ def ipl_anchor_scan(ipos: "list[IPO]") -> "dict[str, dict]":
     every issue, so reading all of them gives a count that does not know or care
     what the price did next.
 
-    Pages for issues that have already listed are cached permanently — an
-    allocation is final once the issue lists — so a second run re-reads them
-    from disk and only genuinely new issues are fetched."""
-    today = date.today()
+    A page is re-read only when the index says its issue changed, when it is the
+    page's turn in the rotation, or when it is new (see `_ipl_book_reason`);
+    otherwise the verified copy on disk is used."""
     hits: dict[str, dict] = {}
     todo = [i for i in ipos if i.listing_date]
     fetched = 0
     print(f"  [ipoplatform] reading anchor books for {len(todo)} issue(s) "
-          "(already-listed pages are served from cache) ...")
+          "(each page is verified against the index before it is trusted) ...")
+    infos = {id(i): ipl_resolve(i.symbol, i.company) for i in todo}
+    _ipl_prefetch([(lambda inf=inf: _ipl_book_text(inf))
+                   for inf in {x["url"]: x for x in infos.values() if x}.values()],
+                  "anchor books")
     for n, ipo in enumerate(todo, 1):
-        info = ipl_resolve(ipo.symbol, ipo.company)
+        info = infos.get(id(ipo))
         if not info:
             continue
-        settled = ipo.listing_date < today
-        rows = _ipl_anchors_for(info,
-                               ttl_hours=IPL_TTL_SETTLED if settled else IPL_TTL_HOURS)
+        rows = _ipl_anchors_for(info)
         if rows:
             fetched += 1
         for anchor, _ in rows:
@@ -5386,8 +6134,12 @@ def _apply_ipoplatform(mapping: dict, winners: list[IPO],
     took = gained = lost = 0
     no_book: list[str] = []
     degraded: list[str] = []
+    resolved = {key: ipl_resolve(sym, company) for key, sym, company in targets}
+    _ipl_prefetch([(lambda inf=inf: _ipl_book_text(inf))
+                   for inf in {x["url"]: x for x in resolved.values() if x}.values()],
+                  "winner anchor books")
     for key, sym, company in targets:
-        info = ipl_resolve(sym, company)
+        info = resolved.get(key)
         if not info:
             continue
         rows = _ipl_anchors_for(info)
@@ -6453,8 +7205,16 @@ def _screener_get(session: requests.Session, path: str,
     cached, so a later run resumes instead of starting over.
 
     `session` is accepted for call-site compatibility and is the shared session.
+
+    Screener has no change-signal, so its pages are age-based: each is trusted for
+    between ~55% and 100% of `ttl_hours` (a stable per-path fraction), so the ~270
+    investor pages expire on different days instead of all falling due together
+    (which was a weekly cliff of several minutes at Screener's deliberate pace).
+    No page is ever older than `ttl_hours` (7 days). --refresh-all re-reads all.
     """
-    return screener_client.get(path, ttl_hours=ttl_hours)
+    frac = int(hashlib.sha1(path.encode("utf-8")).hexdigest()[:8], 16) / 0xFFFFFFFF
+    return screener_client.get(path, ttl_hours=ttl_hours * (0.55 + 0.45 * frac),
+                               force=FORCE_ALL)
 
 
 def _company_search(session: requests.Session, q: str) -> list:
@@ -7586,8 +8346,10 @@ def main() -> int:
                     help="Min %% gain to qualify (listing-day OR 30d peak). Default 50.")
     ap.add_argument("--window-days", type=int, default=30,
                     help="'Within a month' window in calendar days. Default 30.")
-    ap.add_argument("--workers", type=int, default=5,
-                    help="Concurrent price fetches. Default 5.")
+    ap.add_argument("--workers", type=int, default=8,
+                    help="Concurrent price fetches. Default 8 (the Angel client "
+                         "has its own rate limiter, so this only overlaps "
+                         "waiting; it does not raise the request rate).")
     ap.add_argument("--limit", type=int, default=0, help="Debug: first N IPOs only.")
     ap.add_argument("--bse-sme", dest="bse_sme",
                     action=argparse.BooleanOptionalAction, default=True,
@@ -7644,20 +8406,46 @@ def main() -> int:
                     help="Force a FULL refresh of the IPOPlatform index ledger "
                          "(every page) instead of the usual incremental one. "
                          "Done automatically weekly and on first run.")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--fast", action="store_true",
+                      help="Opt-in quick run: skips the rotation re-read (items "
+                           "the change-signals call unchanged are NOT re-checked "
+                           "this run), the weekly re-parse of unreconciled "
+                           "filings and the LLM profile. Every change-signal "
+                           "check still runs. Use the default for anything you "
+                           "act on; the default is also fast once warm.")
+    mode.add_argument("--refresh-all", action="store_true",
+                      help="Emergency full re-verification: re-read every "
+                           "IPOPlatform page and investor list, re-ask every "
+                           "'no anchor portion' issue, re-parse every "
+                           "unreconciled filing and force a full index refresh. "
+                           "Differences are replaced and written to the drift "
+                           "log. Not needed in normal use.")
     ap.add_argument("--strict-health", action="store_true",
                     help="Exit with code 3 if any data source is WARN, DEGRADED, "
                          "STALE or FAILED (see the Data Health sheet), instead "
                          "of finishing quietly with exit code 0.")
     args = ap.parse_args()
-    global _IPL_FORCE_FULL
-    _IPL_FORCE_FULL = bool(args.refresh_ipl)
+    global _IPL_FORCE_FULL, _IPL_COVER_FROM, FAST_MODE, FORCE_ALL
+    FAST_MODE = bool(args.fast)
+    FORCE_ALL = bool(args.refresh_all)
+    _IPL_FORCE_FULL = bool(args.refresh_ipl or args.refresh_all)
+    if FAST_MODE:
+        args.no_llm = True
+        print("[--fast] rotation re-read, unreconciled-filing re-parse and LLM "
+              "profile are OFF this run; change-signal checks still run.")
+    if FORCE_ALL:
+        print("[--refresh-all] every held page/list/verdict will be re-verified.")
 
     start = parse_date(args.start)
     end = parse_date(args.end)
     if start is None or end is None:
         print("Bad --start/--end date.", file=sys.stderr)
         return 2
+    _IPL_COVER_FROM = start.isoformat()
 
+    _stage1 = timed("[1/3] IPO master (NSE, BSE, IPO Platform index)")
+    _stage1.__enter__()
     print(f"[1/3] Fetching IPO master (listings {start} .. {end}) ...")
     ipos = collect_nse_ipos(start, end)
     n_nse = len(ipos)
@@ -7696,6 +8484,7 @@ def main() -> int:
 
     health_cross_checks(ipos, start, end)
     health_print("DATA HEALTH (feeds)")
+    _stage1.__exit__(None, None, None)
 
     ipos.sort(key=lambda x: x.listing_date, reverse=True)
     if args.limit:
@@ -7703,12 +8492,26 @@ def main() -> int:
 
     print(f"[2/3] Pricing {len(ipos)} IPOs (workers={args.workers}) ...")
     done = 0
-    with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(compute_returns, ipo, args.window_days): ipo for ipo in ipos}
+    slow: "list[tuple[float, str]]" = []
+
+    def _price_one(ipo: IPO) -> IPO:
+        t0 = time.perf_counter()
+        try:
+            return compute_returns(ipo, args.window_days)
+        finally:
+            slow.append((time.perf_counter() - t0, ipo.symbol))
+
+    with timed("[2/3] Pricing"), \
+            ThreadPoolExecutor(max_workers=args.workers) as ex:
+        futs = {ex.submit(_price_one, ipo): ipo for ipo in ipos}
         for f in as_completed(futs):
             done += 1
             if done % 25 == 0 or done == len(ipos):
                 print(f"      {done}/{len(ipos)}")
+    slow.sort(reverse=True)
+    if slow and slow[0][0] >= 5:
+        print("      slowest: " + ", ".join(f"{sym} {sec:.0f}s"
+                                            for sec, sym in slow[:5]))
 
     health_pricing(ipos)
     thr = args.threshold
@@ -7766,8 +8569,11 @@ def main() -> int:
 
     # ── Sheet 2: anchor investors ────────────────────────────────────────
     anchor_dir = Path(args.anchor_dir)
+    _stage3 = timed("[3/3] anchors, frequency, workbook")
+    _stage3.__enter__()
     if not args.no_fetch:
-        sync_anchor_filings(anchor_dir, winners)
+        with timed("anchor filings: find and download"):
+            sync_anchor_filings(anchor_dir, winners)
 
     print(f"\n[anchors] Reading anchor filings from {anchor_dir} ...")
     xlsx_path = Path(args.xlsx)
@@ -7776,10 +8582,11 @@ def main() -> int:
     # readings would make it a no-op for exactly the filings it targets.
     global _FROZEN_DISABLED
     _FROZEN_DISABLED = bool(args.rebuild_anchors)
-    anchor_map, unmatched, _, verified = collect_anchor_investors(
-        anchor_dir, winners, use_ocr=not args.no_ocr,
-        use_ipoplatform=not args.no_ipoplatform,
-        extra_keys=tuple(existing), universe=ipos)
+    with timed("anchor filings: read + IPO Platform books"):
+        anchor_map, unmatched, _, verified = collect_anchor_investors(
+            anchor_dir, winners, use_ocr=not args.no_ocr,
+            use_ipoplatform=not args.no_ipoplatform,
+            extra_keys=tuple(existing), universe=ipos)
 
     matched = sum(1 for w in winners if anchor_map.get(w.symbol))
     total_names = sum(len(v) for v in anchor_map.values())
@@ -7823,9 +8630,10 @@ def main() -> int:
         remap: dict[str, str] = {}
     else:
         print("\n[screener] building investor profiles ...")
-        profiles, remap = build_investor_profiles(merged, winners,
-                                                  words=args.freq_words,
-                                                  smart=smart_key)
+        with timed("Screener investor profiles"):
+            profiles, remap = build_investor_profiles(merged, winners,
+                                                      words=args.freq_words,
+                                                      smart=smart_key)
 
     # The frequency sheet needs three things main already knows: which issues
     # qualified, each key's company name (its identity across the two sources),
@@ -7848,8 +8656,9 @@ def main() -> int:
     if not args.no_ipoplatform:
         print("\n[ipoplatform] counting total anchor participations "
               f"{start} .. {end} ...")
-        participation = ipl_participation(merged, _folded,
-                                          start.isoformat(), end.isoformat())
+        with timed("IPO Platform: participation (investor deal lists)"):
+            participation = ipl_participation(merged, _folded,
+                                              start.isoformat(), end.isoformat())
 
     freq_df = build_investor_frequency(merged, words=args.freq_words,
                                        smart=smart_key, remap=remap,
@@ -7860,19 +8669,22 @@ def main() -> int:
     tracked_df = None
     if not args.no_ipoplatform:
         print(f"\n[ipoplatform] tracked watchlist participation {start} .. {end} ...")
-        tracked_df = build_tracked_investors(ipl_anchor_scan(ipos),
-                                             {i.symbol for i in winners})
+        with timed("IPO Platform: tracked-investor scan (all anchor books)"):
+            tracked_df = build_tracked_investors(ipl_anchor_scan(ipos),
+                                                 {i.symbol for i in winners})
 
     profile_df = None
     if not args.no_llm:
         print("\n[LLM] Generating investor profiles ...")
-        profile_df = llm_investor_profile(freq_df)
+        with timed("LLM investor profile"):
+            profile_df = llm_investor_profile(freq_df)
 
     ipl_health_record_pages()
     health_df = health_frame()
-    write_workbook(all_df, df, merged, anchors_df, freq_df, xlsx_path,
-                   tracked_df=tracked_df, profile_df=profile_df,
-                   health_df=health_df)
+    with timed("write workbook"):
+        write_workbook(all_df, df, merged, anchors_df, freq_df, xlsx_path,
+                       tracked_df=tracked_df, profile_df=profile_df,
+                       health_df=health_df)
 
     key_note = (("Spelling and suffix variants of one investor share a row; "
                  "different schemes of the same house do not."
@@ -7945,7 +8757,9 @@ def main() -> int:
          "company quarter by quarter.",
          _profiles_panel_html(profiles)),
     )
-    write_html(tabs, html_path)
+    with timed("write HTML"):
+        write_html(tabs, html_path)
+    _stage3.__exit__(None, None, None)
 
     print(f"\n[3/3] {len(winners)} of {len(all_df)} IPOs gained >= {thr:.0f}% "
           f"(listing-day OR within {args.window_days} days).")
@@ -7965,6 +8779,7 @@ def main() -> int:
                                "display.max_colwidth", 40):
             print(df.to_string(index=False))
     health_print("DATA HEALTH (final)")
+    timing_print()
     if args.strict_health and health_problems():
         print("--strict-health: exiting 3 because "
               f"{len(health_problems())} source(s) are not healthy.",
