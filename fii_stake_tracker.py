@@ -39,7 +39,8 @@ WORKFLOW
      ROE (3Y), ROCE (3Y), Pledged %, FII Hold %, Change in FII Hold %.
    - Columns NOT available from Screener.in (set to None): Face Value, PB,
      D/E, Revenue Growth, EPS Growth 5Y, 1M Return vs Nifty, 200D SMA,
-     Change 6M, Sector.
+     Change 6M, Sector (the sector columns are filled afterwards from the
+     Tickertape universe map; see SECTOR COLUMNS).
 
 3. **Streak History (Tickertape holdings)**
    - The screener query only carries 3M and 6M deltas (9M/12M exist as
@@ -134,8 +135,23 @@ OUTPUT COLUMNS
   Revenue Growth (%) | EPS Growth 5Y (%) | 1M Return vs Nifty (%) |
   200D SMA | Pledged (%) | No. of Shareholders | FII Stake (%) |
   Change QoQ (pp) | Change 6M (pp) | Change 9M (pp) | Change 12M (pp) |
-  Streak (Qtrs) | Category | Sector
+  Streak (Qtrs) | Category
   (9M/12M are derived from the accumulated history CSV, not from the API.)
+
+SECTOR COLUMNS (every stock sheet, HNIs and LLM Shortlist)
+---------------------------------------------------------
+  Two taxonomies, in two separate columns placed right after Ticker:
+  - Tickertape Sector : Tickertape's ~11 broad groups, looked up by exact
+    ticker from the full Tickertape universe (tickertape_client.load_sector_map,
+    cached 7 days). Covers every listing, so HNI stocks below the market-cap
+    floor are filled too.
+  - NSE Industry      : NSE's official Industry label, from the Nifty Total
+    Market (750) constituent list, overridden by the Nifty 500 list so labels
+    match the Breadth/Stage tabs (cached 7 days in .cache/). Only those ~750
+    stocks are classified; anything outside them is left blank, not guessed.
+  A ticker that does not match exactly is left blank. A numeric BSE scrip code
+  (how Screener.in links BSE-only stocks) is first translated to BSE's alpha
+  scrip id and ISIN through BSE's scrip master (cached 7 days).
 
 USAGE
 -----
@@ -193,6 +209,10 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 API_URL = "https://api.tickertape.in/screener/query"
 PAGE_SIZE = 200          # max results per API call
 RATE_LIMIT_DELAY = 0.3   # seconds between paginated requests
+
+# NSE constituent CSVs carry an Industry column; cached this long.
+NSE_INDEX_URL = "https://archives.nseindia.com/content/indices/{}.csv"
+TAXONOMY_TTL_SECONDS = 7 * 86400
 
 # Market-cap floor (₹ Cr) applied to every sheet in the workbook. Stocks whose
 # market cap is unknown are dropped too: the floor cannot be proven for them.
@@ -770,6 +790,136 @@ def _classify(fii_pct, chg_3m, streak):
     return "Increased Stake"
 
 
+def _nse_industry_map():
+    """{SYMBOL or ISIN: NSE Industry} from the Nifty Total Market + Nifty 500 lists.
+
+    Total Market (500 + Microcap 250) goes first and the Nifty 500 list second, so
+    its labels win and match the other tabs. Each CSV is cached 7 days under
+    .cache/; a stale copy is used if NSE is unreachable. Missing -> blank.
+    """
+    out = {}
+    cache_dir = os.path.join(SCRIPT_DIR, ".cache")
+    for name in ("ind_niftytotalmarket_list", "ind_nifty500list"):
+        path = os.path.join(cache_dir, f"nse_industry_{name}.csv")
+        fresh = (os.path.exists(path)
+                 and time.time() - os.path.getmtime(path) < TAXONOMY_TTL_SECONDS)
+        if not fresh:
+            try:
+                r = requests.get(NSE_INDEX_URL.format(name),
+                                 headers={"User-Agent": HEADERS["User-Agent"]}, timeout=30)
+                r.raise_for_status()
+                os.makedirs(cache_dir, exist_ok=True)
+                with open(path, "wb") as fh:
+                    fh.write(r.content)
+            except Exception as e:
+                if not os.path.exists(path):
+                    print(f"  [sector] NSE {name} unavailable ({e}); NSE Industry left blank for it")
+                    continue
+        try:
+            d = pd.read_csv(path)
+            for sym, isin, ind in zip(d["Symbol"], d["ISIN Code"], d["Industry"]):
+                if not isinstance(ind, str):
+                    continue
+                if isinstance(sym, str):
+                    out[sym.strip().upper()] = ind.strip()
+                if isinstance(isin, str):
+                    out[isin.strip().upper()] = ind.strip()  # ISINs never collide with symbols
+        except Exception as e:
+            print(f"  [sector] could not read {name}: {e}")
+    return out
+
+
+def _bse_code_map():
+    """{BSE numeric scrip code: (alpha scrip id, ISIN)}; {} if unavailable.
+
+    Screener.in links BSE-only stocks by numeric code, which neither Tickertape
+    (alpha tickers) nor the NSE lists know. BSE's scrip master (Equity + MTF,
+    where SME scrips sit) bridges the two. Cached 7 days in .cache/.
+    """
+    path = os.path.join(SCRIPT_DIR, ".cache", "bse_scrip_codes.json")
+    if os.path.exists(path) and time.time() - os.path.getmtime(path) < TAXONOMY_TTL_SECONDS:
+        try:
+            with open(path) as fh:
+                return json.load(fh)
+        except Exception:
+            pass
+    out = {}
+    try:
+        from exchange_http import get_bse_client
+        client = get_bse_client()
+        for segment in ("Equity", "MTF"):
+            rows = client.get_json(
+                "https://api.bseindia.com/BseIndiaAPI/api/ListofScripData/w",
+                params={"Group": "", "Scripcode": "", "industry": "",
+                        "segment": segment, "status": "Active"}, timeout=40)
+            for row in rows if isinstance(rows, list) else []:
+                code = str(row.get("SCRIP_CD") or "").strip()
+                if code:
+                    out[code] = [str(row.get("scrip_id") or "").strip().upper(),
+                                 str(row.get("ISIN_NUMBER") or "").strip().upper()]
+    except Exception as e:
+        print(f"  [sector] BSE scrip master unavailable ({e}); BSE-code stocks may stay blank")
+    if out:
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                json.dump(out, fh)
+        except Exception:
+            pass
+        return out
+    if os.path.exists(path):  # stale copy beats none
+        try:
+            with open(path) as fh:
+                return json.load(fh)
+        except Exception:
+            pass
+    return {}
+
+
+def _tickertape_sector_map():
+    """{TICKER: Tickertape sector} for every listing; {} if unavailable."""
+    try:
+        import tickertape_client
+        return tickertape_client.load_sector_map()
+    except Exception as e:
+        print(f"  [sector] Tickertape sector map unavailable ({e})")
+        return {}
+
+
+_TAXONOMY_MAPS = None
+
+
+def _apply_taxonomy(df):
+    """Insert 'Tickertape Sector' and 'NSE Industry' right after 'Ticker'.
+
+    Any pre-existing 'Sector' column (Tickertape's own value from the screener
+    row) seeds the Tickertape column and is then dropped; blanks are filled from
+    the full Tickertape map. Frames without a Ticker column pass through.
+    """
+    global _TAXONOMY_MAPS
+    if df is None or df.empty or "Ticker" not in df.columns:
+        return df
+    if _TAXONOMY_MAPS is None:
+        _TAXONOMY_MAPS = (_tickertape_sector_map(), _nse_industry_map(), _bse_code_map())
+    tt_map, nse_map, bse_map = _TAXONOMY_MAPS
+
+    key = df["Ticker"].astype(str).str.strip().str.upper()
+    # A numeric ticker is a BSE scrip code: swap it for the alpha scrip id.
+    scrip = key.map(lambda k: bse_map.get(k, ["", ""])[0] if k.isdigit() else k)
+    isin = key.map(lambda k: bse_map.get(k, ["", ""])[1] if k.isdigit() else "")
+    seed = (df["Sector"] if "Sector" in df.columns
+            else pd.Series("", index=df.index)).fillna("").astype(str).str.strip()
+    tt = seed.where(seed != "", scrip.map(tt_map)).fillna("")
+    nse = scrip.map(nse_map)
+    nse = nse.where(nse.notna(), isin.map(nse_map)).fillna("")
+
+    df = df.drop(columns=["Sector", "Tickertape Sector", "NSE Industry"], errors="ignore")
+    pos = df.columns.get_loc("Ticker") + 1
+    df.insert(pos, "Tickertape Sector", tt)
+    df.insert(pos + 1, "NSE Industry", nse)
+    return df
+
+
 def fetch_fii_stake_data():
     """Fetch and process FII stake tracker data.
 
@@ -779,13 +929,14 @@ def fetch_fii_stake_data():
     Only stocks above MIN_MARKET_CAP_CR are returned. Tickertape applies that
     floor server-side; the Screener.in fallback is filtered here instead.
 
-    Returns a pandas DataFrame with classified FII stake changes.
+    Returns a pandas DataFrame with classified FII stake changes, including the
+    'Tickertape Sector' and 'NSE Industry' columns (see _apply_taxonomy).
     """
     # ── Primary: Tickertape ──
     try:
         df = _fetch_fii_tickertape()
         if not df.empty:
-            return _apply_mcap_filter(df, "stocks")
+            return _apply_taxonomy(_apply_mcap_filter(df, "stocks"))
     except Exception as e:
         print(f"  Tickertape failed: {e}")
 
@@ -795,7 +946,7 @@ def fetch_fii_stake_data():
         df = fetch_fii_stake_data_screener()
         if not df.empty:
             print(f"  Screener.in returned {len(df)} records.")
-            return _apply_mcap_filter(df, "stocks")
+            return _apply_taxonomy(_apply_mcap_filter(df, "stocks"))
     except Exception as e:
         print(f"  Screener.in fallback also failed: {e}")
 
@@ -1185,7 +1336,7 @@ def fetch_hni_holdings():
           + ", ".join(f"{counts.get(f, 0)} {f.lower()}"
                       for f in ("New Entry", "Increased", "Decreased", "Exited"))
           + ")")
-    return df
+    return _apply_taxonomy(df)
 
 
 # ─── LLM conviction shortlist ────────────────────────────────────────────────
@@ -1223,7 +1374,8 @@ def llm_conviction_shortlist(df):
             "revenue_growth_pct": r.get("Revenue Growth (%)", None),
             "eps_growth_5y_pct": r.get("EPS Growth 5Y (%)", None),
             "market_cap_cr": r.get("Market Cap (₹ Cr)", None),
-            "sector": r.get("Sector", ""),
+            "sector": r.get("Tickertape Sector", ""),
+            "nse_industry": r.get("NSE Industry", ""),
         }
 
         if _stage_for is not None:
@@ -1277,7 +1429,7 @@ def llm_conviction_shortlist(df):
             "Key Factor": item.get("key_factor", ""),
         })
 
-    shortlist_df = pd.DataFrame(rows)
+    shortlist_df = _apply_taxonomy(pd.DataFrame(rows))
     if not shortlist_df.empty:
         obs = result.get("market_observation", "")
         if obs:

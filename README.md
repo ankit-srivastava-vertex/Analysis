@@ -161,9 +161,10 @@ Analysis/
 │
 ├── tradingcharts/                # Browser charting dashboard (Flask, port 5050)
 │   ├── app.py                    # REST API + live ticks (Angel WS) + state
+│   ├── insider.py                # NSE + BSE insider-trade sync/lookup (Insider indicator)
 │   ├── run.py / run.sh / run.bat # Cross-platform launchers
 │   ├── requirements.txt          # flask, flask-cors, waitress, pandas
-│   ├── README.md / RULES.md      # App docs + charting rules
+│   ├── RULES.md                  # Charting engineering rules (nine pillars)
 │   ├── static/                   # Single-page frontend (index.html, drawing-tools.js)
 │   ├── state/state.json          # Server-side persisted UI state
 │   ├── logs/                     # Per-day app logs
@@ -200,7 +201,7 @@ Analysis/
 ├── .venv/                        # Canonical virtualenv — Python 3.11 (gitignored)
 ├── venv/                         # Legacy virtualenv — Python 3.9, optional fallback (gitignored)
 │
-├── .github/workflows/scenarios.yml   # Optional cloud schedule (GH Actions)
+├── .github/workflows/*.ymlaaa        # Cloud-schedule workflows, currently DISABLED (see GitHub Actions below)
 └── .env                          # Secrets (gitignored): ANGEL_*, EMAIL_*
 ```
 
@@ -848,6 +849,8 @@ python3 ipo_listing_gainers.py --limit 10          # quick smoke test
 
 **Output:** `fii_stake_tracker.xlsx` (FII stake sheets, HNI holdings, LLM shortlist) and `.cache/fii_stake_history.csv` (streak history, also read by `sector_rotation.py`)
 
+**Sector columns:** every stock sheet (including `HNIs` and `LLM Shortlist`) carries two separate columns right after `Ticker`: `Tickertape Sector` (Tickertape's broad groups, looked up by ticker from the full Tickertape universe, so every listing is covered) and `NSE Industry` (NSE's official Industry from the Nifty Total Market 750 + Nifty 500 lists, the same labels as the Breadth/Stage tabs). `NSE Industry` is blank for stocks outside those ~750; it is never guessed. BSE numeric scrip codes (how Screener.in links BSE-only stocks) are translated through BSE's scrip master first. Lookups are cached 7 days in `.cache/`.
+
 **Usage:**
 ```bash
 python3 fii_stake_tracker.py                  # default output
@@ -966,11 +969,18 @@ python3 india_macro.py --print cement_production
   - **Historical P/E band** from financial-year-end points (market cap / net income, split-safe); needs 3+ years, else N/A.
   - **Forward P/E** always labelled: consensus (3+ analysts) > thin consensus > model estimate (trailing EPS x (1+g), g in -20%..+25%; NOT a forecast).
   - Beta: Tickertape, else computed from the OHLCV cache (2y weekly vs Nifty 500); Yahoo's beta for Indian stocks is not used (INFY 0.02, RELIANCE 0.15).
-  - Statements Yahoo reports in USD (e.g. INFY) skip the DCF rather than mixing currencies.
+  - Statements Yahoo reports in USD (e.g. INFY) skip the DCF rather than mixing currencies. For such companies the INR statements from Tickertape / Screener.in replace Yahoo's, so a column never mixes currencies (INFY's Beneish M-Score was 14.5 and its forensic score 27 before this; now -2.8 and 72).
+
+**Peer comparison (`--compare`):**
+- **Full analysis per stock (default):** every peer gets its own complete analysis and its own PDF, so scores are comparable. `--quick-peers` skips that (peer data only, no scores, no peer PDFs, much faster).
+- **Score table:** the main report's *Comparative Analysis* section opens with a compact table per stock: forensic score and verdict, deep score and verdict, Beneish M, Altman Z, Piotroski F, red/green flag counts and the five deep components. The same table is printed to the console with each PDF path.
+- **Metric tables** (valuation, profitability, growth, financial health, price): fed from Tickertape and Screener.in headline ratios (P/E, P/B, ROE, ROCE, EV/EBITDA, promoter %, pledged %, interest coverage, debt/equity) plus the merged Yahoo -> Tickertape -> Screener.in statements for margins, growth and CAGRs; Yahoo only fills what both leave blank. A *Data sources* row shows what fed each column (TT, SC, FIN). Zero shows as 0, missing as N/A.
+- **Sector peer table** (automatic, no flag needed) uses the same feed and shows each peer's source.
 
 **Data Sources:**
 - yfinance (financials, prices, MF holders, corporate actions)
-- Screener.in (universal financials backfill — HTML scrape)
+- Tickertape (snapshot ratios for peers, financials backfill — public JSON API, no login)
+- Screener.in (universal financials backfill and the headline-ratio block used for peers — HTML scrape)
 - NSE APIs (credit ratings, shareholding, SAST, delivery data, concalls, filings)
 - Local PDF parsing (concall transcripts, investor presentations, annual reports)
 
@@ -980,23 +990,28 @@ python3 india_macro.py --print cement_production
 - PDF-regex extraction as last-resort financial source
 - Never refuses — always produces a report, even for data-poor stocks
 
-**Output:** `forensic_report_<SYMBOL>_<timestamp>.pdf`
+**Output:** `forensic_report_<SYMBOL>_<timestamp>.pdf` (plus one per peer with `--compare`, unless `--quick-peers`)
 
 **CLI Options:**
 
 | Flag | Default | Effect |
 |------|---------|--------|
 | `<SYMBOL>` (positional) | built-in `COMPANY_SYMBOL` | Ticker to analyse |
-| `--compare`, `-c` | `None` | Comma-separated peer tickers to compare against |
+| `--compare`, `-c` | `None` | Comma-separated peer tickers to compare against (each gets a full analysis and PDF) |
+| `--quick-peers` | off | With `--compare`: peers' data only, no peer scores or PDFs |
+| `--no-llm` | off | Skip the LLM executive summary |
 
 **Usage:**
 ```bash
 python3 forensic_accounting.py TCS
 python3 forensic_accounting.py RELIANCE
-python3 forensic_accounting.py TCS --compare INFY,WIPRO
+python3 forensic_accounting.py TCS --compare INFY,WIPRO               # full report per stock + score comparison
+python3 forensic_accounting.py TCS --compare INFY,WIPRO --quick-peers # peers: data only
 python3 forensic_accounting.py              # uses default COMPANY_SYMBOL in file
-python3 -c "from forensic_accounting import run; run('RELIANCE')"
+python3 -c "from forensic_accounting import run; run('RELIANCE', compare=['INFY'])"
 ```
+
+A full-peer run takes roughly a minute or two per stock (about 3.5 minutes for TCS vs INFY and WIPRO with the LLM on).
 
 **Note:** Not part of `run_all.py` — always run independently. The holdings-wide valuation sheet is `valuation_screen.py` (below).
 
@@ -1072,7 +1087,33 @@ python3 cache_cleanup.py              # execute cleanup
 
 ## Portfolio System
 
-Located in `portfolio/`. A parallel analysis pipeline focused on owned positions rather than the broader market.
+Located in `portfolio/`. A parallel analysis pipeline focused on **owned
+positions** rather than the broader market. It is independent of `run_all.py`:
+run it on demand, or run any single module.
+
+**Inputs (you maintain these):**
+
+| File | Purpose |
+|---|---|
+| `portfolio/holdings.xlsx` | Angel One holdings export (3 sheets: Equity / Mutual Funds / Combined) |
+| `portfolio/Stocks_Holdings_Statement.xlsx` | Groww holdings export (single sheet, company-name based) |
+| `portfolio/holdings_meta.csv` | Your SL / Target level per position (template auto-created if missing) |
+| `portfolio/mf_holdings.csv` | Mutual-fund holdings used as extra context by `mf_overlap` |
+
+**Outputs (all inside `portfolio/`, overwritten each run):** `portfolio_report.xlsx`
+(orchestrator), `premarket_dashboard_chart.html`, and one `<module>.xlsx` per module
+when that module is run alone. Caches live in `portfolio/.cache/` (e.g. the NIFTY 500
+list, 7-day TTL).
+
+**Files:**
+
+| File | Role |
+|---|---|
+| `portfolio_run_all.py` | Orchestrator (10 scenarios, unified workbook, email) |
+| `portfolio_tracker.py`, `position_health.py`, `sl_target_tracker.py`, `risk_metrics.py`, `correlation_clusters.py`, `pledge_promoter.py`, `mf_overlap.py`, `events_calendar.py`, `premarket_dashboard.py` | Scenarios 1–9, each runnable alone |
+| `holdings_loader.py` | Parses and auto-discovers the broker holdings exports |
+| `_prices.py` | Shared close-price fetch/cache for `risk_metrics` and `correlation_clusters` |
+| scenario 10 | `valuation_screen.py` in the **repo root** (not in `portfolio/`) |
 
 ### portfolio_run_all.py — Portfolio Orchestrator
 
@@ -1107,7 +1148,7 @@ python3 portfolio/portfolio_run_all.py --no-email   # dry run
 ### Running Portfolio Modules Individually
 
 **Every** portfolio module is independently runnable and each accepts a single
-`--out` flag. Useful when you only want one answer and not the full 9-scenario
+`--out` flag. Useful when you only want one answer and not the full 10-scenario
 sweep. Run them from the project root:
 
 ```bash
@@ -1127,6 +1168,7 @@ omitted entirely:
 
 ```bash
 python3 portfolio/position_health.py     # writes portfolio/position_health.xlsx
+python3 portfolio/position_health.py --no-llm   # skip the LLM position briefs
 ```
 
 **Orchestrator flags:**
@@ -1173,7 +1215,8 @@ Daily technical health check for every owned position.
 - `WATCH` — Close < 50-DMA, or RS3M < 100, or volume spike on down day
 - `OK` — None of the above
 
-**Sheets:** Position Health, Action List, Health Notes
+**Sheets:** Position Health, Action List, Health Notes. Flagged positions also get
+an `LLM Brief` column (context-aware narrative); `--no-llm` skips it.
 
 ---
 
@@ -1298,6 +1341,16 @@ Shared helper that fetches & caches daily Close prices for all holdings. Used by
 
 ---
 
+#### valuation_screen.py (repo root, scenario 10)
+
+Fair value, intrinsic value and forward P/E for every holding (DCF, or P/B-ROE for
+banks/NBFCs/insurers). Sheets `Valuation` and `Valuation Notes`. It also runs
+standalone (`python3 valuation_screen.py [--only SYM1,SYM2]`, default output
+`valuation_screen.xlsx` in the root); see its section under Standalone Analysis
+Scripts.
+
+---
+
 ## Interactive Web Apps
 
 Three self-contained browser apps sit on top of the shared data layer. They are
@@ -1315,6 +1368,9 @@ reuse the parent project's `.env` (Angel One) and `data_provider.py`.
 Flask + vanilla-JS single-page dashboard (lightweight-charts). Angel One
 SmartAPI primary, jugaad-data / yfinance fallback — all via `../data_provider.py`.
 
+**URL:** `http://localhost:5050/` (main dashboard). For four isolated workspace
+replicas on a separate port see **multiscreen/** below.
+
 **Launch:**
 ```bash
 python3 tradingcharts/run.py     # cross-platform (recommended)
@@ -1331,13 +1387,13 @@ parent venv, `pip install -q -r tradingcharts/requirements.txt`, then exec
 |---|---|
 | Port | `FIXED_PORT = 5050`, overridable via `PORT` env var |
 | Server | `waitress`, `host=127.0.0.1`, `threads=16` |
-| Self-healing | Kills stale instances holding port 5050 on boot |
+| Self-healing | None: if port 5050 is busy the app exits with a message and the kill command; it never kills anything itself |
 | State | `tradingcharts/state/state.json` (atomic `os.replace`, thread-locked) |
 | Logs | `tradingcharts/logs/` (per-day subdirectories) |
 | Env | `PORT` (optional), `ANGEL_*` from parent `../.env` |
 | Extra deps | `flask`, `flask-cors`, `waitress` (in `tradingcharts/requirements.txt`) |
 
-**REST API (14 routes):**
+**REST API (16 routes):**
 
 | Route | Method | Purpose |
 |---|---|---|
@@ -1352,24 +1408,145 @@ parent venv, `pip install -q -r tradingcharts/requirements.txt`, then exec
 | `/api/subscribe` | POST | Start streaming live ticks for symbols |
 | `/api/unsubscribe` | POST | Stop streaming live ticks |
 | `/api/bulkblock?symbol=` | GET | Bulk/block institutional deals for a symbol |
+| `/api/insider?symbol=` | GET | Insider trades (NSE PIT Form C + BSE Reg 7(2)) for the Insider indicator |
+| `/api/stage?symbol=` | GET | Weekly Weinstein stage series for an equity (indices rejected) |
 | `/api/state` | GET | Read persisted UI state |
 | `/api/state` | POST | Replace persisted UI state |
 | `/api/health` | GET | Uptime, Angel session, WS connected, cache stats |
 
 **Data sources:** Angel One SmartAPI (+ WebSocket for live ticks), jugaad-data,
-yfinance, NSE `snapshot-capital-market-largedeal`, BSE bulk/block deal APIs.
+yfinance, NSE `snapshot-capital-market-largedeal`, BSE bulk/block deal APIs, and
+NSE/BSE insider filings (through `exchange_http.py` and `BulkBlock.InsiderTrades`).
 
 **Features:** Candles/Bars/Heikin Ashi; Dark/Light; 1/2/4/6/8-pane layouts;
-timeframes 5m–1mo; view ranges 1M–10Y. Indicators: SmartVPSG (gap/volume
+timeframes 30m, 1h, 1d, 1w, 1mo in the UI (`/api/historical` also accepts
+1m/5m/10m/15m); view ranges 1M–10Y. Indicators: SmartVPSG (gap/volume
 markers, 52w stats, R.Vol, optional Volume Profile), SupResEPS (MAs
 10/20/50/200 + pivots), RSI, MACD, Relative Strength vs 9 benchmarks, and
-InstiAccum (institutional-accumulation composite). 14 TradingView-style drawing
-tools with stable IDs. Alerts on Price/Volume/Drawing-Cross with browser
-notification + audio. Watchlists up to 45 lists × 450 stocks with TV-style CSV
-upload.
+InstiAccum (institutional-accumulation composite), and Insider (NSE + BSE insider
+buys/sells/pledges). 14 TradingView-style drawing tools (trendline, ray,
+horizontal, vertical, parallel channel, rectangle, price/date/date+price ranges,
+text, comment, fib retracement, fib extension) with stable IDs that alerts can
+reference. Alerts: Price / Volume crossings and Drawing-Cross (LTP crosses a
+horizontal line, trendline or ray), with Once / Hourly / Daily triggers, browser
+notification and an audio beep. Watchlists: up to 45 lists × 450 stocks, TV-style
+CSV upload, per-row live quote. Theme choice is persisted (`chartTheme`).
 
-Full detail: [tradingcharts/README.md](tradingcharts/README.md) and
-[tradingcharts/RULES.md](tradingcharts/RULES.md).
+**Source layout:**
+```
+tradingcharts/
+├── app.py              Flask backend (REST API + static), served by waitress
+├── insider.py          NSE + BSE insider-trade sync and lookup (Insider indicator)
+├── run.py / run.sh     Cross-platform launchers
+│   run.bat
+├── requirements.txt    flask, flask-cors, waitress, pandas
+├── RULES.md            Non-negotiable engineering rules
+├── state/state.json    Server-side persisted UI state (atomic writes)
+├── static/             index.html (single-page frontend) + drawing-tools.js
+├── logs/               Per-day request/error logs
+└── multiscreen/        Sidecar for 4 isolated workspaces (port 5051)
+```
+
+**Data sources:** (1) Angel One SmartAPI (primary): full NSE/BSE intraday and
+historical, needs an Angel demat account and credentials in `../.env`, module
+`../angel_client.py`. (2) jugaad-data (fallback): NSE scraper, no auth.
+(3) yfinance (fallback): global, no auth. All three sit behind
+`../data_provider.py`.
+
+#### Index charts (CIDX, NSE, BSE)
+
+**Custom indices (`CIDX:` prefix).** Equal-weight baskets built from the groups
+in `../index_constituents.json`. Type `CIDX:` plus the group name (upper case)
+in a pane's symbol box, e.g. `CIDX:IT`, `CIDX:PHARMA`, `CIDX:PRIVATEBANKS`,
+`CIDX:PUMPS&ENGINES`. Typing `CIDX` in search lists all of them
+(`GET /api/symbols` also returns them).
+
+- Daily / weekly / monthly only; on 30m / 1h the pane shows a note instead of
+  candles.
+- The first load of a basket builds it from its constituents (a few seconds; a
+  cold monthly build can take ~20 s). The result is cached for ~30 min and
+  baskets are pre-warmed after boot.
+- Add or edit a group in `index_constituents.json`, then restart the server to
+  get a new `CIDX:` name.
+
+**NSE / BSE indices.** Type the index name in a pane's symbol box (search lists
+them first). Intraday candles were checked on `NIFTY 50` only.
+
+- Broad: `NIFTY 50`, `NIFTY 100`, `NIFTY 200`, `NIFTY 500`, `NIFTY NEXT 50`,
+  `NIFTY MIDCAP 50`, `NIFTY MIDCAP 100`, `NIFTY MIDCAP 150`, `NIFTY SMALLCAP 50`,
+  `NIFTY SMALLCAP 100`, `NIFTY SMALLCAP 250`, `NIFTY MIDSMALL 400`, `SENSEX`,
+  `BANKEX`
+- Sectoral: `NIFTY BANK`, `FINNIFTY`, `NIFTY PVT BANK`, `NIFTY PSU BANK`,
+  `NIFTY IT`, `NIFTY PHARMA`, `NIFTY FMCG`, `NIFTY AUTO`, `NIFTY METAL`,
+  `NIFTY REALTY`, `NIFTY ENERGY`, `NIFTY INFRA`, `NIFTY MEDIA`, `NIFTY PSE`,
+  `NIFTY CPSE`, `NIFTY MNC`, `NIFTY SERVICES SECTOR`, `NIFTY CONSUMPTION`,
+  `NIFTY COMMODITIES`
+
+To add another index, add its token to `INDEX_OVERRIDES` in `../angel_client.py`
+(tokens are the `AMXIDX` rows in the Angel scrip master) and its name to
+`_INDEX_YF_MAP` in `app.py`. Names not in that map, and `^` tickers not in
+`INDEX_OVERRIDES`, return no data.
+
+Legacy `^` tickers saved in old pane state (`^NSEI`, `^NSEMS400`, ...) are mapped
+to their index name automatically. Indices have no live ticks or stage analysis.
+
+If a chart stays empty, check the server log for Angel's `Access denied because
+of exceeding access rate`; it is a temporary throttle and the chart loads once
+it clears.
+
+#### Insider indicator
+
+Enable **Insider** in the indicator menu (right-click for settings). Arrows sit
+on the **trade date**: green up = insider buy, red down = insider sell, amber
+square = pledge / revoke / invoke. A number after `I` is how many trades fall on
+that bar. Hover for person, category, mode, shares, rupee value, price and % of
+prior holding. Works on daily, weekly and monthly charts.
+
+Settings (saved as `insiderOpts`): buys / sells / pledges; trade type (market
+only by default; ESOP / allotment and off-market / gift / inter-se are opt-in);
+who (promoters and directors / KMP by default; designated persons, relatives and
+trusts are opt-in); minimum value in rupees. Changing them re-filters locally and
+never refetches.
+
+Data (`insider.py`): NSE PIT Form C (via `BulkBlock.InsiderTrades`) plus BSE Reg
+7(2) disclosures (through the shared `../exchange_http.py` BSE session), merged
+into `.cache/insider/trades.csv`. A trade filed with both exchanges is stored
+once (source `NSE+BSE`). BSE is the only source for BSE-only companies.
+
+- Sync runs in a background thread 20 s after boot, then every 6 h. The first run
+  backfills `INSIDER_NSE_BACKFILL_DAYS` (default 180) of NSE filings.
+- A BSE-listed symbol's own history (`INSIDER_BSE_HISTORY_DAYS`, default 1825) is
+  fetched in the background the first time you open it, so its first load can be
+  incomplete for a few seconds; the chart asks again and fills in.
+- BSE caps each query at 25 rows (long ranges are split) and "all companies for a
+  date range" is unreliable, so history is pulled per company.
+- Status and last errors are in `GET /api/health` under `insider`.
+- Filings arrive up to 2 working days after the trade. NSE Reg 29 (SAST) rows are
+  not included.
+
+#### State, live ticks, port and footprint
+
+- **State persistence:** UI state is mirrored to `state/state.json` via atomic
+  `os.replace()` under a threading lock. The mirrored keys live client-side in
+  `TRACKED_KEYS` inside `static/index.html`, so adding a key needs no backend
+  change. It survives port flips and cross-day restarts.
+- **Live ticks:** an Angel WebSocket thread runs server-side and writes the latest
+  tick into an in-memory `_LAST_TICKS` dict; the browser polls `GET /api/ticks`
+  once per second to pull LTPs for all visible panes in one round-trip. No
+  socket.io, no long-poll, no FD leak — served by waitress (threaded pure-Python
+  WSGI).
+- **Port handling:** `_ensure_port_free()` probes `127.0.0.1:<port>` with a single
+  bind and, if another process holds it, exits with a clear message plus the
+  platform's kill command. It never kills anything itself (keeps the app portable
+  to Linux and Windows). Override: `PORT=<n> python run.py`.
+- **Hardware:** backend RSS ~120 MB and CPU ~0% idle (<1% with 4 panes, 5y daily,
+  live ticks; network-bound); browser tab ~80 MB idle, ~250 MB active. Minimum
+  2 cores, 4 GB RAM, 1 GB free disk, 2 Mbps; comfortable 4 cores, 8 GB RAM.
+- **Independence:** separate from `run_all.py`; it does not write to `Output/` and
+  is not part of any batch report.
+
+**Rules:** see [tradingcharts/RULES.md](tradingcharts/RULES.md) for the nine
+non-negotiable engineering pillars every change must satisfy.
 
 ### multiscreen/ — 4 Isolated Workspaces (port 5051)
 
@@ -1412,7 +1589,19 @@ touched, and killing the sidecar leaves port 5050 running.
 
 > **Requires the main app to be running first** — the sidecar proxies to 5050.
 
-Full detail: [tradingcharts/multiscreen/README.md](tradingcharts/multiscreen/README.md).
+**URLs** (each is bookmarkable and refresh-safe, and keeps its own panes,
+drawings, alerts, indicators, layout, theme, sync and watchlist):
+`http://localhost:5051/w/default`, `/w/ws2`, `/w/ws3`, `/w/ws4`.
+
+**How it works:** `/w/<wsid>` serves the original `../static/index.html` with a
+small `shim.js` injected after `<head>`; the shim namespaces every `localStorage`
+key with `tc:<wsid>:` so the four tabs cannot stomp on each other. Static assets
+are served from `../static/` directly, so nothing is duplicated.
+
+**Safety:** the main app at `http://localhost:5050/` is never modified or
+restarted by multiscreen, and it keeps using its own `state/state.json`; the four
+workspace state files in `multiscreen/state/` are entirely separate. Killing the
+multiscreen process leaves the main server fully operational.
 
 ### screener/ — Valuation & Financials App (port 5052)
 
@@ -1612,8 +1801,11 @@ launchctl bootout gui/$(id -u)/com.analysis.runall
 
 ### GitHub Actions (Cloud Schedule)
 
-`.github/workflows/scenarios.yml` provides an alternate cloud schedule
-(cron `0 13 * * 1-5` ≈ 18:30 IST). It checks out the repo, installs deps,
+`.github/workflows/scenarios.ymlaaa` and `portfolio.ymlaaa` hold an alternate
+cloud schedule (cron `0 13 * * 1-5` ≈ 18:30 IST for the market sweep). **They are
+currently disabled:** GitHub only reads `.yml` / `.yaml`, so the `.ymlaaa` suffix
+makes it ignore them. Rename to `.yml` to re-enable. When active, the workflow
+checks out the repo, installs deps,
 runs `run_all.py` with secrets injected from GitHub Actions secrets, uploads
 the Excel + charts as artifacts, and dispatches a follow-on `send-email` job.
 
@@ -1952,7 +2144,7 @@ python3 ipo_listing_gainers.py \
 
 python3 fno_max_oi.py       [--expiry weekly|monthly] [--live] [--new]
 
-python3 forensic_accounting.py SYMBOL [--compare PEER1,PEER2]
+python3 forensic_accounting.py SYMBOL [--compare PEER1,PEER2] [--quick-peers] [--no-llm]
 
 python3 india_macro.py                          # rebuild dashboard, no fetch
 python3 india_macro.py --fetch-direct           # production run

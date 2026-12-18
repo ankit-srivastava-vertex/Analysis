@@ -1,0 +1,3391 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indian Market Analysis &amp; Portfolio Toolkit - README</title>
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#f5f5f5;
+       color:#1f2937; line-height:1.6; }
+.bar { background:linear-gradient(135deg,#1F4E79,#2E75B6); color:#fff; padding:14px 24px; font-size:15px;
+       font-weight:600; position:sticky; top:0; z-index:10; box-shadow:0 2px 8px rgba(0,0,0,.3); }
+.page { max-width:1100px; margin:20px auto 60px; background:#fff; padding:28px 40px;
+        box-shadow:0 1px 4px rgba(0,0,0,.12); border-radius:6px; }
+h1,h2,h3,h4 { color:#1F4E79; scroll-margin-top:70px; line-height:1.25; }
+h1 { margin-top:0; }
+h2 { margin-top:2em; padding-bottom:6px; border-bottom:2px solid #e94560; }
+h3 { margin-top:1.6em; }
+a { color:#2E75B6; text-decoration:none; } a:hover { text-decoration:underline; }
+code { background:#eef2f7; padding:1px 5px; border-radius:4px; font-size:.9em;
+       font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+pre { background:#f6f8fa; border:1px solid #e1e5ea; border-radius:6px; padding:12px 14px; overflow-x:auto;
+      line-height:1.45; }
+pre code { background:none; padding:0; font-size:12.5px; }
+table { border-collapse:collapse; margin:12px 0; font-size:13.5px; display:block; overflow-x:auto; max-width:100%; }
+th { background:#1F4E79; color:#fff; text-align:left; padding:7px 12px; white-space:nowrap; }
+td { padding:6px 12px; border-bottom:1px solid #e6e9ee; vertical-align:top; }
+tbody tr:nth-child(even) { background:#fafbfd; }
+blockquote { margin:12px 0; padding:8px 16px; background:#fff8e1; border-left:4px solid #f0ad4e; color:#5b4a1f; }
+blockquote p { margin:6px 0; }
+hr { border:none; border-top:1px solid #e1e5ea; margin:28px 0; }
+img { max-width:100%; }
+pre { line-height: 125%; }
+td.linenos .normal { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+span.linenos { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+td.linenos .special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+pre .hll { background-color: #ffffcc }
+pre { background: #f8f8f8; }
+pre .c { color: #3D7B7B; font-style: italic } /* Comment */
+pre .err { border: 1px solid #F00 } /* Error */
+pre .k { color: #008000; font-weight: bold } /* Keyword */
+pre .o { color: #666 } /* Operator */
+pre .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+pre .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+pre .cp { color: #9C6500 } /* Comment.Preproc */
+pre .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+pre .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+pre .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+pre .gd { color: #A00000 } /* Generic.Deleted */
+pre .ge { font-style: italic } /* Generic.Emph */
+pre .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+pre .gr { color: #E40000 } /* Generic.Error */
+pre .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+pre .gi { color: #008400 } /* Generic.Inserted */
+pre .go { color: #717171 } /* Generic.Output */
+pre .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+pre .gs { font-weight: bold } /* Generic.Strong */
+pre .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+pre .gt { color: #04D } /* Generic.Traceback */
+pre .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+pre .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+pre .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+pre .kp { color: #008000 } /* Keyword.Pseudo */
+pre .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+pre .kt { color: #B00040 } /* Keyword.Type */
+pre .m { color: #666 } /* Literal.Number */
+pre .s { color: #BA2121 } /* Literal.String */
+pre .na { color: #687822 } /* Name.Attribute */
+pre .nb { color: #008000 } /* Name.Builtin */
+pre .nc { color: #00F; font-weight: bold } /* Name.Class */
+pre .no { color: #800 } /* Name.Constant */
+pre .nd { color: #A2F } /* Name.Decorator */
+pre .ni { color: #717171; font-weight: bold } /* Name.Entity */
+pre .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+pre .nf { color: #00F } /* Name.Function */
+pre .nl { color: #767600 } /* Name.Label */
+pre .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+pre .nt { color: #008000; font-weight: bold } /* Name.Tag */
+pre .nv { color: #19177C } /* Name.Variable */
+pre .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+pre .w { color: #BBB } /* Text.Whitespace */
+pre .mb { color: #666 } /* Literal.Number.Bin */
+pre .mf { color: #666 } /* Literal.Number.Float */
+pre .mh { color: #666 } /* Literal.Number.Hex */
+pre .mi { color: #666 } /* Literal.Number.Integer */
+pre .mo { color: #666 } /* Literal.Number.Oct */
+pre .sa { color: #BA2121 } /* Literal.String.Affix */
+pre .sb { color: #BA2121 } /* Literal.String.Backtick */
+pre .sc { color: #BA2121 } /* Literal.String.Char */
+pre .dl { color: #BA2121 } /* Literal.String.Delimiter */
+pre .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+pre .s2 { color: #BA2121 } /* Literal.String.Double */
+pre .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+pre .sh { color: #BA2121 } /* Literal.String.Heredoc */
+pre .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+pre .sx { color: #008000 } /* Literal.String.Other */
+pre .sr { color: #A45A77 } /* Literal.String.Regex */
+pre .s1 { color: #BA2121 } /* Literal.String.Single */
+pre .ss { color: #19177C } /* Literal.String.Symbol */
+pre .bp { color: #008000 } /* Name.Builtin.Pseudo */
+pre .fm { color: #00F } /* Name.Function.Magic */
+pre .vc { color: #19177C } /* Name.Variable.Class */
+pre .vg { color: #19177C } /* Name.Variable.Global */
+pre .vi { color: #19177C } /* Name.Variable.Instance */
+pre .vm { color: #19177C } /* Name.Variable.Magic */
+pre .il { color: #666 } /* Literal.Number.Integer.Long */</style></head>
+<body><div class="bar">Indian Market Analysis &amp; Portfolio Toolkit &mdash; README</div>
+<div class="page">
+<h1 id="indian-market-analysis--portfolio-toolkit">Indian Market Analysis &amp; Portfolio Toolkit</h1>
+<p>Automated daily market analysis pipeline for Indian equities. Covers bulk/block deals, FII flows, sector momentum, breakout scanning, forensic accounting, macro indicators, and full portfolio management — all orchestrated with a single command and delivered via email.</p>
+<hr />
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#quick-start">Quick Start</a></li>
+<li><a href="#architecture">Architecture</a></li>
+<li><a href="#environment--configuration">Environment &amp; Configuration</a>
+<ul>
+<li><a href="#replicating-venv--vscode--env">Replicating .venv / .vscode / .env</a></li>
+</ul>
+</li>
+<li><a href="#what-runs-via-run_allpy--and-what-doesnt">What Runs via run_all.py — and What Doesn't</a></li>
+<li><a href="#run_allpy--main-orchestrator">run_all.py — Main Orchestrator</a></li>
+<li><a href="#standalone-analysis-scripts">Standalone Analysis Scripts</a></li>
+<li><a href="#portfolio-system">Portfolio System</a></li>
+<li><a href="#interactive-web-apps">Interactive Web Apps</a></li>
+<li><a href="#data-layer">Data Layer</a></li>
+<li><a href="#scheduling--automation">Scheduling &amp; Automation</a></li>
+<li><a href="#output-files--which-script-produces-what">Output Files — Which Script Produces What</a></li>
+<li><a href="#inter-module-dependencies">Inter-Module Dependencies</a></li>
+<li><a href="#logging">Logging</a></li>
+<li><a href="#complete-command-reference">Complete Command Reference</a></li>
+</ol>
+<hr />
+<h2 id="quick-start">Quick Start</h2>
+<pre><code class="language-bash"><span class="nb">cd</span><span class="w"> </span>/Users/ankit.srivastava/Documents/Analysis
+
+<span class="c1"># Create the venv (Python 3.11), upgrade the installer, and install EVERY</span>
+<span class="c1"># requirements*.txt in the project (root + tradingcharts/ + any future ones)</span>
+<span class="c1"># in a single pip resolver pass — avoids version conflicts from sequential</span>
+<span class="c1"># installs:</span>
+python3.11<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-U<span class="w"> </span>pip<span class="w"> </span>setuptools<span class="w"> </span>wheel<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="k">$(</span>find<span class="w"> </span>.<span class="w"> </span>-path<span class="w"> </span>./.venv<span class="w"> </span>-prune<span class="w"> </span>-o<span class="w"> </span>-path<span class="w"> </span>./venv<span class="w"> </span>-prune<span class="w"> </span>-o<span class="w"> </span>-name<span class="w"> </span><span class="s1">&#39;requirements*.txt&#39;</span><span class="w"> </span>-print<span class="w"> </span><span class="p">|</span><span class="w"> </span>sed<span class="w"> </span><span class="s1">&#39;s/^/-r /&#39;</span><span class="k">)</span>
+
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+
+<span class="c1"># Additional deps not in requirements.txt (install manually if missing):</span>
+pip<span class="w"> </span>install<span class="w"> </span>smartapi-python<span class="w"> </span>pyotp<span class="w"> </span>fpdf2<span class="w"> </span>PyPDF2<span class="w"> </span>httpx<span class="w"> </span>numpy
+
+<span class="c1"># Configure credentials — no .env.example is shipped; create .env yourself</span>
+<span class="c1"># (see &quot;Replicating .venv / .vscode / .env&quot; below for a ready-to-paste template).</span>
+
+<span class="c1"># Run everything (market closed, so no email):</span>
+python3<span class="w"> </span>run_all.py<span class="w"> </span>--no-email
+
+<span class="c1"># Portfolio analysis:</span>
+python3<span class="w"> </span>portfolio/portfolio_run_all.py<span class="w"> </span>--no-email
+</code></pre>
+<blockquote>
+<p><strong>Virtualenv note:</strong> the project's canonical environment is <strong><code>.venv</code>
+(Python 3.11)</strong>. A legacy <code>venv/</code> (Python 3.9) may also be present as a
+fallback; prefer <code>.venv</code>. Both are gitignored.</p>
+</blockquote>
+<hr />
+<h2 id="architecture">Architecture</h2>
+<pre><code>┌─────────────────────────────────────────────────────────────────────────┐
+│                         ORCHESTRATORS                                    │
+│  run_all.py (9 market scenarios)   portfolio/portfolio_run_all.py (10)   │
+└────────────┬───────────────────────────────────────┬────────────────────┘
+             │                                       │
+     ┌───────▼───────┐                     ┌────────▼────────┐
+     │ Market Scripts │                     │ Portfolio Mods  │
+     │  BulkBlock     │                     │ portfolio_tracker│
+     │  custom_sector │                     │ position_health │
+     │  fii_flows     │                     │ sl_target_tracker│
+     │  fii_sector    │                     │ risk_metrics    │
+     │  sector_mom    │                     │ corr_clusters   │
+     │  nse_ready_sec │                     │ pledge_promoter │
+     │  rrg_chart     │                     │ mf_overlap      │
+     └───────┬───────┘                     │ events_calendar │
+             │                              │ premarket_dash  │
+             │                              └────────┬────────┘
+             │                                       │
+     ┌───────▼───────────────────────────────────────▼──────┐
+     │                   DATA LAYER                          │
+     │  data_provider.py (Angel One → jugaad-data → yfinance)│
+     │  angel_client.py  (SmartAPI session + scrip master)   │
+     └──────────────────────────────────────────────────────┘
+             │
+     ┌───────▼───────┐
+     │  email_sender  │  (SMTP delivery of reports)
+     └───────────────┘
+</code></pre>
+<p><strong>Four independent subsystems</strong> share the same data layer and email layer:</p>
+<table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Entry point</th>
+<th>Cadence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Daily market sweep</strong> (9 scenarios)</td>
+<td><code>run_all.py</code></td>
+<td>Mon–Fri 18:00 IST (launchd)</td>
+</tr>
+<tr>
+<td><strong>Breakout scanner</strong></td>
+<td><code>breakout_scanner_angel.py</code></td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><strong>Single-stock deep PDF</strong></td>
+<td><code>forensic_accounting.py</code></td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><strong>Portfolio analysis</strong> (10 scenarios)</td>
+<td><code>portfolio/portfolio_run_all.py</code></td>
+<td>On demand</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="repository-layout">Repository Layout</h2>
+<pre><code>Analysis/
+├── run_all.py                    # Master orchestrator (9 scenarios)
+├── scripts/
+│   └── run_market_analysis.sh    # launchd wrapper: cd / venv / .env / log
+│
+├── BulkBlock.py                  # NSE+BSE bulk/block deals + insider trades (scenario 1)
+├── custom_sector_index.py        # Equal-weighted sector indices (scenario 2)
+├── fii_flows.py                  # FII daily equity cash flows (scenario 3)
+├── fii_sector_flows.py           # FII fortnightly sector flows (scenario 4)
+├── sector_momentum.py            # Comparative RS per sector (scenario 5)
+├── nse_ready_sectors.py          # Comparative RS on official NSE sector indices, self-contained provider (scenario 6)
+├── rrg_chart.py                  # Relative Rotation Graph (scenario 7)
+├── sector_breadth.py             # Sector breadth + Valuation tab (scenario 8)
+├── stage_analysis.py             # Weinstein stage analysis + Mansfield RS (scenario 9)
+│
+├── fii_stake_tracker.py          # FII quarterly stake streaks (standalone, run quarterly)
+├── sector_rotation.py            # Sector rotation model → Output/sector_rotation.{html,xlsx} (standalone)
+├── breakout_scanner_angel.py     # Pre-breakout scanner (standalone)
+├── breakout_validation.py        # Walk-forward test of the scanner vs a random control (standalone)
+├── fno_max_oi.py                 # F&amp;O Max OI strike scanner (standalone)
+├── india_macro.py                # India macro dashboard (standalone)
+├── forensic_accounting.py        # Single-stock forensic PDF report (standalone)
+├── ipo_listing_gainers.py        # IPO &gt;=50% gainers + FULL anchor-investor lists (standalone)
+├── valuation_screen.py           # Holdings-wide fair value (standalone + portfolio scenario 10; also feeds the Breadth tab)
+├── backfill_history.py           # One-off: deepen the OHLCV cache to Angel's full history (standalone)
+├── cache_cleanup.py              # One-off: clean legacy OHLCV cache files (standalone)
+│
+├── data_provider.py              # Unified OHLCV router (Angel→jugaad→yfinance)
+├── angel_client.py               # Angel One SmartAPI session + scrip-master
+├── screener_client.py            # Shared Screener.in client (one login, one cache, one rate limiter)
+├── tickertape_client.py          # Tickertape API client
+├── exchange_http.py              # Shared NSE/BSE HTTP sessions (BulkBlock, IPO, sector index)
+├── investor_registry.py          # Tracked-investor registry (BulkBlock, fii_stake_tracker)
+├── llm_client.py                 # LLM JSON helper used by the scanner, stage_analysis, etc.
+├── valuation_models.py           # Valuation maths (DCF, P/B-ROE)
+├── valuation_inputs.py           # Per-stock inputs for valuation_models
+├── breakout_labels.py            # Outcome labelling used by breakout_validation
+├── ohlcv_cache.py                # 2-tier incremental daily-bar cache in front of Angel
+├── email_sender.py               # SMTP helper (Gmail App Password)
+│
+├── portfolio/                    # Portfolio analysis subsystem
+│   ├── portfolio_run_all.py      # Portfolio orchestrator (10 scenarios)
+│   ├── portfolio_tracker.py      # P&amp;L, sector exposure, concentration
+│   ├── position_health.py        # DMA/RSI/drawdown technical scan
+│   ├── sl_target_tracker.py      # SL/Target hit alerts
+│   ├── risk_metrics.py           # Beta, VaR, Sharpe, MDD
+│   ├── correlation_clusters.py   # Return-correlation pairs &amp; clusters
+│   ├── pledge_promoter.py        # Pledge % + promoter holding flags
+│   ├── mf_overlap.py             # MF crowding overlap
+│   ├── events_calendar.py        # Corp events for owned names
+│   ├── premarket_dashboard.py    # Global cues, FX, breadth
+│   ├── holdings_loader.py        # Parse broker holdings xlsx
+│   ├── _prices.py                # Shared price-fetch helper
+│   ├── holdings_meta.csv         # User SL/Target levels per position
+│   └── mf_holdings.csv           # MF holdings context
+│
+├── tradingcharts/                # Browser charting dashboard (Flask, port 5050)
+│   ├── app.py                    # REST API + live ticks (Angel WS) + state
+│   ├── insider.py                # NSE + BSE insider-trade sync/lookup (Insider indicator)
+│   ├── run.py / run.sh / run.bat # Cross-platform launchers
+│   ├── requirements.txt          # flask, flask-cors, waitress, pandas
+│   ├── RULES.md                  # Charting engineering rules (nine pillars)
+│   ├── static/                   # Single-page frontend (index.html, drawing-tools.js)
+│   ├── state/state.json          # Server-side persisted UI state
+│   ├── logs/                     # Per-day app logs
+│   └── multiscreen/              # Sidecar: 4 isolated workspaces (port 5051)
+│       ├── server.py             # Reverse-proxy + per-workspace state
+│       ├── run.py, shim.js       # Launcher + localStorage namespacing
+│       └── state/&lt;wsid&gt;.json     # default / ws2 / ws3 / ws4
+├── screener/                     # Screener.in-backed valuation/financials app (Flask, port 5052)
+│   ├── app.py                    # Scrapes Screener.in → financial time-series API
+│   ├── run.py                    # Launcher
+│   ├── state/state.json          # Persisted UI state
+│   └── static/                   # Frontend (reuses tradingcharts assets)
+│
+├── index_constituents.json       # Static sector → ticker mapping
+├── fii_equity_cache.csv          # Cached FII daily flows (incremental)
+├── fii_oi_cache.csv              # Cached FII derivatives OI (incremental)
+├── .angel_scrip_master.json      # Cached Angel scrip master (~25 MB, weekly TTL)
+│
+├── requirements.txt              # Python dependencies
+├── rules.md                      # Trading rules / methodology notes
+├── TRADING_STRATEGY.md           # Strategy documentation
+├── README.md                     # ← this file
+│
+├── data/                         # Data storage
+│   ├── india_macro/              # 28 indicator CSVs (append-only)
+│   ├── backtest/                 # Cached OHLCV parquets + backtest result JSONs
+│   ├── ipo/                      # Append-only IPO feed ledgers (NSE + BSE)
+│   └── bulkblock/                # Cached bulk/block deal data
+├── logs/                         # Per-run pipeline logs (auto-pruned 30d)
+├── Output/                       # Breakout scanner outputs, review archives
+│   └── WeekN/                    # Weekly breakout snapshots
+├── .cache/                       # Misc fetch caches (NSE API, Screener.in)
+├── .vscode/settings.json         # Editor: python.terminal.useEnvFile + envFile
+├── .venv/                        # Canonical virtualenv — Python 3.11 (gitignored)
+├── venv/                         # Legacy virtualenv — Python 3.9, optional fallback (gitignored)
+│
+├── .github/workflows/*.ymlaaa        # Cloud-schedule workflows, currently DISABLED (see GitHub Actions below)
+└── .env                          # Secrets (gitignored): ANGEL_*, EMAIL_*
+</code></pre>
+<hr />
+<h2 id="environment--configuration">Environment &amp; Configuration</h2>
+<h3 id="env-file-required"><code>.env</code> File (Required)</h3>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ANGEL_API_KEY</code></td>
+<td>Angel One SmartAPI key</td>
+</tr>
+<tr>
+<td><code>ANGEL_CLIENT_CODE</code></td>
+<td>Angel One client code</td>
+</tr>
+<tr>
+<td><code>ANGEL_PIN</code></td>
+<td>Angel One MPIN</td>
+</tr>
+<tr>
+<td><code>ANGEL_TOTP_SECRET</code></td>
+<td>Angel One TOTP secret (for pyotp)</td>
+</tr>
+<tr>
+<td><code>EMAIL_SMTP_SERVER</code></td>
+<td>SMTP server (default: <code>smtp.gmail.com</code>)</td>
+</tr>
+<tr>
+<td><code>EMAIL_SMTP_PORT</code></td>
+<td>SMTP port (default: <code>587</code>)</td>
+</tr>
+<tr>
+<td><code>EMAIL_USE_TLS</code></td>
+<td><code>true</code> / <code>false</code> (default: <code>true</code>)</td>
+</tr>
+<tr>
+<td><code>EMAIL_FROM</code></td>
+<td>Sender email address</td>
+</tr>
+<tr>
+<td><code>EMAIL_SENDER_NAME</code></td>
+<td>Display name (default: <code>Market Analysis Bot</code>)</td>
+</tr>
+<tr>
+<td><code>EMAIL_TO</code></td>
+<td>Comma-separated recipient addresses</td>
+</tr>
+<tr>
+<td><code>EMAIL_USERNAME</code></td>
+<td>SMTP login (defaults to <code>EMAIL_FROM</code>)</td>
+</tr>
+<tr>
+<td><code>EMAIL_PASSWORD</code></td>
+<td>SMTP password / app-specific password</td>
+</tr>
+<tr>
+<td><code>EMAIL_SUBJECT_PREFIX</code></td>
+<td>Email subject prefix</td>
+</tr>
+<tr>
+<td><code>SCREENER_USER</code></td>
+<td>Screener.in login (for fii_stake_tracker fallback)</td>
+</tr>
+<tr>
+<td><code>SCREENER_PASS</code></td>
+<td>Screener.in password</td>
+</tr>
+<tr>
+<td><code>DATA_GOV_IN_API_KEY</code></td>
+<td>data.gov.in OGD API key (optional, for india_macro)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="requirementstxt"><code>requirements.txt</code></h3>
+<pre><code>requests, beautifulsoup4, pandas, openpyxl, nsepython, plotly,
+jugaad-data, yfinance, xlrd&gt;=2.0.1, pdfplumber, python-dotenv
+</code></pre>
+<p>Additional (install manually): <code>smartapi-python</code>, <code>pyotp</code>, <code>fpdf2</code>, <code>PyPDF2</code>, <code>httpx</code>, <code>numpy</code></p>
+<p>The web apps have their own deps in <code>tradingcharts/requirements.txt</code>
+(<code>flask</code>, <code>flask-cors</code>, <code>waitress</code>, <code>pandas</code>). The Quick Start one-liner installs
+every <code>requirements*.txt</code> in the project in a single resolver pass.</p>
+<h3 id="env-example"><code>.env</code> Example</h3>
+<pre><code class="language-ini"><span class="c1"># Angel One (required for OHLCV via SmartAPI)</span>
+<span class="na">ANGEL_API_KEY</span><span class="o">=</span><span class="s">...</span>
+<span class="na">ANGEL_CLIENT_CODE</span><span class="o">=</span><span class="s">...</span>
+<span class="na">ANGEL_PIN</span><span class="o">=</span><span class="s">...</span>
+<span class="na">ANGEL_TOTP_SECRET</span><span class="o">=</span><span class="s">...</span>
+
+<span class="c1"># Email (Gmail App Password — NOT your account password)</span>
+<span class="na">EMAIL_FROM</span><span class="o">=</span><span class="s">you@gmail.com</span>
+<span class="na">EMAIL_TO</span><span class="o">=</span><span class="s">recipient1@example.com,recipient2@example.com</span>
+<span class="na">EMAIL_USERNAME</span><span class="o">=</span><span class="s">you@gmail.com</span>
+<span class="na">EMAIL_PASSWORD</span><span class="o">=</span><span class="s">&lt;16-char-app-password&gt;</span>
+<span class="na">EMAIL_SMTP_SERVER</span><span class="o">=</span><span class="s">smtp.gmail.com</span>
+<span class="na">EMAIL_SMTP_PORT</span><span class="o">=</span><span class="s">587</span>
+<span class="na">EMAIL_USE_TLS</span><span class="o">=</span><span class="s">true</span>
+<span class="na">EMAIL_SUBJECT_PREFIX</span><span class="o">=</span><span class="s">Daily Market Analysis Report</span>
+
+<span class="c1"># Screener.in (for FII stake tracker fallback + breakout scanner)</span>
+<span class="na">SCREENER_USER</span><span class="o">=</span><span class="s">...</span>
+<span class="na">SCREENER_PASS</span><span class="o">=</span><span class="s">...</span>
+
+<span class="c1"># data.gov.in (optional — for india_macro OGD fetcher)</span>
+<span class="na">DATA_GOV_IN_API_KEY</span><span class="o">=</span><span class="s">...</span>
+</code></pre>
+<p>Generate a Gmail App Password at <a href="https://myaccount.google.com/apppasswords">https://myaccount.google.com/apppasswords</a>
+(requires 2-Step Verification). If <code>EMAIL_*</code> is not set, <code>run_all.py</code>
+still completes and writes all files — it just skips the email step.</p>
+<h3 id="vs-code--terminal-env-injection">VS Code — Terminal <code>.env</code> Injection</h3>
+<p><code>.vscode/settings.json</code> enables the Python extension to load <code>.env</code> variables
+into integrated terminals automatically:</p>
+<pre><code class="language-json"><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;python.terminal.useEnvFile&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;python.envFile&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;${workspaceFolder}/.env&quot;</span>
+<span class="p">}</span>
+</code></pre>
+<p>With this, running scripts directly in the terminal (e.g. <code>.venv/bin/python run_all.py</code>) sees <code>ANGEL_*</code> / <code>EMAIL_*</code> / <code>SCREENER_*</code> without manual <code>export</code>.
+Injection applies only to terminals opened <strong>after</strong> the setting is enabled —
+reopen existing terminals to pick it up.</p>
+<hr />
+<h2 id="replicating-venv--vscode--env">Replicating .venv / .vscode / .env</h2>
+<p>None of these three are committed (all gitignored). Recreate them exactly as
+follows on a fresh checkout.</p>
+<h3 id="1-venv--virtual-environment-python-311">1. <code>.venv/</code> — Virtual Environment (Python 3.11)</h3>
+<p>The canonical interpreter is <strong>Python 3.11</strong> (currently 3.11.15). Create the
+venv, upgrade the installer, then install every <code>requirements*.txt</code> in the repo
+in <strong>one</strong> pip resolver pass (root + <code>tradingcharts/</code>), plus the manual extras:</p>
+<pre><code class="language-bash"><span class="nb">cd</span><span class="w"> </span>/Users/ankit.srivastava/Documents/Analysis
+
+python3.11<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
+.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-U<span class="w"> </span>pip<span class="w"> </span>setuptools<span class="w"> </span>wheel
+.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="k">$(</span>find<span class="w"> </span>.<span class="w"> </span>-path<span class="w"> </span>./.venv<span class="w"> </span>-prune<span class="w"> </span>-o<span class="w"> </span>-path<span class="w"> </span>./venv<span class="w"> </span>-prune<span class="w"> </span>-o<span class="w"> </span>-name<span class="w"> </span><span class="s1">&#39;requirements*.txt&#39;</span><span class="w"> </span>-print<span class="w"> </span><span class="p">|</span><span class="w"> </span>sed<span class="w"> </span><span class="s1">&#39;s/^/-r /&#39;</span><span class="k">)</span>
+
+<span class="c1"># Extras not pinned in any requirements file:</span>
+.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>smartapi-python<span class="w"> </span>pyotp<span class="w"> </span>fpdf2<span class="w"> </span>PyPDF2<span class="w"> </span>httpx<span class="w"> </span>numpy
+
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+</code></pre>
+<p>Requirements files installed by the one-liner:</p>
+<ul>
+<li><code>requirements.txt</code> (root — analysis pipeline)</li>
+<li><code>tradingcharts/requirements.txt</code> (<code>flask</code>, <code>flask-cors</code>, <code>waitress</code>, <code>pandas</code>)</li>
+</ul>
+<blockquote>
+<p>If <code>python3.11</code> is not on PATH, install it (<code>brew install python@3.11</code>) or use
+your 3.11 binary's full path. A legacy <code>venv/</code> (Python 3.9) may coexist as a
+fallback, but <code>.venv</code> is authoritative.</p>
+</blockquote>
+<h3 id="2-vscodesettingsjson--editor-env-injection">2. <code>.vscode/settings.json</code> — Editor <code>.env</code> Injection</h3>
+<p>Create <code>.vscode/settings.json</code> with exactly these two keys so the Python
+extension auto-loads <code>.env</code> into integrated terminals and the interpreter:</p>
+<pre><code class="language-json"><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;python.terminal.useEnvFile&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;python.envFile&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;${workspaceFolder}/.env&quot;</span>
+<span class="p">}</span>
+</code></pre>
+<p>Then select the interpreter <code>./.venv/bin/python</code> via <strong>Python: Select
+Interpreter</strong>. Only terminals opened <strong>after</strong> enabling this pick up the vars —
+reopen existing ones.</p>
+<h3 id="3-env--secrets-no-envexample-is-shipped">3. <code>.env</code> — Secrets (no <code>.env.example</code> is shipped)</h3>
+<p>Create <code>.env</code> in the project root. The <strong>required</strong> keys (present in the working
+setup) are Angel One + Screener.in; <code>DATA_GOV_IN_API_KEY</code> is optional (only for
+<code>india_macro</code> OGD fetches). Paste and fill:</p>
+<pre><code class="language-ini"><span class="c1"># ── Angel One SmartAPI (required — primary OHLCV) ──</span>
+<span class="na">ANGEL_API_KEY</span><span class="o">=</span>
+<span class="na">ANGEL_CLIENT_CODE</span><span class="o">=</span>
+<span class="na">ANGEL_PIN</span><span class="o">=</span>
+<span class="na">ANGEL_TOTP_SECRET</span><span class="o">=</span>
+
+<span class="c1"># ── Screener.in (required — fii_stake fallback, breakout scanner, screener app) ──</span>
+<span class="na">SCREENER_USER</span><span class="o">=</span>
+<span class="na">SCREENER_PASS</span><span class="o">=</span>
+
+<span class="c1"># ── data.gov.in OGD (optional — india_macro only) ──</span>
+<span class="na">DATA_GOV_IN_API_KEY</span><span class="o">=</span>
+</code></pre>
+<p><strong>Email is optional.</strong> The current <code>.env</code> contains <strong>no <code>EMAIL_*</code> keys</strong>, so the
+pipeline runs and writes all files but <strong>skips email delivery</strong>. To enable
+email, add the <code>EMAIL_*</code> block from the <a href="#env-example"><code>.env</code> Example</a> above
+(Gmail requires a 16-char App Password, not your account password).</p>
+<p>Quick verification after creating all three:</p>
+<pre><code class="language-bash"><span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import pandas, openpyxl, flask; print(&#39;deps OK&#39;)&quot;</span>
+python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import os,dotenv; dotenv.load_dotenv(); print(&#39;env keys:&#39;, sorted(k for k in os.environ if k.startswith((&#39;ANGEL_&#39;,&#39;SCREENER_&#39;,&#39;EMAIL_&#39;,&#39;DATA_GOV&#39;))))&quot;</span>
+</code></pre>
+<hr />
+<h2 id="what-runs-via-run_allpy--and-what-doesnt">What Runs via run_all.py — and What Doesn't</h2>
+<p>The single most common source of confusion in this repo. <strong>Only 9 scenarios
+(9 of the 33 root <code>.py</code> files) execute inside <code>run_all.py</code>.</strong> Everything else must
+be invoked explicitly — nothing schedules it for you.</p>
+<h3 id="runs-inside-run_allpy-9-scenarios">Runs INSIDE <code>run_all.py</code> (9 scenarios)</h3>
+<p>Invoked as imported functions, not subprocesses. Each is wrapped in try/except,
+so one failure never aborts the pipeline. Their standalone Excel files are
+deleted after capture — only the unified workbook survives. Every one of these
+modules also has its own <code>__main__</code>, so it can be run alone too.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario name (<code>--skip</code>)</th>
+<th>Module</th>
+<th>Contributes to the unified workbook</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>bulk_block</code></td>
+<td><code>BulkBlock.py</code></td>
+<td><code>BulkBlock</code>, <code>Watchlist</code>, <code>Insider Trades</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>sector_index</code></td>
+<td><code>custom_sector_index.py</code></td>
+<td><code>Sector Idx OHLC</code> + chart</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>fii_flows</code></td>
+<td><code>fii_flows.py</code></td>
+<td>chart only</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>fii_sector_flows</code></td>
+<td><code>fii_sector_flows.py</code></td>
+<td>chart only</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>sector_momentum</code></td>
+<td><code>sector_momentum.py</code></td>
+<td>feeds <code>Sector RS Ranking</code> + chart</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>nse_sector_rs</code></td>
+<td><code>nse_ready_sectors.py</code></td>
+<td>feeds <code>Sector RS Ranking</code> + chart</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>rrg</code></td>
+<td><code>rrg_chart.py</code></td>
+<td>chart only</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>sector_breadth</code></td>
+<td><code>sector_breadth.py</code></td>
+<td>chart only (&quot;Breadth&quot; tab, incl. the Valuation sub-tab)</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>stage_analysis</code></td>
+<td><code>stage_analysis.py</code></td>
+<td><code>Stage Sectors</code>, <code>Stage Stocks</code>, <code>Stage Transitions</code>, <code>Stage Narrative</code> + chart</td>
+</tr>
+</tbody>
+</table>
+<p>Which sheets reach the workbook is controlled by <code>EXCLUDED_SHEETS</code> in
+<code>run_all.py</code>; chart-only data is left out of the Excel on purpose.</p>
+<h3 id="runs-indirectly-imported-by-the-scenarios-above-never-scheduled-alone">Runs INDIRECTLY (imported by the scenarios above, never scheduled alone)</h3>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Pulled in by</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>valuation_screen.py</code>, <code>valuation_models.py</code>, <code>valuation_inputs.py</code></td>
+<td><code>sector_breadth.py</code></td>
+<td>Feed the Breadth tab's Valuation sub-tab. <code>valuation_screen.py</code> is also a standalone script and portfolio scenario 10.</td>
+</tr>
+<tr>
+<td><code>exchange_http.py</code></td>
+<td><code>BulkBlock.py</code>, <code>custom_sector_index.py</code>, <code>ipo_listing_gainers.py</code></td>
+<td>Shared NSE/BSE sessions</td>
+</tr>
+<tr>
+<td><code>investor_registry.py</code></td>
+<td><code>BulkBlock.py</code>, <code>fii_stake_tracker.py</code></td>
+<td>Tracked-investor lists</td>
+</tr>
+<tr>
+<td><code>llm_client.py</code>, <code>screener_client.py</code>, <code>tickertape_client.py</code></td>
+<td><code>stage_analysis.py</code>, the scanner, forensic and others</td>
+<td>API / LLM helpers</td>
+</tr>
+</tbody>
+</table>
+<h3 id="does-not-run-via-run_allpy--manual-invocation-only">Does NOT run via <code>run_all.py</code> — manual invocation only</h3>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Why it is separate</th>
+<th>Cadence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fii_stake_tracker.py</code></td>
+<td>FII holdings are disclosed quarterly. <strong>Not called by <code>BulkBlock.py</code> or <code>run_all.py</code>.</strong> Its history file feeds <code>sector_rotation.py</code></td>
+<td>Quarterly (3–4 weeks after a quarter-end)</td>
+</tr>
+<tr>
+<td><code>sector_rotation.py</code></td>
+<td>Own model, own <code>Output/sector_rotation.{html,xlsx}</code></td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><code>breakout_scanner_angel.py</code></td>
+<td>Heavy, long-running; its own pipeline</td>
+<td>Weekly</td>
+</tr>
+<tr>
+<td><code>breakout_validation.py</code></td>
+<td>Walk-forward test of the scanner (uses <code>breakout_labels.py</code>)</td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><code>ipo_listing_gainers.py</code></td>
+<td>Needs you to supply anchor filings</td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><code>fno_max_oi.py</code></td>
+<td>Expiry-cycle specific</td>
+<td>Weekly/monthly</td>
+</tr>
+<tr>
+<td><code>india_macro.py</code></td>
+<td>Monthly data cadence, not daily</td>
+<td>Monthly</td>
+</tr>
+<tr>
+<td><code>forensic_accounting.py</code></td>
+<td>Single-stock, argument-driven</td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><code>valuation_screen.py</code></td>
+<td>Holdings-wide valuation sheet</td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><code>backfill_history.py</code>, <code>cache_cleanup.py</code></td>
+<td>One-off OHLCV cache maintenance</td>
+<td>As needed</td>
+</tr>
+<tr>
+<td><code>portfolio/portfolio_run_all.py</code></td>
+<td>Separate 10-scenario orchestrator</td>
+<td>On demand</td>
+</tr>
+<tr>
+<td><code>tradingcharts/</code>, <code>screener/</code></td>
+<td>Long-lived web servers</td>
+<td>Always-on / on demand</td>
+</tr>
+</tbody>
+</table>
+<h3 id="library-modules-never-run-directly">Library modules (never run directly)</h3>
+<p><code>data_provider.py</code>, <code>angel_client.py</code>, <code>ohlcv_cache.py</code>, <code>email_sender.py</code>,
+<code>exchange_http.py</code>, <code>investor_registry.py</code>, <code>llm_client.py</code>, <code>tickertape_client.py</code>,
+<code>breakout_labels.py</code>, <code>valuation_models.py</code>, <code>valuation_inputs.py</code>,
+<code>portfolio/holdings_loader.py</code>, <code>portfolio/_prices.py</code>. Importing them is the
+only intended use (some, such as <code>screener_client.py</code>, have a small <code>__main__</code> for self-tests).</p>
+<blockquote>
+<p><strong><code>india_macro</code> naming trap:</strong> older comments call it &quot;Scenario 8&quot;. It is
+<strong>not</strong> in <code>run_all.py</code> and never has been — scenario 8 is <code>sector_breadth</code>.
+Run <code>india_macro.py</code> yourself.</p>
+</blockquote>
+<hr />
+<h2 id="run_allpy--main-orchestrator">run_all.py — Main Orchestrator</h2>
+<p>The command-centre script that runs all market analysis scenarios in sequence.</p>
+<h3 id="usage">Usage</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>run_all.py<span class="w">                           </span><span class="c1"># run all 9 scenarios + send email</span>
+python3<span class="w"> </span>run_all.py<span class="w"> </span>--no-email<span class="w">                </span><span class="c1"># run all, skip email</span>
+python3<span class="w"> </span>run_all.py<span class="w"> </span>--skip<span class="w"> </span>bulk_block<span class="w"> </span>rrg<span class="w">     </span><span class="c1"># skip specific scenarios</span>
+</code></pre>
+<h3 id="cli-options">CLI Options</h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--no-email</code></td>
+<td>Run analysis but do not send email</td>
+</tr>
+<tr>
+<td><code>--skip &lt;names&gt;</code></td>
+<td>Skip listed scenarios (space-separated)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="available-scenario-names-for---skip">Available Scenario Names (for <code>--skip</code>)</h3>
+<p><code>bulk_block</code>, <code>sector_index</code>, <code>fii_flows</code>, <code>fii_sector_flows</code>, <code>sector_momentum</code>, <code>nse_sector_rs</code>, <code>rrg</code>, <code>sector_breadth</code>, <code>stage_analysis</code></p>
+<h3 id="execution-order">Execution Order</h3>
+<p>Scenarios are listed below in <strong>output order</strong> (<code>ALL_SCENARIOS</code>: workbook sheet
+order and chart tab order). They are <em>executed</em> in <code>EXECUTION_ORDER</code> (widest
+download window first, as a cache optimisation), which never changes the output.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Module</th>
+<th>What It Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>bulk_block</code></td>
+<td><code>BulkBlock.py</code></td>
+<td>NSE+BSE bulk/block deals (superstar-client and stock-watchlist filters) + insider trades</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>sector_index</code></td>
+<td><code>custom_sector_index.py</code></td>
+<td>Custom equal-weighted sector indices (chart + <code>Sector Idx OHLC</code>)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>fii_flows</code></td>
+<td><code>fii_flows.py</code></td>
+<td>Daily FII equity cash flows (chart only)</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>fii_sector_flows</code></td>
+<td><code>fii_sector_flows.py</code></td>
+<td>Fortnightly FII sector-wise flows (chart only)</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>sector_momentum</code></td>
+<td><code>sector_momentum.py</code></td>
+<td>Comparative RS on custom baskets (chart; ranking merged into <code>Sector RS Ranking</code>)</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>nse_sector_rs</code></td>
+<td><code>nse_ready_sectors.py</code></td>
+<td>Comparative RS on official NSE sector indices (chart; ranking merged into <code>Sector RS Ranking</code>)</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>rrg</code></td>
+<td><code>rrg_chart.py</code></td>
+<td>Relative Rotation Graph (chart only)</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>sector_breadth</code></td>
+<td><code>sector_breadth.py</code></td>
+<td>Sector breadth + Valuation sub-tab (chart only; the Comparative RS table is injected after all scenarios finish)</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>stage_analysis</code></td>
+<td><code>stage_analysis.py</code></td>
+<td>Weinstein stage analysis (<code>Stage Sectors/Stocks/Transitions/Narrative</code> + chart)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="output">Output</h3>
+<ul>
+<li><strong><code>market_analysis_report.xlsx</code></strong> — the unified workbook, written to the project
+root. Chart-only data is excluded (see <code>EXCLUDED_SHEETS</code> in <code>run_all.py</code>), so
+it is small: the latest run had 9 sheets — <code>BulkBlock</code>, <code>Watchlist</code>,
+<code>Sector RS Ranking</code>, <code>Insider Trades</code>, <code>Sector Idx OHLC</code>, <code>Stage Sectors</code>,
+<code>Stage Stocks</code>, <code>Stage Transitions</code>, <code>Stage Narrative</code>.
+<ul>
+<li><code>Sector RS Ranking</code> merges the custom-sector and NSE-official rankings (a
+<code>Source</code> column tells them apart). Each carries RS vs Nifty 500 for the last
+5 weekly snapshots plus <code>RS Change 4w</code>, which is the sort key.</li>
+</ul>
+</li>
+<li>8 interactive HTML charts (<code>custom_sector_index</code>, <code>fii_flows</code>,
+<code>fii_sector_flows</code>, <code>sector_momentum</code>, <code>nse_sector_rs</code>, <code>rrg</code>, <code>sector_breadth</code>,
+<code>stage_analysis</code>) are built per scenario, embedded into <code>market_charts.html</code>,
+and the individual files are then <strong>deleted</strong>.</li>
+<li><code>market_charts.html</code> — combined tabbed HTML embedding all 8 charts in iframes</li>
+<li>Email with the workbook + <code>market_charts.html</code> attached (unless <code>--no-email</code>)</li>
+</ul>
+<blockquote>
+<p><strong><code>BULK_BLOCK_Deals_&lt;timestamp&gt;.xlsx</code> is NOT produced by <code>run_all.py</code>.</strong> That
+file comes from running <code>BulkBlock.py</code> <strong>standalone</strong>. Inside the pipeline a
+<code>_CapturingScraper</code> subclass suppresses it and folds the data into
+<code>market_analysis_report.xlsx</code> instead. Every sub-module's standalone Excel is
+deleted after capture, so the unified workbook is the only one left on disk.</p>
+</blockquote>
+<h3 id="notes">Notes</h3>
+<ul>
+<li><code>breakout_scanner_angel.py</code> is <strong>not</strong> part of run_all.py — run independently.</li>
+<li><code>india_macro.py</code>, <code>sector_rotation.py</code> and <code>fii_stake_tracker.py</code> also run independently.</li>
+<li><code>forensic_accounting.py</code> is always standalone.</li>
+<li>Each scenario is wrapped in try/except — a single failure does not abort the pipeline.</li>
+</ul>
+<hr />
+<h2 id="standalone-analysis-scripts">Standalone Analysis Scripts</h2>
+<h3 id="bulkblockpy--bulk--block-deal-scraper">BulkBlock.py — Bulk &amp; Block Deal Scraper</h3>
+<p><strong>Purpose:</strong> Scrapes NSE and BSE for bulk and block deals, filters them by known superstar/HNI investor names and by a stock watchlist, and adds an <code>insider_trades</code> sheet. Two modes: <strong>daily</strong> (latest session; this is what <code>run_all.py</code> drives) and <strong>range</strong> (any historical window).</p>
+<p><strong>Workflow (daily):</strong></p>
+<ol>
+<li>Fetch NSE bulk + block deals (single-day snapshot endpoint) and BSE bulk + block deals</li>
+<li>Normalise both feeds onto one schema per exchange</li>
+<li>Filter the same four feeds two ways: by the superstar client names in <code>investor_registry.py</code> (who traded?) and by the hardcoded <code>STOCK_WATCHLIST</code> (what was traded?)</li>
+<li>Add an <code>insider_trades</code> sheet: NSE insider (PIT Form C) and SAST Reg 29 filings of the last 30 days for tracked HNIs and owned companies, tagged <code>HNI</code> / <code>OWNED</code> / <code>HNI+OWNED</code> (see the INSIDER TRADES section in the <code>BulkBlock.py</code> docstring)</li>
+<li>Save the Excel workbook, build an HTML email preview and send it (not under <code>run_all.py</code>)</li>
+</ol>
+<blockquote>
+<p><code>fii_stake_tracker.py</code> is <strong>not</strong> called from here — it is a separate quarterly script.</p>
+</blockquote>
+<p><strong>Output:</strong></p>
+<ul>
+<li>Daily: <code>BULK_BLOCK_Deals_&lt;timestamp&gt;.xlsx</code> — 9 sheets: <code>nse_bulk</code>, <code>nse_block</code>, <code>bse_bulk</code>, <code>bse_block</code> (investor filter), <code>watchlist_nse_bulk</code>, <code>watchlist_nse_block</code>, <code>watchlist_bse_bulk</code>, <code>watchlist_bse_block</code> (scrip filter), <code>insider_trades</code></li>
+<li>Range: <code>BULK_BLOCK_Range_&lt;from&gt;_&lt;to&gt;.xlsx</code> — same 9 sheets, no email</li>
+</ul>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Daily mode: scrape and report without writing the Excel file or emailing</td>
+</tr>
+<tr>
+<td><code>--from DD-MM-YYYY</code> / <code>--to DD-MM-YYYY</code></td>
+<td>Range mode; both ends inclusive</td>
+</tr>
+<tr>
+<td><code>--out PATH</code></td>
+<td>Range mode: output filename</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>BulkBlock.py<span class="w">                                      </span><span class="c1"># daily, Excel + email</span>
+python3<span class="w"> </span>BulkBlock.py<span class="w"> </span>--dry-run<span class="w">                            </span><span class="c1"># scrape only, no file written</span>
+python3<span class="w"> </span>BulkBlock.py<span class="w"> </span>--from<span class="w"> </span><span class="m">01</span>-06-2026<span class="w"> </span>--to<span class="w"> </span><span class="m">11</span>-09-2026<span class="w">    </span><span class="c1"># range dump</span>
+</code></pre>
+<hr />
+<h3 id="breakout_scanner_angelpy--pre-breakout-screener">breakout_scanner_angel.py — Pre-Breakout Screener</h3>
+<p><strong>Purpose:</strong> Scanner that identifies stocks approaching fractal pivot resistance with volume compression (VCP/W-pattern/cup-handle), scored by Mansfield Relative Strength vs Nifty 500.</p>
+<p><strong>Universe:</strong> Screener.in — a saved Screener.in query URL (configurable via <code>--screener-url</code>).</p>
+<p><strong>Key Features:</strong></p>
+<ul>
+<li>Fractal pivot resistance detection (5-bar pivots)</li>
+<li>Pattern recognition: VCP (Volatility Contraction Pattern), W-Pattern, Cup-and-Handle</li>
+<li>Mansfield Relative Strength scoring vs Nifty 500 (^CRSLDX)</li>
+<li>Hard gates: Stage 2 trend, not extended from entry, recent R-test, base width, RS rising over 50 days</li>
+</ul>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--max</code></td>
+<td><code>0</code> (no cap)</td>
+<td>Max symbols in the universe</td>
+</tr>
+<tr>
+<td><code>--min-score</code></td>
+<td><code>50</code> (<code>WATCHLIST_MIN_SCORE</code>)</td>
+<td>Minimum breakout score to include</td>
+</tr>
+<tr>
+<td><code>--lookback</code></td>
+<td><code>252</code> (<code>LOOKBACK_DAYS</code>)</td>
+<td>Trading days of history considered (~1 year)</td>
+</tr>
+<tr>
+<td><code>--high-conviction</code></td>
+<td>off</td>
+<td>Only show high-conviction setups</td>
+</tr>
+<tr>
+<td><code>--screener-url</code></td>
+<td>built-in</td>
+<td>Custom Screener.in query URL</td>
+</tr>
+<tr>
+<td><code>--symbols-csv</code></td>
+<td><code>&quot;&quot;</code></td>
+<td>CSV file with symbols to scan (bypasses the screener universe)</td>
+</tr>
+<tr>
+<td><code>--out-tag</code></td>
+<td><code>&quot;&quot;</code></td>
+<td>Custom suffix for output files</td>
+</tr>
+<tr>
+<td><code>--minervini-universe</code></td>
+<td><code>cache</code></td>
+<td>Universe for Sheet 4: <code>cache</code> (full NSE+BSE cache + index constituents) or <code>screener</code> (reuse the screener list)</td>
+</tr>
+<tr>
+<td><code>--skip-minervini</code></td>
+<td>off</td>
+<td>Skip Sheet 4 entirely — keeps the run fast</td>
+</tr>
+<tr>
+<td><code>--no-strict</code></td>
+<td>off</td>
+<td>Disable hard gate filtering</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong></p>
+<ul>
+<li><code>breakout_watchlist.xlsx</code> (4 sheets: Screener Data, Screener Breakouts, Energy Expansion, MinerviniTrend)</li>
+<li>TradingView watchlist file: <code>tv_breakouts_combined.txt</code></li>
+</ul>
+<p><strong>Sheet 4 — MinerviniTrend (Trend Template):</strong> an independent screen run over a
+<strong>wide NSE+BSE universe</strong>, completely decoupled from the screener list. A stock
+is listed only if it passes <strong>all eight</strong> criteria:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Price above the 150-day MA</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Price above the 200-day MA</td>
+</tr>
+<tr>
+<td>3</td>
+<td>150-day MA above the 200-day MA</td>
+</tr>
+<tr>
+<td>4</td>
+<td>200-day MA higher than it was ~1 month (21 sessions) ago</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Price above the 50-day MA</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Price ≥ 25% above the 52-week low</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Price within 25% of the 52-week high</td>
+</tr>
+<tr>
+<td>8</td>
+<td>RS rating ≥ 70</td>
+</tr>
+</tbody>
+</table>
+<p><em>Universe</em> (<code>--minervini-universe cache</code>, the default) is the union of every
+ticker in the on-disk <code>.ohlcv_cache</code> (recovered from the cache filename and
+verified against its embedded sha1) and every constituent in
+<code>index_constituents.json</code> — ~3,400 names (~2,820 NSE + ~575 BSE). Bare symbols
+are normalised to <code>.NS</code>; <code>^</code> index series are dropped. Bars are refreshed
+incrementally through <code>ohlcv_cache</code>, so only missing tail bars hit the API.</p>
+<p>Names whose newest bar lags the universe's latest session by more than
+<code>MINERVINI_MAX_STALE_DAYS</code> (7) are dropped — the cache retains delisted and
+suspended scrips whose MAs and 52-week range would otherwise be frozen at a
+stale date. Names with under a year of history are skipped outright.</p>
+<p><strong>Liquidity floor.</strong> The Trend Template says nothing about tradability, so a
+sub-rupee scrip with a rising 200-DMA would otherwise qualify as a &quot;buy
+candidate&quot; you could never fill. Names are dropped unless they close at
+≥ <code>MINERVINI_MIN_PRICE</code> (₹10) <strong>and</strong> their median <code>MINERVINI_TURNOVER_DAYS</code>
+(20) day traded value is ≥ <code>MINERVINI_MIN_TURNOVER</code> (₹1 crore). This filter runs
+<em>before</em> the RS percentile is computed, so erratic illiquid movers cannot
+distort the ranking of the tradable names.</p>
+<p>The <code>ideal</code> column flags names that also clear the stricter preferences
+(RS ≥ 80, ≥ 100% above the 52-week low, within 15% of the 52-week high).
+<code>ma200_rising_days</code> reports the 200-DMA's consecutive up-day streak.</p>
+<blockquote>
+<p><strong>Note:</strong> <code>nse_ready_sectors.py</code> is <strong>not</strong> a universe source. It holds Nifty
+<em>sector index</em> closes only and carries no stock-level constituents, so it has
+no stocks to contribute to this screen.</p>
+</blockquote>
+<p>Two caveats worth knowing:</p>
+<ul>
+<li><strong>RS rating is a percentile across the scanned universe.</strong> It is the IBD
+weighting <code>2·(P/P₆₃) + P/P₁₂₆ + P/P₁₈₉ + P/P₂₅₂</code> ranked onto a 1–99 scale. With
+the default wide universe this is a genuine broad-market ranking; with
+<code>--minervini-universe screener</code> it is ranked against a pre-filtered strong
+list and is far less meaningful.</li>
+<li>A full run refreshes ~3,400 tickers against a 3 req/sec API cap, so expect
+roughly 20+ minutes. Use <code>--skip-minervini</code> for a fast breakout-only run.</li>
+</ul>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>breakout_scanner_angel.py
+python3<span class="w"> </span>breakout_scanner_angel.py<span class="w"> </span>--high-conviction<span class="w"> </span>--min-score<span class="w"> </span><span class="m">60</span>
+python3<span class="w"> </span>breakout_scanner_angel.py<span class="w"> </span>--max<span class="w"> </span><span class="m">300</span><span class="w"> </span>--lookback<span class="w"> </span><span class="m">252</span>
+python3<span class="w"> </span>breakout_scanner_angel.py<span class="w"> </span>--symbols-csv<span class="w"> </span>my_list.csv<span class="w"> </span>--no-strict
+</code></pre>
+<hr />
+<h3 id="custom_sector_indexpy--equal-weighted-sector-indices">custom_sector_index.py — Equal-Weighted Sector Indices</h3>
+<p><strong>Purpose:</strong> Builds custom equal-weighted sector indices from a JSON constituents file, fetches 1 year of prices, normalises to base 1000, and produces a time-series chart.</p>
+<p><strong>Input:</strong> <code>index_constituents.json</code> — Defines sector names and their constituent symbols.</p>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-c</code></td>
+<td><code>index_constituents.json</code></td>
+<td>Path to constituents file</td>
+</tr>
+<tr>
+<td><code>-o</code></td>
+<td>—</td>
+<td>Output file prefix</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong> <code>custom_sector_index_chart.html</code> (interactive Plotly chart) + <code>.xlsx</code> workbook</p>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>custom_sector_index.py
+python3<span class="w"> </span>custom_sector_index.py<span class="w"> </span>-c<span class="w"> </span>my_sectors.json<span class="w"> </span>-o<span class="w"> </span>custom
+</code></pre>
+<hr />
+<h3 id="fii_flowspy--fii-daily-cash-flows">fii_flows.py — FII Daily Cash Flows</h3>
+<p><strong>Purpose:</strong> Fetches daily FII/FPI equity cash flow data from NSDL and NSE, caches historically, and produces a 3-panel time-series chart (gross buy, gross sell, net).</p>
+<p><strong>Data Sources:</strong> NSDL FPI daily data + NSE FII activity</p>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--refresh</code></td>
+<td>Force re-fetch (ignore cache)</td>
+</tr>
+<tr>
+<td><code>-o</code></td>
+<td>Output file prefix</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong> <code>fii_flows_chart.html</code> (3-panel Plotly chart) + <code>.xlsx</code></p>
+<p><strong>Cache:</strong> <code>fii_equity_cache.csv</code> (append-only, deduped by date)</p>
+<hr />
+<h3 id="fii_sector_flowspy--fii-sector-wise-fortnightly-flows">fii_sector_flows.py — FII Sector-Wise Fortnightly Flows</h3>
+<p><strong>Purpose:</strong> Fetches fortnightly sector-wise FII/FPI allocation data from NSDL and produces a horizontal bar chart showing net flows per sector.</p>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o</code></td>
+<td>Output file prefix</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong> <code>fii_sector_flows_chart.html</code> + <code>.xlsx</code></p>
+<hr />
+<h3 id="sector_momentumpy--sector-comparative-rs-rankings">sector_momentum.py — Sector Comparative RS Rankings</h3>
+<p><strong>Purpose:</strong> Computes comparative Relative Strength for each custom sector index vs Nifty 50 (NIFTYBEES proxy). Ranks sectors by momentum and produces a multi-line RS time-series chart.</p>
+<blockquote>
+<p><strong>Not Mansfield RS.</strong> Both series are rebased to 100 on the first bar of the loaded window, so RS is cumulative out/under-performance <em>since that date</em> and every level shifts if the window moves. Use it to rank sectors against each other over a chosen window. For a window-independent, zero-anchored entry gate (<code>ratio / 52-week SMA of ratio − 1</code>) use <code>stage_analysis.mansfield_rs</code>.</p>
+</blockquote>
+<p><strong>Benchmark:</strong> Nifty 50 (correct for sector-level comparison)</p>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o</code></td>
+<td>Output file prefix</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong> <code>sector_momentum_chart.html</code> + <code>.xlsx</code> with RS Ranking sheet (appended to BulkBlock Excel by run_all.py)</p>
+<hr />
+<h3 id="rrg_chartpy--relative-rotation-graph">rrg_chart.py — Relative Rotation Graph</h3>
+<p><strong>Purpose:</strong> Multi-timeframe RRG plotting 36 custom sectors across 8 timeframes (3d, 7d, 2w, 12d, 3w, weekly, monthly, quarterly) against Nifty 50.</p>
+<p><strong>Benchmark:</strong> Nifty 50</p>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o</code></td>
+<td>Output file prefix</td>
+</tr>
+</tbody>
+</table>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o</code>, <code>--output</code></td>
+<td>Output file prefix (default <code>rrg_chart</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong> <code>rrg_chart.html</code> (interactive scatter plot with rotation tails) + <code>rrg_chart.xlsx</code> (8 timeframe sheets)</p>
+<blockquote>
+<p>The chart is built as <code>prefix + &quot;.html&quot;</code>, so the default is <code>rrg_chart.html</code>.
+A stale <code>rrg_chart_chart.html</code> in <code>Output/</code> is from an older prefix.</p>
+</blockquote>
+<hr />
+<h3 id="sector_breadthpy--sector-breadth--valuation-scenario-8">sector_breadth.py — Sector Breadth &amp; Valuation (scenario 8)</h3>
+<p><strong>Purpose:</strong> Sector-level market breadth for the NIFTY 500 grouped by NSE Industry, as the &quot;Breadth&quot; tab of <code>market_charts.html</code> (six sub-tabs; the last is Valuation: sector P/E charts, the &quot;All sectors — detail&quot; table and the Comparative RS table). Chart-only; emits no Excel sheets. Runs inside <code>run_all.py</code>; the Comparative RS table is injected after all scenarios finish because it needs the merged <code>Sector RS Ranking</code>.</p>
+<hr />
+<h3 id="stage_analysispy--weinstein-stage-analysis-scenario-9">stage_analysis.py — Weinstein Stage Analysis (scenario 9)</h3>
+<p><strong>Purpose:</strong> Weinstein 30-week stage analysis of the NIFTY 500 and its NSE Industry composites, plus the window-independent Mansfield RS. Produces <code>Stage Sectors</code>, <code>Stage Stocks</code>, <code>Stage Transitions</code> and <code>Stage Narrative</code> sheets and the &quot;Stage Analysis&quot; chart tab. Runs inside <code>run_all.py</code>.</p>
+<pre><code class="language-bash">python3<span class="w"> </span>stage_analysis.py<span class="w">                 </span><span class="c1"># build xlsx + html</span>
+python3<span class="w"> </span>stage_analysis.py<span class="w"> </span>-o<span class="w"> </span>my_report<span class="w">    </span><span class="c1"># custom output prefix</span>
+python3<span class="w"> </span>stage_analysis.py<span class="w"> </span>--lookback<span class="w"> </span>N<span class="w"> </span>--no-llm
+</code></pre>
+<hr />
+<h3 id="ipo_listing_gainerspy--ipo-50-gainers--full-anchor-lists">ipo_listing_gainers.py — IPO ≥50% Gainers + Full Anchor Lists</h3>
+<p><strong>Purpose:</strong> Screens every IPO listed since a chosen date (default 2025-01-01)
+for a ≥50% gain, then extracts the <strong>complete</strong> anchor-investor list for each
+winner from its official &quot;Allocation to Anchor Investors&quot; filing — and ranks the
+investors that recur across deals. The recurrence ranking is the real output.</p>
+<p><strong>Two return measures</strong> (either one qualifies, both on CLOSE not intraday high):</p>
+<ol>
+<li>Listing-day return vs issue price</li>
+<li>Peak CLOSE within 30 days of listing vs issue price</li>
+</ol>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--start</code></td>
+<td><code>2025-01-01</code></td>
+<td>Listing window start</td>
+</tr>
+<tr>
+<td><code>--end</code></td>
+<td>today</td>
+<td>Listing window end</td>
+</tr>
+<tr>
+<td><code>--threshold</code></td>
+<td><code>50.0</code></td>
+<td>Minimum qualifying gain %</td>
+</tr>
+<tr>
+<td><code>--window-days</code></td>
+<td><code>30</code></td>
+<td>Peak lookback after listing</td>
+</tr>
+<tr>
+<td><code>--workers</code></td>
+<td><code>5</code></td>
+<td>Price-fetch threads</td>
+</tr>
+<tr>
+<td><code>--limit</code></td>
+<td><code>0</code> (all)</td>
+<td>Debug: first N IPOs only</td>
+</tr>
+<tr>
+<td><code>--bse-recent</code></td>
+<td>off</td>
+<td>Add BSE live-window supplement</td>
+</tr>
+<tr>
+<td><code>--anchor-dir</code></td>
+<td><code>./anchor_pdfs</code></td>
+<td>Folder of anchor filings</td>
+</tr>
+<tr>
+<td><code>--freq-words</code></td>
+<td><code>2</code></td>
+<td>Words used to key investor names</td>
+</tr>
+<tr>
+<td><code>--no-ocr</code></td>
+<td>off</td>
+<td>Skip OCR; text-layer PDFs only</td>
+</tr>
+<tr>
+<td><code>--out</code></td>
+<td><code>./ipo_listing_gainers.csv</code></td>
+<td>CSV path</td>
+</tr>
+<tr>
+<td><code>--xlsx</code></td>
+<td><code>./ipo_listing_gainers.xlsx</code></td>
+<td>Excel path</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output (project root):</strong></p>
+<ul>
+<li><code>ipo_listing_gainers.csv</code> — gainers table</li>
+<li><code>ipo_listing_gainers.xlsx</code> — 3 sheets: <code>Gainers</code>, <code>Anchor Investors</code> (wide,
+one column per symbol), <code>Investor Frequency</code> (recurrence ranking)</li>
+<li><code>data/ipo/*.json</code> — append-only NSE/BSE feed ledgers</li>
+</ul>
+<p><strong>Anchor extraction:</strong> digital PDFs via pdfplumber; scanned PDFs/images via
+pdftoppm + tesseract across 4 render passes. Each pass is reconciled against the
+filing's own stated share total — if none reconciles, the list is <strong>rejected</strong>
+rather than returned partial.</p>
+<p><strong>Resilience:</strong> both exchange feeds are folded into append-only ledgers under
+<code>data/ipo/</code>, and the ledger (not the live payload) drives the screen. If NSE
+blocks the API, historical IPOs and their issue prices still work.</p>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>ipo_listing_gainers.py<span class="w">                     </span><span class="c1"># 2025-01-01..today, &gt;=50%</span>
+python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--threshold<span class="w"> </span><span class="m">100</span><span class="w">     </span><span class="c1"># only &gt;=100% movers</span>
+python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--window-days<span class="w"> </span><span class="m">60</span><span class="w">    </span><span class="c1"># wider peak lookback</span>
+python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--bse-recent<span class="w">        </span><span class="c1"># add BSE live supplement</span>
+python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span><span class="w">          </span><span class="c1"># quick smoke test</span>
+</code></pre>
+<blockquote>
+<p><strong>Close the workbook first.</strong> If <code>ipo_listing_gainers.xlsx</code> is open in Excel
+the write is clobbered; a stale <code>~$ipo_listing_gainers.xlsx</code> is the tell.
+Sheet 2 is merged, never overwritten, so hand-added columns survive re-runs.</p>
+</blockquote>
+<p><strong>Requires for scanned filings:</strong> <code>brew install tesseract poppler</code></p>
+<p><strong>Note:</strong> Not part of <code>run_all.py</code> — always run independently.</p>
+<hr />
+<h3 id="fii_stake_trackerpy--fii-new-entry--increasing-stakes">fii_stake_tracker.py — FII New Entry &amp; Increasing Stakes</h3>
+<p><strong>Purpose:</strong> Identifies stocks across all Indian bourses where FII/FPI have newly entered or increased stake quarter-on-quarter.</p>
+<p><strong>Data Sources:</strong></p>
+<ul>
+<li><strong>Primary:</strong> Tickertape Screener API (covers ~3,400 stocks, all segments)</li>
+<li><strong>Fallback:</strong> Screener.in saved screen (requires login credentials)</li>
+</ul>
+<p><strong>Classification Categories:</strong></p>
+<ul>
+<li><code>New Entry</code> — FII stake was ~0 last quarter</li>
+<li><code>Multi-Quarter Increasing</code> — FII increasing for 2+ consecutive quarters</li>
+<li><code>Increased Stake</code> — Single-quarter increase</li>
+</ul>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o</code>, <code>--output</code></td>
+<td>Output prefix (default <code>fii_stake_tracker</code>)</td>
+</tr>
+<tr>
+<td><code>--no-llm</code></td>
+<td>Skip the LLM conviction shortlist</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong> <code>fii_stake_tracker.xlsx</code> (FII stake sheets, HNI holdings, LLM shortlist) and <code>.cache/fii_stake_history.csv</code> (streak history, also read by <code>sector_rotation.py</code>)</p>
+<p><strong>Sector columns:</strong> every stock sheet (including <code>HNIs</code> and <code>LLM Shortlist</code>) carries two separate columns right after <code>Ticker</code>: <code>Tickertape Sector</code> (Tickertape's broad groups, looked up by ticker from the full Tickertape universe, so every listing is covered) and <code>NSE Industry</code> (NSE's official Industry from the Nifty Total Market 750 + Nifty 500 lists, the same labels as the Breadth/Stage tabs). <code>NSE Industry</code> is blank for stocks outside those ~750; it is never guessed. BSE numeric scrip codes (how Screener.in links BSE-only stocks) are translated through BSE's scrip master first. Lookups are cached 7 days in <code>.cache/</code>.</p>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>fii_stake_tracker.py<span class="w">                  </span><span class="c1"># default output</span>
+python3<span class="w"> </span>fii_stake_tracker.py<span class="w"> </span>-o<span class="w"> </span>my_report<span class="w">     </span><span class="c1"># custom output prefix</span>
+python3<span class="w"> </span>fii_stake_tracker.py<span class="w"> </span>--no-llm
+</code></pre>
+<p><strong>Note:</strong> Standalone, <strong>not</strong> part of <code>run_all.py</code> and not called by <code>BulkBlock.py</code>. FII holdings are disclosed quarterly, so run it once per quarter, 3–4 weeks after a quarter-end (a full run took about 4.5 minutes). Needs <code>SCREENER_USER</code> / <code>SCREENER_PASS</code> for the HNI sheet.</p>
+<hr />
+<h3 id="fno_max_oipy--fo-max-open-interest-scanner">fno_max_oi.py — F&amp;O Max Open Interest Scanner</h3>
+<p><strong>Purpose:</strong> Scans all F&amp;O contracts to find the strike prices with maximum open interest (call + put), identifying key support/resistance levels implied by the options market.</p>
+<p><strong>Data Sources:</strong></p>
+<ul>
+<li><strong>Primary:</strong> Angel One live OI data (SmartAPI)</li>
+<li><strong>Fallback:</strong> NSE BhavCopy (end-of-day)</li>
+</ul>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--expiry</code></td>
+<td><code>weekly</code></td>
+<td><code>weekly</code> or <code>monthly</code> expiry contracts</td>
+</tr>
+<tr>
+<td><code>--live</code></td>
+<td>off</td>
+<td>Force Angel One live mode (skip BhavCopy)</td>
+</tr>
+<tr>
+<td><code>--new</code></td>
+<td>off</td>
+<td>Create a new Excel file (default: <strong>append</strong> to existing)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong> <code>fno_&lt;month&gt;.xlsx</code> — e.g. <code>fno_aug.xlsx</code> (sheets: Equity F&amp;O, Index F&amp;O)</p>
+<blockquote>
+<p><strong>Naming is month-based, not <code>fno_max_oi.xlsx</code>.</strong> By default the script
+<strong>appends</strong> to the most recent existing <code>fno_*.xlsx</code> in the project root.
+<code>--new</code> forces a fresh file named after the current month
+(<code>date.today().strftime(&quot;%b&quot;).lower()</code>).</p>
+</blockquote>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>fno_max_oi.py<span class="w">                    </span><span class="c1"># weekly expiry, auto source, append</span>
+python3<span class="w"> </span>fno_max_oi.py<span class="w"> </span>--expiry<span class="w"> </span>monthly<span class="w">   </span><span class="c1"># monthly expiry contracts</span>
+python3<span class="w"> </span>fno_max_oi.py<span class="w"> </span>--live<span class="w">             </span><span class="c1"># force live Angel OI, skip BhavCopy</span>
+python3<span class="w"> </span>fno_max_oi.py<span class="w"> </span>--new<span class="w">              </span><span class="c1"># start a fresh workbook</span>
+</code></pre>
+<hr />
+<h3 id="india_macropy--india-macro-dashboard-28-indicators">india_macro.py — India Macro Dashboard (28 Indicators)</h3>
+<p><strong>Purpose:</strong> End-to-end macro/fiscal/financial-markets dashboard tracking 28 monthly indicators across 6 categories. Fetches from 10+ government/regulator sources, computes MoM and YoY growth rates, and produces an interactive HTML dashboard.</p>
+<p><strong>Indicators (28 total, 6 categories):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Indicators</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Industrial (5)</td>
+<td>Cement Production, Steel Production, Electricity Generation, Steel Dispatches, Fertilizer Dispatches</td>
+</tr>
+<tr>
+<td>External Sector (3)</td>
+<td>Forex Reserves Total, Forex FCA, Forex Gold</td>
+</tr>
+<tr>
+<td>Energy (6)</td>
+<td>Petroleum Consumption, Crude Oil Production, LPG Connections, PNG Connections, Renewable Capacity, State Power Generation</td>
+</tr>
+<tr>
+<td>Banking (2)</td>
+<td>SCB Total Credit, SCB Total Deposits</td>
+</tr>
+<tr>
+<td>Capital Markets (12)</td>
+<td>FPI Equity/Debt, MF AUM (Total/Equity/Debt/Hybrid), SIP Inflow, Folios (Equity/Debt/Hybrid), NSDL/CDSL Demat Accounts</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Data Fetchers (12 direct):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Indicators Updated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RBI WSS (DBIE Excel)</td>
+<td>forex_reserves, forex_fca, forex_gold, bank_credit, bank_deposit</td>
+</tr>
+<tr>
+<td>AMFI Monthly Report</td>
+<td>MF AUM (4), SIP inflow, Folios (3)</td>
+</tr>
+<tr>
+<td>CEA Executive Summary PDF</td>
+<td>electricity_generation</td>
+</tr>
+<tr>
+<td>PPAC Oil &amp; Gas PDF</td>
+<td>petroleum_consumption, crude_oil_production</td>
+</tr>
+<tr>
+<td>NSDL FPI Monthly</td>
+<td>fpi_equity, fpi_debt</td>
+</tr>
+<tr>
+<td>Ministry of Steel PDF</td>
+<td>steel_production, steel_dispatch</td>
+</tr>
+<tr>
+<td>Dept of Fertilizers PDF</td>
+<td>fertilizer_dispatch</td>
+</tr>
+<tr>
+<td>NSDL Demat HTML</td>
+<td>depository_demat_nsdl</td>
+</tr>
+<tr>
+<td>CDSL Periodic PDF</td>
+<td>depository_demat_cdsl</td>
+</tr>
+<tr>
+<td>PPAC LPG XLSX</td>
+<td>lpg_connections</td>
+</tr>
+<tr>
+<td>PPAC PNG XLSX</td>
+<td>png_connections</td>
+</tr>
+<tr>
+<td>OEA Core-8 XLSX</td>
+<td>cement_production</td>
+</tr>
+</tbody>
+</table>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(no args)</td>
+<td>Build dashboard from current CSVs (no fetch)</td>
+</tr>
+<tr>
+<td><code>--list</code></td>
+<td>List all indicators and their populated/pending status</td>
+</tr>
+<tr>
+<td><code>--add &lt;id&gt; &lt;period&gt; &lt;value&gt;</code></td>
+<td>Manually add a data point</td>
+</tr>
+<tr>
+<td><code>--print &lt;id&gt;</code></td>
+<td>Print one indicator's data table with growth rates</td>
+</tr>
+<tr>
+<td><code>--fetch-direct</code></td>
+<td>Run all 12 direct fetchers then rebuild dashboard</td>
+</tr>
+<tr>
+<td><code>--fetch-browser</code></td>
+<td>Run browser-based fetchers</td>
+</tr>
+<tr>
+<td><code>--ogd-test &lt;uuid&gt;</code></td>
+<td>Inspect a data.gov.in dataset</td>
+</tr>
+<tr>
+<td><code>--ogd-find &lt;query&gt;</code></td>
+<td>Search data.gov.in for a dataset</td>
+</tr>
+<tr>
+<td><code>--fetch &lt;id&gt;</code></td>
+<td>Pull single indicator from OGD</td>
+</tr>
+<tr>
+<td><code>--fetch-all</code></td>
+<td>Pull all OGD + direct + browser fetchers</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Output:</strong></p>
+<ul>
+<li><code>india_macro_data.xlsx</code> (Overview sheet + one data sheet per indicator)</li>
+<li><code>india_macro_dashboard.html</code> (multi-tab Plotly HTML page, one chart per indicator)</li>
+<li>Data stored in <code>data/india_macro/&lt;indicator_id&gt;.csv</code> (append-only)</li>
+</ul>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>india_macro.py<span class="w"> </span>--fetch-direct<span class="w">    </span><span class="c1"># production run (used by automation)</span>
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--list<span class="w">            </span><span class="c1"># check what&#39;s populated</span>
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--add<span class="w"> </span>cement_production<span class="w"> </span><span class="m">2025</span>-05<span class="w"> </span><span class="m">38</span>.5
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--print<span class="w"> </span>cement_production
+</code></pre>
+<hr />
+<h3 id="forensic_accountingpy--forensic--deep-fundamental-analysis">forensic_accounting.py — Forensic &amp; Deep Fundamental Analysis</h3>
+<p><strong>Purpose:</strong> Comprehensive single-stock forensic + deep fundamental analysis generating a 40+ page professional PDF report with investment recommendation (BUY / HOLD / SELL / AVOID).</p>
+<p><strong>Analysis Modules:</strong></p>
+<ul>
+<li><strong>Forensic Scores:</strong> Beneish M-Score, Altman Z-Score, Piotroski F-Score, DuPont decomposition, Springate S-Score, Ohlson O-Score, Montier C-Score, Benford's Law digit analysis</li>
+<li><strong>Deep Fundamentals:</strong> Shareholding trend, insider trading, peer comparison, relative strength, technical structure, Graham/Magic Formula valuation, capex cycle, tax sustainability, institutional holdings, credit rating intelligence</li>
+<li><strong>Valuation (maths in <code>valuation_models.py</code>, inputs in <code>valuation_inputs.py</code>):</strong>
+<ul>
+<li>DCF (3-stage FCF) for non-financials, with an intrinsic <strong>range</strong> (WACC +/-1%, terminal growth 3-5%), a HIGH/MEDIUM/LOW confidence grade and the FCF basis used. LOW (substituted FCF, or a model value more than 5x from the price) is shown but never scored.</li>
+<li><strong>P/B-ROE</strong> for banks, NBFCs and insurers: fair P/B = (ROE - g) / (CoE - g) x book value; CoE floored at 10%.</li>
+<li><strong>Historical P/E band</strong> from financial-year-end points (market cap / net income, split-safe); needs 3+ years, else N/A.</li>
+<li><strong>Forward P/E</strong> always labelled: consensus (3+ analysts) &gt; thin consensus &gt; model estimate (trailing EPS x (1+g), g in -20%..+25%; NOT a forecast).</li>
+<li>Beta: Tickertape, else computed from the OHLCV cache (2y weekly vs Nifty 500); Yahoo's beta for Indian stocks is not used (INFY 0.02, RELIANCE 0.15).</li>
+<li>Statements Yahoo reports in USD (e.g. INFY) skip the DCF rather than mixing currencies. For such companies the INR statements from Tickertape / Screener.in replace Yahoo's, so a column never mixes currencies (INFY's Beneish M-Score was 14.5 and its forensic score 27 before this; now -2.8 and 72).</li>
+</ul>
+</li>
+</ul>
+<p><strong>Peer comparison (<code>--compare</code>):</strong></p>
+<ul>
+<li><strong>Full analysis per stock (default):</strong> every peer gets its own complete analysis and its own PDF, so scores are comparable. <code>--quick-peers</code> skips that (peer data only, no scores, no peer PDFs, much faster).</li>
+<li><strong>Score table:</strong> the main report's <em>Comparative Analysis</em> section opens with a compact table per stock: forensic score and verdict, deep score and verdict, Beneish M, Altman Z, Piotroski F, red/green flag counts and the five deep components. The same table is printed to the console with each PDF path.</li>
+<li><strong>Metric tables</strong> (valuation, profitability, growth, financial health, price): fed from Tickertape and Screener.in headline ratios (P/E, P/B, ROE, ROCE, EV/EBITDA, promoter %, pledged %, interest coverage, debt/equity) plus the merged Yahoo -&gt; Tickertape -&gt; Screener.in statements for margins, growth and CAGRs; Yahoo only fills what both leave blank. A <em>Data sources</em> row shows what fed each column (TT, SC, FIN). Zero shows as 0, missing as N/A.</li>
+<li><strong>Sector peer table</strong> (automatic, no flag needed) uses the same feed and shows each peer's source.</li>
+</ul>
+<p><strong>Data Sources:</strong></p>
+<ul>
+<li>yfinance (financials, prices, MF holders, corporate actions)</li>
+<li>Tickertape (snapshot ratios for peers, financials backfill — public JSON API, no login)</li>
+<li>Screener.in (universal financials backfill and the headline-ratio block used for peers — HTML scrape)</li>
+<li>NSE APIs (credit ratings, shareholding, SAST, delivery data, concalls, filings)</li>
+<li>Local PDF parsing (concall transcripts, investor presentations, annual reports)</li>
+</ul>
+<p><strong>Resilience:</strong></p>
+<ul>
+<li>Ticker resolution: <code>.NS</code> → <code>.BO</code> → SME alias map → prefix-truncation → yf.Search</li>
+<li>Universal financials: Screener.in backfills when yfinance is sparse</li>
+<li>PDF-regex extraction as last-resort financial source</li>
+<li>Never refuses — always produces a report, even for data-poor stocks</li>
+</ul>
+<p><strong>Output:</strong> <code>forensic_report_&lt;SYMBOL&gt;_&lt;timestamp&gt;.pdf</code> (plus one per peer with <code>--compare</code>, unless <code>--quick-peers</code>)</p>
+<p><strong>CLI Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;SYMBOL&gt;</code> (positional)</td>
+<td>built-in <code>COMPANY_SYMBOL</code></td>
+<td>Ticker to analyse</td>
+</tr>
+<tr>
+<td><code>--compare</code>, <code>-c</code></td>
+<td><code>None</code></td>
+<td>Comma-separated peer tickers to compare against (each gets a full analysis and PDF)</td>
+</tr>
+<tr>
+<td><code>--quick-peers</code></td>
+<td>off</td>
+<td>With <code>--compare</code>: peers' data only, no peer scores or PDFs</td>
+</tr>
+<tr>
+<td><code>--no-llm</code></td>
+<td>off</td>
+<td>Skip the LLM executive summary</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>forensic_accounting.py<span class="w"> </span>TCS
+python3<span class="w"> </span>forensic_accounting.py<span class="w"> </span>RELIANCE
+python3<span class="w"> </span>forensic_accounting.py<span class="w"> </span>TCS<span class="w"> </span>--compare<span class="w"> </span>INFY,WIPRO<span class="w">               </span><span class="c1"># full report per stock + score comparison</span>
+python3<span class="w"> </span>forensic_accounting.py<span class="w"> </span>TCS<span class="w"> </span>--compare<span class="w"> </span>INFY,WIPRO<span class="w"> </span>--quick-peers<span class="w"> </span><span class="c1"># peers: data only</span>
+python3<span class="w"> </span>forensic_accounting.py<span class="w">              </span><span class="c1"># uses default COMPANY_SYMBOL in file</span>
+python3<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;from forensic_accounting import run; run(&#39;RELIANCE&#39;, compare=[&#39;INFY&#39;])&quot;</span>
+</code></pre>
+<p>A full-peer run takes roughly a minute or two per stock (about 3.5 minutes for TCS vs INFY and WIPRO with the LLM on).</p>
+<p><strong>Note:</strong> Not part of <code>run_all.py</code> — always run independently. The holdings-wide valuation sheet is <code>valuation_screen.py</code> (below).</p>
+<hr />
+<h3 id="valuation_screenpy--fair-value-intrinsic-value--forward-pe-for-every-holding">valuation_screen.py — Fair Value, Intrinsic Value &amp; Forward P/E for every holding</h3>
+<p>One row per held stock (Angel + Groww): method (DCF or P/B-ROE), fair/intrinsic value and range, margin of safety, upside to fair value, confidence, verdict, trailing and forward P/E with the forward source, beta and its source. Fast (Tickertape + Yahoo consensus, 4 threads); the per-stock PDF uses richer statements, so values can differ. Runs as scenario 10 of <code>portfolio_run_all.py</code> (sheets <code>Valuation</code>, <code>Valuation Notes</code>).</p>
+<p><code>valuation_screen.member_values()</code> is also what the Breadth tab's Valuation sub-tab uses: the &quot;All sectors - detail&quot; table has P/B, ROE, justified P/B, a bottom-up value-to-market-cap ratio with its coverage, and a model forward P/E (not consensus), built in <code>sector_breadth.py</code>. Per-stock results are cached 7 days in <code>.cache/sector_member_valuation.json</code>; the first run fetches ~880 stocks (about a minute).</p>
+<pre><code class="language-bash">python3<span class="w"> </span>valuation_screen.py<span class="w">                         </span><span class="c1"># all holdings -&gt; valuation_screen.xlsx</span>
+python3<span class="w"> </span>valuation_screen.py<span class="w"> </span>--only<span class="w"> </span>KEI,FEDERALBNK<span class="w">   </span><span class="c1"># chosen symbols</span>
+</code></pre>
+<hr />
+<h3 id="sector_rotationpy--sector-rotation-detector">sector_rotation.py — Sector Rotation Detector</h3>
+<p><strong>Purpose:</strong> Layered, probabilistic sector-rotation model (price, breadth, flows, context, intensity, states) with calibrated 4/13-week probabilities, a backtest and a forward test. One run writes one workbook and one HTML page covering both the NSE and custom sector universes. Standalone — <strong>not</strong> part of <code>run_all.py</code>.</p>
+<p><strong>Output:</strong> <code>Output/sector_rotation.xlsx</code>, <code>Output/sector_rotation.html</code> (same font and colour theme as <code>market_charts.html</code>); writes only to <code>data/sector_rotation/</code> and <code>Output/</code>.</p>
+<pre><code class="language-bash">python3<span class="w"> </span>sector_rotation.py<span class="w">                    </span><span class="c1"># both universes, everything</span>
+python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--universe<span class="w"> </span>nse<span class="w">     </span><span class="c1"># nse | custom | both</span>
+python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--offline<span class="w">          </span><span class="c1"># caches only</span>
+python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--no-llm<span class="w">           </span><span class="c1"># fully deterministic</span>
+python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--selftest
+python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--start<span class="w"> </span><span class="m">2018</span>-01-01<span class="w"> </span>--benchmark<span class="w"> </span>nifty500
+</code></pre>
+<p>It reads <code>.cache/fii_stake_history.csv</code>, so run <code>fii_stake_tracker.py</code> each quarter to keep its FII-stake layer fresh.</p>
+<hr />
+<h3 id="breakout_validationpy--scanner-walk-forward-validation">breakout_validation.py — Scanner Walk-Forward Validation</h3>
+<p><strong>Purpose:</strong> Tests <code>breakout_scanner_angel.scan()</code> point-in-time on the cached universe against a random control, with walk-forward folds, a locked holdout and cost-adjusted labels (from <code>breakout_labels.py</code>). Standalone.</p>
+<pre><code class="language-bash">python3<span class="w"> </span>breakout_validation.py<span class="w">                    </span><span class="c1"># walk-forward, holdout locked</span>
+python3<span class="w"> </span>breakout_validation.py<span class="w"> </span>--folds<span class="w"> </span><span class="m">6</span>
+python3<span class="w"> </span>breakout_validation.py<span class="w"> </span>--collapse<span class="w">         </span><span class="c1"># per-episode view too</span>
+python3<span class="w"> </span>breakout_validation.py<span class="w"> </span>--unlock-holdout<span class="w">   </span><span class="c1"># FINAL test, once</span>
+</code></pre>
+<hr />
+<h3 id="backfill_historypy--ohlcv-history-backfill">backfill_history.py — OHLCV History Backfill</h3>
+<p><strong>Purpose:</strong> One-off job that deepens the daily OHLCV cache (<code>.ohlcv_cache/</code>) to Angel's full history for every cached ticker. Resumable; flags tickers with suspiciously sparse bars.</p>
+<pre><code class="language-bash">python3<span class="w"> </span>backfill_history.py<span class="w"> </span>--dry-run<span class="w">          </span><span class="c1"># show what would be fetched</span>
+python3<span class="w"> </span>backfill_history.py<span class="w"> </span>--years<span class="w"> </span><span class="m">20</span><span class="w">         </span><span class="c1"># full backfill</span>
+python3<span class="w"> </span>backfill_history.py<span class="w"> </span>--limit<span class="w"> </span><span class="m">50</span><span class="w"> </span>-v<span class="w">      </span><span class="c1"># small trial first</span>
+</code></pre>
+<hr />
+<h3 id="cache_cleanuppy--ohlcv-cache-cleanup">cache_cleanup.py — OHLCV Cache Cleanup</h3>
+<p><strong>Purpose:</strong> One-time cleanup of <code>.ohlcv_cache/</code> (legacy <code>.pkl</code> files, duplicate bare-ticker files, rename to the <code>.NS</code> convention).</p>
+<pre><code class="language-bash">python3<span class="w"> </span>cache_cleanup.py<span class="w"> </span>--dry-run<span class="w">    </span><span class="c1"># preview only</span>
+python3<span class="w"> </span>cache_cleanup.py<span class="w">              </span><span class="c1"># execute cleanup</span>
+</code></pre>
+<hr />
+<h2 id="portfolio-system">Portfolio System</h2>
+<p>Located in <code>portfolio/</code>. A parallel analysis pipeline focused on <strong>owned
+positions</strong> rather than the broader market. It is independent of <code>run_all.py</code>:
+run it on demand, or run any single module.</p>
+<p><strong>Inputs (you maintain these):</strong></p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>portfolio/holdings.xlsx</code></td>
+<td>Angel One holdings export (3 sheets: Equity / Mutual Funds / Combined)</td>
+</tr>
+<tr>
+<td><code>portfolio/Stocks_Holdings_Statement.xlsx</code></td>
+<td>Groww holdings export (single sheet, company-name based)</td>
+</tr>
+<tr>
+<td><code>portfolio/holdings_meta.csv</code></td>
+<td>Your SL / Target level per position (template auto-created if missing)</td>
+</tr>
+<tr>
+<td><code>portfolio/mf_holdings.csv</code></td>
+<td>Mutual-fund holdings used as extra context by <code>mf_overlap</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Outputs (all inside <code>portfolio/</code>, overwritten each run):</strong> <code>portfolio_report.xlsx</code>
+(orchestrator), <code>premarket_dashboard_chart.html</code>, and one <code>&lt;module&gt;.xlsx</code> per module
+when that module is run alone. Caches live in <code>portfolio/.cache/</code> (e.g. the NIFTY 500
+list, 7-day TTL).</p>
+<p><strong>Files:</strong></p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>portfolio_run_all.py</code></td>
+<td>Orchestrator (10 scenarios, unified workbook, email)</td>
+</tr>
+<tr>
+<td><code>portfolio_tracker.py</code>, <code>position_health.py</code>, <code>sl_target_tracker.py</code>, <code>risk_metrics.py</code>, <code>correlation_clusters.py</code>, <code>pledge_promoter.py</code>, <code>mf_overlap.py</code>, <code>events_calendar.py</code>, <code>premarket_dashboard.py</code></td>
+<td>Scenarios 1–9, each runnable alone</td>
+</tr>
+<tr>
+<td><code>holdings_loader.py</code></td>
+<td>Parses and auto-discovers the broker holdings exports</td>
+</tr>
+<tr>
+<td><code>_prices.py</code></td>
+<td>Shared close-price fetch/cache for <code>risk_metrics</code> and <code>correlation_clusters</code></td>
+</tr>
+<tr>
+<td>scenario 10</td>
+<td><code>valuation_screen.py</code> in the <strong>repo root</strong> (not in <code>portfolio/</code>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="portfolio_run_allpy--portfolio-orchestrator">portfolio_run_all.py — Portfolio Orchestrator</h3>
+<p>Runs all 10 portfolio scenarios in sequence, consolidates into a unified workbook, and optionally emails.</p>
+<pre><code class="language-bash">python3<span class="w"> </span>portfolio/portfolio_run_all.py<span class="w">              </span><span class="c1"># all + email</span>
+python3<span class="w"> </span>portfolio/portfolio_run_all.py<span class="w"> </span>--no-email<span class="w">   </span><span class="c1"># dry run</span>
+</code></pre>
+<h3 id="execution-order-10-scenarios">Execution Order (10 Scenarios)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Module</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>portfolio_tracker</code></td>
+<td>P&amp;L, sector exposure, concentration (Top 5/10 weights)</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>position_health</code></td>
+<td>DMA/RSI/drawdown technical scan, ACTION/WATCH/OK flags</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>sl_target_tracker</code></td>
+<td>User-defined SL/Target hit alerts</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>risk_metrics</code></td>
+<td>Portfolio beta, VaR (1d/5d 95%), Sharpe, max drawdown</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>correlation_clusters</code></td>
+<td>Return-correlation pairs &amp; greedy clusters (hidden concentration)</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>pledge_promoter</code></td>
+<td>Pledge % + promoter holding red flags</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>mf_overlap</code></td>
+<td>Mutual fund crowding analysis</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>events_calendar</code></td>
+<td>Upcoming corporate events for owned names (30 days)</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>premarket_dashboard</code></td>
+<td>Global cues, FX/commodities, NIFTY 500 breadth</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>valuation_screen</code> (repo root)</td>
+<td>Fair/intrinsic value (DCF or P/B-ROE) and forward P/E per holding</td>
+</tr>
+</tbody>
+</table>
+<h3 id="output-1">Output</h3>
+<ul>
+<li><code>portfolio/portfolio_report.xlsx</code> — Unified workbook (~16 sheets)</li>
+<li><code>portfolio/premarket_dashboard_chart.html</code> — 4-panel breadth chart</li>
+<li>Email with both attached (unless <code>--no-email</code>)</li>
+</ul>
+<h3 id="running-portfolio-modules-individually">Running Portfolio Modules Individually</h3>
+<p><strong>Every</strong> portfolio module is independently runnable and each accepts a single
+<code>--out</code> flag. Useful when you only want one answer and not the full 10-scenario
+sweep. Run them from the project root:</p>
+<pre><code class="language-bash">python3<span class="w"> </span>portfolio/portfolio_tracker.py<span class="w">       </span>--out<span class="w"> </span>portfolio/portfolio_tracker.xlsx
+python3<span class="w"> </span>portfolio/position_health.py<span class="w">         </span>--out<span class="w"> </span>portfolio/position_health.xlsx
+python3<span class="w"> </span>portfolio/sl_target_tracker.py<span class="w">       </span>--out<span class="w"> </span>portfolio/sl_target.xlsx
+python3<span class="w"> </span>portfolio/risk_metrics.py<span class="w">            </span>--out<span class="w"> </span>portfolio/risk_metrics.xlsx
+python3<span class="w"> </span>portfolio/correlation_clusters.py<span class="w">    </span>--out<span class="w"> </span>portfolio/correlation_clusters.xlsx
+python3<span class="w"> </span>portfolio/pledge_promoter.py<span class="w">         </span>--out<span class="w"> </span>portfolio/pledge_promoter.xlsx
+python3<span class="w"> </span>portfolio/mf_overlap.py<span class="w">              </span>--out<span class="w"> </span>portfolio/mf_overlap.xlsx
+python3<span class="w"> </span>portfolio/events_calendar.py<span class="w">         </span>--out<span class="w"> </span>portfolio/events_calendar.xlsx
+python3<span class="w"> </span>portfolio/premarket_dashboard.py<span class="w">     </span>--out<span class="w"> </span>portfolio/premarket_dashboard.xlsx
+</code></pre>
+<p>The <code>--out</code> default for each is exactly the path shown above, so the flag can be
+omitted entirely:</p>
+<pre><code class="language-bash">python3<span class="w"> </span>portfolio/position_health.py<span class="w">     </span><span class="c1"># writes portfolio/position_health.xlsx</span>
+python3<span class="w"> </span>portfolio/position_health.py<span class="w"> </span>--no-llm<span class="w">   </span><span class="c1"># skip the LLM position briefs</span>
+</code></pre>
+<p><strong>Orchestrator flags:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--no-email</code></td>
+<td>Run all 10 scenarios but skip email delivery</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><code>portfolio_run_all.py</code> has <strong>no</strong> <code>--skip</code> flag — unlike <code>run_all.py</code>. To run a
+subset, invoke the individual modules above.</p>
+</blockquote>
+<blockquote>
+<p><strong>Prerequisite:</strong> all modules need a broker holdings export discoverable by
+<code>holdings_loader.py</code> (searches <code>portfolio/</code> → project root → <code>~/Downloads</code>).
+Without it they exit early.</p>
+</blockquote>
+<hr />
+<h3 id="portfolio-modules--detail">Portfolio Modules — Detail</h3>
+<h4 id="portfolio_trackerpy">portfolio_tracker.py</h4>
+<p>P&amp;L, sector exposure, and concentration metrics.</p>
+<p><strong>Sheets:</strong> Positions, Portfolio Summary, Sector Exposure, Concentration</p>
+<p><strong>Data:</strong> Broker holdings file only (no network calls).</p>
+<hr />
+<h4 id="position_healthpy">position_health.py</h4>
+<p>Daily technical health check for every owned position.</p>
+<p><strong>Signals Computed:</strong></p>
+<ul>
+<li>Last close vs 50/100/200-DMA (above/below + % distance)</li>
+<li>Distance from 52-week high (drawdown)</li>
+<li>3-month and 6-month price return</li>
+<li>Relative Strength vs Nifty 500 (^CRSLDX) — 3 months (ratio now / ratio 3M ago × 100)</li>
+<li>Volume spike (today vol / 50-day avg)</li>
+<li>Down-day on volume flag</li>
+</ul>
+<p><strong>Flag Rules:</strong></p>
+<ul>
+<li><code>ACTION</code> — Close &lt; 200-DMA, or drawdown &gt; 25%, or (RS3M &lt; 90 and close &lt; 100-DMA)</li>
+<li><code>WATCH</code> — Close &lt; 50-DMA, or RS3M &lt; 100, or volume spike on down day</li>
+<li><code>OK</code> — None of the above</li>
+</ul>
+<p><strong>Sheets:</strong> Position Health, Action List, Health Notes. Flagged positions also get
+an <code>LLM Brief</code> column (context-aware narrative); <code>--no-llm</code> skips it.</p>
+<hr />
+<h4 id="sl_target_trackerpy">sl_target_tracker.py</h4>
+<p>Monitors user-defined stop-loss and target levels.</p>
+<p><strong>Input:</strong> <code>portfolio/holdings_meta.csv</code> (user-maintained; auto-generates template if missing)</p>
+<p><strong>Status Values:</strong> <code>STOP_HIT</code> | <code>NEAR_STOP</code> (&lt;3%) | <code>TARGET_HIT</code> | <code>NEAR_TARGET</code> (&lt;3%) | <code>OK</code> | <code>NO_LEVELS</code></p>
+<hr />
+<h4 id="risk_metricspy">risk_metrics.py</h4>
+<p>Portfolio-level risk dashboard.</p>
+<p><strong>Metrics:</strong></p>
+<ul>
+<li>Per-position beta vs Nifty 50, annualised volatility, max drawdown</li>
+<li>Portfolio-weighted beta</li>
+<li>1-day and 5-day Value-at-Risk (95%, parametric)</li>
+<li>Sharpe ratio</li>
+<li>Portfolio NAV time series (synthetic, 1 year)</li>
+<li>Best / worst single day</li>
+</ul>
+<p><strong>Sheets:</strong> Risk (per position), Risk Summary, Risk Notes</p>
+<hr />
+<h4 id="correlation_clusterspy">correlation_clusters.py</h4>
+<p>Hidden concentration via return correlations.</p>
+<p><strong>Method:</strong></p>
+<ul>
+<li>1-year daily-return correlation matrix across all holdings</li>
+<li>Flags pairs with |corr| &gt;= 0.70 that represent meaningful weight</li>
+<li>Greedy clustering (&gt;= cluster threshold within cluster)</li>
+<li>Reports cluster weight as &quot;true thematic exposure&quot;</li>
+</ul>
+<hr />
+<h4 id="pledge_promoterpy">pledge_promoter.py</h4>
+<p>Promoter pledge and holding red-flag scanner.</p>
+<p><strong>Flags:</strong></p>
+<ul>
+<li><code>RED</code> — Pledged &gt; 25% OR promoter holding &lt; 30%</li>
+<li><code>AMBER</code> — Pledged &gt; 10% OR promoter holding &lt; 40%</li>
+<li><code>OK</code> — Pledged ≤ 10% AND promoter holding ≥ 40%</li>
+</ul>
+<p><strong>Data Source:</strong> Tickertape Screener API (same as fii_stake_tracker.py)</p>
+<hr />
+<h4 id="mf_overlappy">mf_overlap.py</h4>
+<p>Mutual fund crowding detector.</p>
+<p><strong>Method:</strong></p>
+<ol>
+<li>Pull ETMoney shareholding sitemap (~2,400 stocks)</li>
+<li>Resolve NSE Symbol → ETMoney URL via fuzzy slug match</li>
+<li>Fetch scheme list for each owned stock (cached 30 days)</li>
+<li>Aggregate: FundCount, AvgWeight%, MaxWeight%, CrowdingScore</li>
+</ol>
+<p><strong>Sheets:</strong> MF Holders Per Stock, MF Crowding Summary</p>
+<p><strong>Note:</strong> Reads <code>portfolio/mf_holdings.csv</code> for additional context.</p>
+<hr />
+<h4 id="events_calendarpy">events_calendar.py</h4>
+<p>Upcoming corporate events for the next 30 days.</p>
+<p><strong>Event Types:</strong></p>
+<ul>
+<li>Board meetings (results, dividends, fund-raising, buy-back)</li>
+<li>Corporate actions (ex-dividend, split, bonus, AGM, record dates)</li>
+<li>Recent announcements (last 7 days)</li>
+</ul>
+<p><strong>Data Source:</strong> NSE public APIs (board-meetings, corporate-actions, announcements)</p>
+<p><strong>Sheets:</strong> Owned-Board-Meetings, Owned-Corp-Actions, Owned-Announcements, Notes</p>
+<hr />
+<h4 id="premarket_dashboardpy">premarket_dashboard.py</h4>
+<p>Pre-open snapshot delivered before 9:15 IST.</p>
+<p><strong>Coverage:</strong></p>
+<ul>
+<li>Global indices: S&amp;P 500, Nasdaq, Dow, Nikkei 225, Hang Seng, FTSE</li>
+<li>India: Nifty 50, Bank Nifty, India VIX</li>
+<li>GIFT Nifty (SGX-replacement futures)</li>
+<li>Currencies: USDINR, DXY</li>
+<li>Commodities: Brent, Gold, Copper</li>
+<li>Yields: US 10-year Treasury</li>
+<li>Breadth: % of Nifty 500 above 50-DMA/200-DMA, new 52W highs vs lows</li>
+</ul>
+<p><strong>Output:</strong> <code>premarket_dashboard_chart.html</code> (4-panel breadth chart)</p>
+<hr />
+<h4 id="holdings_loaderpy">holdings_loader.py</h4>
+<p>Unified parser for broker holdings exports.</p>
+<p><strong>Supported Formats:</strong></p>
+<ul>
+<li>Angel One <code>holdings.xlsx</code> (3 sheets: Equity / Mutual Funds / Combined)</li>
+<li>Groww <code>Stocks_Holdings_Statement.xlsx</code> (single sheet, company-name based)</li>
+</ul>
+<p><strong>Auto-discovery:</strong> Searches <code>portfolio/</code> → project root → <code>~/Downloads</code></p>
+<p><strong>ISIN Resolution:</strong> NSE <code>EQUITY_L.csv</code> + <code>SME_EQUITY_L.csv</code> (cached 7 days)</p>
+<hr />
+<h4 id="_pricespy">_prices.py</h4>
+<p>Shared helper that fetches &amp; caches daily Close prices for all holdings. Used by <code>risk_metrics</code> and <code>correlation_clusters</code> to avoid duplicate data pulls within a single orchestrator run.</p>
+<p><strong>Library module — not runnable.</strong></p>
+<hr />
+<h4 id="valuation_screenpy-repo-root-scenario-10">valuation_screen.py (repo root, scenario 10)</h4>
+<p>Fair value, intrinsic value and forward P/E for every holding (DCF, or P/B-ROE for
+banks/NBFCs/insurers). Sheets <code>Valuation</code> and <code>Valuation Notes</code>. It also runs
+standalone (<code>python3 valuation_screen.py [--only SYM1,SYM2]</code>, default output
+<code>valuation_screen.xlsx</code> in the root); see its section under Standalone Analysis
+Scripts.</p>
+<hr />
+<h2 id="interactive-web-apps">Interactive Web Apps</h2>
+<p>Three self-contained browser apps sit on top of the shared data layer. They are
+<strong>not</strong> part of <code>run_all.py</code> — launch each independently. All run locally and
+reuse the parent project's <code>.env</code> (Angel One) and <code>data_provider.py</code>.</p>
+<table>
+<thead>
+<tr>
+<th>App</th>
+<th>Port</th>
+<th>Launch</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>tradingcharts</strong></td>
+<td>5050</td>
+<td><code>python3 tradingcharts/run.py</code></td>
+<td>Full charting dashboard</td>
+</tr>
+<tr>
+<td><strong>multiscreen</strong> (sidecar)</td>
+<td>5051</td>
+<td><code>python3 tradingcharts/multiscreen/run.py</code></td>
+<td>4 isolated workspace replicas of tradingcharts</td>
+</tr>
+<tr>
+<td><strong>screener</strong></td>
+<td>5052</td>
+<td><code>python3 screener/run.py</code></td>
+<td>Screener.in-backed valuation &amp; financial charts</td>
+</tr>
+</tbody>
+</table>
+<h3 id="tradingcharts--charting-dashboard-port-5050">tradingcharts/ — Charting Dashboard (port 5050)</h3>
+<p>Flask + vanilla-JS single-page dashboard (lightweight-charts). Angel One
+SmartAPI primary, jugaad-data / yfinance fallback — all via <code>../data_provider.py</code>.</p>
+<p><strong>URL:</strong> <code>http://localhost:5050/</code> (main dashboard). For four isolated workspace
+replicas on a separate port see <strong>multiscreen/</strong> below.</p>
+<p><strong>Launch:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>tradingcharts/run.py<span class="w">     </span><span class="c1"># cross-platform (recommended)</span>
+./tradingcharts/run.sh<span class="w">           </span><span class="c1"># macOS/Linux</span>
+tradingcharts<span class="se">\r</span>un.bat<span class="w">            </span><span class="c1"># Windows</span>
+<span class="nv">PORT</span><span class="o">=</span><span class="m">5060</span><span class="w"> </span>python3<span class="w"> </span>tradingcharts/app.py<span class="w">   </span><span class="c1"># custom port</span>
+</code></pre>
+<p><strong>No CLI flags.</strong> All three launchers do the same three things: activate the
+parent venv, <code>pip install -q -r tradingcharts/requirements.txt</code>, then exec
+<code>app.py</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Port</td>
+<td><code>FIXED_PORT = 5050</code>, overridable via <code>PORT</code> env var</td>
+</tr>
+<tr>
+<td>Server</td>
+<td><code>waitress</code>, <code>host=127.0.0.1</code>, <code>threads=16</code></td>
+</tr>
+<tr>
+<td>Self-healing</td>
+<td>None: if port 5050 is busy the app exits with a message and the kill command; it never kills anything itself</td>
+</tr>
+<tr>
+<td>State</td>
+<td><code>tradingcharts/state/state.json</code> (atomic <code>os.replace</code>, thread-locked)</td>
+</tr>
+<tr>
+<td>Logs</td>
+<td><code>tradingcharts/logs/</code> (per-day subdirectories)</td>
+</tr>
+<tr>
+<td>Env</td>
+<td><code>PORT</code> (optional), <code>ANGEL_*</code> from parent <code>../.env</code></td>
+</tr>
+<tr>
+<td>Extra deps</td>
+<td><code>flask</code>, <code>flask-cors</code>, <code>waitress</code> (in <code>tradingcharts/requirements.txt</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>REST API (16 routes):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Method</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td>GET</td>
+<td>Serve <code>static/index.html</code></td>
+</tr>
+<tr>
+<td><code>/static/&lt;path&gt;</code></td>
+<td>GET</td>
+<td>Frontend assets</td>
+</tr>
+<tr>
+<td><code>/api/symbols</code></td>
+<td>GET</td>
+<td>Popular symbols + custom indices (<code>CIDX:*</code>)</td>
+</tr>
+<tr>
+<td><code>/api/search?q=</code></td>
+<td>GET</td>
+<td>Symbol prefix search (min 3 chars)</td>
+</tr>
+<tr>
+<td><code>/api/historical</code></td>
+<td>GET</td>
+<td>OHLCV candles (<code>symbol</code>, <code>interval</code>, <code>days</code>); 1m–1mo</td>
+</tr>
+<tr>
+<td><code>/api/quote?symbol=</code></td>
+<td>GET</td>
+<td>Latest LTP/OHLC for one symbol</td>
+</tr>
+<tr>
+<td><code>/api/quotes?symbols=</code></td>
+<td>GET</td>
+<td>Batched quotes, comma-separated</td>
+</tr>
+<tr>
+<td><code>/api/ticks?symbols=</code></td>
+<td>GET</td>
+<td>Batched live-tick read (browser polls this)</td>
+</tr>
+<tr>
+<td><code>/api/subscribe</code></td>
+<td>POST</td>
+<td>Start streaming live ticks for symbols</td>
+</tr>
+<tr>
+<td><code>/api/unsubscribe</code></td>
+<td>POST</td>
+<td>Stop streaming live ticks</td>
+</tr>
+<tr>
+<td><code>/api/bulkblock?symbol=</code></td>
+<td>GET</td>
+<td>Bulk/block institutional deals for a symbol</td>
+</tr>
+<tr>
+<td><code>/api/insider?symbol=</code></td>
+<td>GET</td>
+<td>Insider trades (NSE PIT Form C + BSE Reg 7(2)) for the Insider indicator</td>
+</tr>
+<tr>
+<td><code>/api/stage?symbol=</code></td>
+<td>GET</td>
+<td>Weekly Weinstein stage series for an equity (indices rejected)</td>
+</tr>
+<tr>
+<td><code>/api/state</code></td>
+<td>GET</td>
+<td>Read persisted UI state</td>
+</tr>
+<tr>
+<td><code>/api/state</code></td>
+<td>POST</td>
+<td>Replace persisted UI state</td>
+</tr>
+<tr>
+<td><code>/api/health</code></td>
+<td>GET</td>
+<td>Uptime, Angel session, WS connected, cache stats</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Data sources:</strong> Angel One SmartAPI (+ WebSocket for live ticks), jugaad-data,
+yfinance, NSE <code>snapshot-capital-market-largedeal</code>, BSE bulk/block deal APIs, and
+NSE/BSE insider filings (through <code>exchange_http.py</code> and <code>BulkBlock.InsiderTrades</code>).</p>
+<p><strong>Features:</strong> Candles/Bars/Heikin Ashi; Dark/Light; 1/2/4/6/8-pane layouts;
+timeframes 30m, 1h, 1d, 1w, 1mo in the UI (<code>/api/historical</code> also accepts
+1m/5m/10m/15m); view ranges 1M–10Y. Indicators: SmartVPSG (gap/volume
+markers, 52w stats, R.Vol, optional Volume Profile), SupResEPS (MAs
+10/20/50/200 + pivots), RSI, MACD, Relative Strength vs 9 benchmarks, and
+InstiAccum (institutional-accumulation composite), and Insider (NSE + BSE insider
+buys/sells/pledges). 14 TradingView-style drawing tools (trendline, ray,
+horizontal, vertical, parallel channel, rectangle, price/date/date+price ranges,
+text, comment, fib retracement, fib extension) with stable IDs that alerts can
+reference. Alerts: Price / Volume crossings and Drawing-Cross (LTP crosses a
+horizontal line, trendline or ray), with Once / Hourly / Daily triggers, browser
+notification and an audio beep. Watchlists: up to 45 lists × 450 stocks, TV-style
+CSV upload, per-row live quote. Theme choice is persisted (<code>chartTheme</code>).</p>
+<p><strong>Source layout:</strong></p>
+<pre><code>tradingcharts/
+├── app.py              Flask backend (REST API + static), served by waitress
+├── insider.py          NSE + BSE insider-trade sync and lookup (Insider indicator)
+├── run.py / run.sh     Cross-platform launchers
+│   run.bat
+├── requirements.txt    flask, flask-cors, waitress, pandas
+├── RULES.md            Non-negotiable engineering rules
+├── state/state.json    Server-side persisted UI state (atomic writes)
+├── static/             index.html (single-page frontend) + drawing-tools.js
+├── logs/               Per-day request/error logs
+└── multiscreen/        Sidecar for 4 isolated workspaces (port 5051)
+</code></pre>
+<p><strong>Data sources:</strong> (1) Angel One SmartAPI (primary): full NSE/BSE intraday and
+historical, needs an Angel demat account and credentials in <code>../.env</code>, module
+<code>../angel_client.py</code>. (2) jugaad-data (fallback): NSE scraper, no auth.
+(3) yfinance (fallback): global, no auth. All three sit behind
+<code>../data_provider.py</code>.</p>
+<h4 id="index-charts-cidx-nse-bse">Index charts (CIDX, NSE, BSE)</h4>
+<p><strong>Custom indices (<code>CIDX:</code> prefix).</strong> Equal-weight baskets built from the groups
+in <code>../index_constituents.json</code>. Type <code>CIDX:</code> plus the group name (upper case)
+in a pane's symbol box, e.g. <code>CIDX:IT</code>, <code>CIDX:PHARMA</code>, <code>CIDX:PRIVATEBANKS</code>,
+<code>CIDX:PUMPS&amp;ENGINES</code>. Typing <code>CIDX</code> in search lists all of them
+(<code>GET /api/symbols</code> also returns them).</p>
+<ul>
+<li>Daily / weekly / monthly only; on 30m / 1h the pane shows a note instead of
+candles.</li>
+<li>The first load of a basket builds it from its constituents (a few seconds; a
+cold monthly build can take ~20 s). The result is cached for ~30 min and
+baskets are pre-warmed after boot.</li>
+<li>Add or edit a group in <code>index_constituents.json</code>, then restart the server to
+get a new <code>CIDX:</code> name.</li>
+</ul>
+<p><strong>NSE / BSE indices.</strong> Type the index name in a pane's symbol box (search lists
+them first). Intraday candles were checked on <code>NIFTY 50</code> only.</p>
+<ul>
+<li>Broad: <code>NIFTY 50</code>, <code>NIFTY 100</code>, <code>NIFTY 200</code>, <code>NIFTY 500</code>, <code>NIFTY NEXT 50</code>,
+<code>NIFTY MIDCAP 50</code>, <code>NIFTY MIDCAP 100</code>, <code>NIFTY MIDCAP 150</code>, <code>NIFTY SMALLCAP 50</code>,
+<code>NIFTY SMALLCAP 100</code>, <code>NIFTY SMALLCAP 250</code>, <code>NIFTY MIDSMALL 400</code>, <code>SENSEX</code>,
+<code>BANKEX</code></li>
+<li>Sectoral: <code>NIFTY BANK</code>, <code>FINNIFTY</code>, <code>NIFTY PVT BANK</code>, <code>NIFTY PSU BANK</code>,
+<code>NIFTY IT</code>, <code>NIFTY PHARMA</code>, <code>NIFTY FMCG</code>, <code>NIFTY AUTO</code>, <code>NIFTY METAL</code>,
+<code>NIFTY REALTY</code>, <code>NIFTY ENERGY</code>, <code>NIFTY INFRA</code>, <code>NIFTY MEDIA</code>, <code>NIFTY PSE</code>,
+<code>NIFTY CPSE</code>, <code>NIFTY MNC</code>, <code>NIFTY SERVICES SECTOR</code>, <code>NIFTY CONSUMPTION</code>,
+<code>NIFTY COMMODITIES</code></li>
+</ul>
+<p>To add another index, add its token to <code>INDEX_OVERRIDES</code> in <code>../angel_client.py</code>
+(tokens are the <code>AMXIDX</code> rows in the Angel scrip master) and its name to
+<code>_INDEX_YF_MAP</code> in <code>app.py</code>. Names not in that map, and <code>^</code> tickers not in
+<code>INDEX_OVERRIDES</code>, return no data.</p>
+<p>Legacy <code>^</code> tickers saved in old pane state (<code>^NSEI</code>, <code>^NSEMS400</code>, ...) are mapped
+to their index name automatically. Indices have no live ticks or stage analysis.</p>
+<p>If a chart stays empty, check the server log for Angel's <code>Access denied because of exceeding access rate</code>; it is a temporary throttle and the chart loads once
+it clears.</p>
+<h4 id="insider-indicator">Insider indicator</h4>
+<p>Enable <strong>Insider</strong> in the indicator menu (right-click for settings). Arrows sit
+on the <strong>trade date</strong>: green up = insider buy, red down = insider sell, amber
+square = pledge / revoke / invoke. A number after <code>I</code> is how many trades fall on
+that bar. Hover for person, category, mode, shares, rupee value, price and % of
+prior holding. Works on daily, weekly and monthly charts.</p>
+<p>Settings (saved as <code>insiderOpts</code>): buys / sells / pledges; trade type (market
+only by default; ESOP / allotment and off-market / gift / inter-se are opt-in);
+who (promoters and directors / KMP by default; designated persons, relatives and
+trusts are opt-in); minimum value in rupees. Changing them re-filters locally and
+never refetches.</p>
+<p>Data (<code>insider.py</code>): NSE PIT Form C (via <code>BulkBlock.InsiderTrades</code>) plus BSE Reg
+7(2) disclosures (through the shared <code>../exchange_http.py</code> BSE session), merged
+into <code>.cache/insider/trades.csv</code>. A trade filed with both exchanges is stored
+once (source <code>NSE+BSE</code>). BSE is the only source for BSE-only companies.</p>
+<ul>
+<li>Sync runs in a background thread 20 s after boot, then every 6 h. The first run
+backfills <code>INSIDER_NSE_BACKFILL_DAYS</code> (default 180) of NSE filings.</li>
+<li>A BSE-listed symbol's own history (<code>INSIDER_BSE_HISTORY_DAYS</code>, default 1825) is
+fetched in the background the first time you open it, so its first load can be
+incomplete for a few seconds; the chart asks again and fills in.</li>
+<li>BSE caps each query at 25 rows (long ranges are split) and &quot;all companies for a
+date range&quot; is unreliable, so history is pulled per company.</li>
+<li>Status and last errors are in <code>GET /api/health</code> under <code>insider</code>.</li>
+<li>Filings arrive up to 2 working days after the trade. NSE Reg 29 (SAST) rows are
+not included.</li>
+</ul>
+<h4 id="state-live-ticks-port-and-footprint">State, live ticks, port and footprint</h4>
+<ul>
+<li><strong>State persistence:</strong> UI state is mirrored to <code>state/state.json</code> via atomic
+<code>os.replace()</code> under a threading lock. The mirrored keys live client-side in
+<code>TRACKED_KEYS</code> inside <code>static/index.html</code>, so adding a key needs no backend
+change. It survives port flips and cross-day restarts.</li>
+<li><strong>Live ticks:</strong> an Angel WebSocket thread runs server-side and writes the latest
+tick into an in-memory <code>_LAST_TICKS</code> dict; the browser polls <code>GET /api/ticks</code>
+once per second to pull LTPs for all visible panes in one round-trip. No
+socket.io, no long-poll, no FD leak — served by waitress (threaded pure-Python
+WSGI).</li>
+<li><strong>Port handling:</strong> <code>_ensure_port_free()</code> probes <code>127.0.0.1:&lt;port&gt;</code> with a single
+bind and, if another process holds it, exits with a clear message plus the
+platform's kill command. It never kills anything itself (keeps the app portable
+to Linux and Windows). Override: <code>PORT=&lt;n&gt; python run.py</code>.</li>
+<li><strong>Hardware:</strong> backend RSS ~120 MB and CPU ~0% idle (&lt;1% with 4 panes, 5y daily,
+live ticks; network-bound); browser tab ~80 MB idle, ~250 MB active. Minimum
+2 cores, 4 GB RAM, 1 GB free disk, 2 Mbps; comfortable 4 cores, 8 GB RAM.</li>
+<li><strong>Independence:</strong> separate from <code>run_all.py</code>; it does not write to <code>Output/</code> and
+is not part of any batch report.</li>
+</ul>
+<p><strong>Rules:</strong> see <a href="tradingcharts/RULES.md">tradingcharts/RULES.md</a> for the nine
+non-negotiable engineering pillars every change must satisfy.</p>
+<h3 id="multiscreen--4-isolated-workspaces-port-5051">multiscreen/ — 4 Isolated Workspaces (port 5051)</h3>
+<p>Sidecar server hosting four independent dashboards without touching the main app.</p>
+<p><strong>Launch:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>tradingcharts/multiscreen/run.py
+<span class="nv">MULTISCREEN_PORT</span><span class="o">=</span><span class="m">5055</span><span class="w"> </span>python3<span class="w"> </span>tradingcharts/multiscreen/server.py<span class="w">   </span><span class="c1"># custom port</span>
+</code></pre>
+<p><strong>No CLI flags.</strong> <code>run.py</code> installs <code>flask</code>, <code>requests</code>, <code>waitress</code> then execs
+<code>server.py</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Port</td>
+<td><code>MULTISCREEN_PORT</code> env var, default <code>5051</code></td>
+</tr>
+<tr>
+<td>Upstream</td>
+<td><code>MULTISCREEN_UPSTREAM</code> env var, default <code>http://127.0.0.1:5050</code></td>
+</tr>
+<tr>
+<td>Server</td>
+<td><code>waitress</code> (<code>threads=24</code>), falls back to Flask dev server</td>
+</tr>
+<tr>
+<td>State</td>
+<td><code>tradingcharts/multiscreen/state/&lt;wsid&gt;.json</code> — one per workspace</td>
+</tr>
+<tr>
+<td>Workspaces</td>
+<td><code>default</code>, <code>ws2</code>, <code>ws3</code>, <code>ws4</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Routes (8):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Method</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td>GET</td>
+<td>Redirect to <code>/w/default</code></td>
+</tr>
+<tr>
+<td><code>/w/&lt;wsid&gt;</code></td>
+<td>GET</td>
+<td>Chart UI for a workspace; injects the localStorage shim</td>
+</tr>
+<tr>
+<td><code>/multiscreen/shim.js</code></td>
+<td>GET</td>
+<td>Namespaces every <code>localStorage</code> key as <code>tc:&lt;wsid&gt;:</code></td>
+</tr>
+<tr>
+<td><code>/static/&lt;path&gt;</code></td>
+<td>GET</td>
+<td>Serves <code>../static/</code> (same assets as main app)</td>
+</tr>
+<tr>
+<td><code>/api/state?wsid=</code></td>
+<td>GET</td>
+<td>Read workspace-local state</td>
+</tr>
+<tr>
+<td><code>/api/state?wsid=</code></td>
+<td>POST</td>
+<td>Write workspace-local state</td>
+</tr>
+<tr>
+<td><code>/api/&lt;path&gt;</code></td>
+<td>GET/POST/PUT/DELETE/PATCH</td>
+<td>Reverse-proxy to port 5050</td>
+</tr>
+<tr>
+<td><code>/multiscreen/health</code></td>
+<td>GET</td>
+<td><code>{ok, port, upstream, workspaces}</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Key design point:</strong> every <code>/api/*</code> call except <code>/api/state</code> is proxied
+upstream, so there is exactly <strong>one</strong> Angel WebSocket and <strong>one</strong> candle cache
+shared by all four workspaces. The main server's <code>state/state.json</code> is never
+touched, and killing the sidecar leaves port 5050 running.</p>
+<blockquote>
+<p><strong>Requires the main app to be running first</strong> — the sidecar proxies to 5050.</p>
+</blockquote>
+<p><strong>URLs</strong> (each is bookmarkable and refresh-safe, and keeps its own panes,
+drawings, alerts, indicators, layout, theme, sync and watchlist):
+<code>http://localhost:5051/w/default</code>, <code>/w/ws2</code>, <code>/w/ws3</code>, <code>/w/ws4</code>.</p>
+<p><strong>How it works:</strong> <code>/w/&lt;wsid&gt;</code> serves the original <code>../static/index.html</code> with a
+small <code>shim.js</code> injected after <code>&lt;head&gt;</code>; the shim namespaces every <code>localStorage</code>
+key with <code>tc:&lt;wsid&gt;:</code> so the four tabs cannot stomp on each other. Static assets
+are served from <code>../static/</code> directly, so nothing is duplicated.</p>
+<p><strong>Safety:</strong> the main app at <code>http://localhost:5050/</code> is never modified or
+restarted by multiscreen, and it keeps using its own <code>state/state.json</code>; the four
+workspace state files in <code>multiscreen/state/</code> are entirely separate. Killing the
+multiscreen process leaves the main server fully operational.</p>
+<h3 id="screener--valuation--financials-app-port-5052">screener/ — Valuation &amp; Financials App (port 5052)</h3>
+<p>Flask app that scrapes <strong>Screener.in</strong> for company financials and falls back to
+yfinance, exposing a financial time-series API rendered as charts.</p>
+<p><strong>Launch:</strong></p>
+<pre><code class="language-bash">python3<span class="w"> </span>screener/run.py
+</code></pre>
+<p><strong>No CLI flags.</strong> <code>run.py</code> installs the <strong>root</strong> <code>requirements.txt</code> then execs
+<code>app.py</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Port</td>
+<td>Hardcoded <code>PORT = 5052</code> in <code>app.py</code></td>
+</tr>
+<tr>
+<td>Server</td>
+<td>Flask dev server, <code>host=0.0.0.0</code></td>
+</tr>
+<tr>
+<td>State</td>
+<td><code>screener/state/state.json</code> (atomic <code>.tmp</code> → <code>replace()</code>)</td>
+</tr>
+<tr>
+<td>Env</td>
+<td><code>SCREENER_USER</code>, <code>SCREENER_PASS</code> from root <code>.env</code> (optional)</td>
+</tr>
+<tr>
+<td>Extra deps</td>
+<td><strong>None</strong> — no local <code>requirements.txt</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Routes (7):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Method</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td>GET</td>
+<td>Serve <code>static/index.html</code></td>
+</tr>
+<tr>
+<td><code>/tc-static/&lt;path&gt;</code></td>
+<td>GET</td>
+<td>Cross-link to <code>../tradingcharts/static/</code> assets</td>
+</tr>
+<tr>
+<td><code>/api/metrics</code></td>
+<td>GET</td>
+<td>Metric catalog + metadata</td>
+</tr>
+<tr>
+<td><code>/api/search?q=</code></td>
+<td>GET</td>
+<td>Company search → <code>{ticker, name, slug, url}</code></td>
+</tr>
+<tr>
+<td><code>/api/stock</code></td>
+<td>GET</td>
+<td>Financials for <code>symbol</code> + comma-separated <code>metrics</code></td>
+</tr>
+<tr>
+<td><code>/api/state</code></td>
+<td>GET</td>
+<td>Read persisted UI state</td>
+</tr>
+<tr>
+<td><code>/api/state</code></td>
+<td>POST</td>
+<td>Persist UI state</td>
+</tr>
+<tr>
+<td><code>/api/health</code></td>
+<td>GET</td>
+<td><code>{ok, provider, auth_configured, auth_ok}</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Data:</strong> Screener.in company pages (<code>/company/&lt;TICKER&gt;/consolidated/</code>, HTML
+scrape, CSRF login) with yfinance fallback.</p>
+<blockquote>
+<p>Two caveats worth knowing. <code>run.py</code> sets <code>PORT=5052</code> in the environment but
+<code>app.py</code> <strong>ignores it</strong> and uses its hardcoded constant — changing the port
+means editing <code>app.py</code>. And unlike the other two apps, this one binds
+<code>0.0.0.0</code>, not <code>127.0.0.1</code>, so it is reachable from your local network.
+There is <strong>no</strong> <code>screener/README.md</code>.</p>
+</blockquote>
+<hr />
+<h2 id="data-layer">Data Layer</h2>
+<h3 id="data_providerpy--unified-ohlcv-provider">data_provider.py — Unified OHLCV Provider</h3>
+<p>Drop-in replacement for <code>yfinance.download()</code> with a 3-tier fallback chain:</p>
+<pre><code>1. Angel One SmartAPI  (primary — free, complete NSE/BSE/SME coverage)
+2. jugaad-data         (fallback — NSE only, scrapes nseindia.com)
+3. yfinance            (last resort — broad coverage, sometimes flaky)
+</code></pre>
+<p><strong>API:</strong></p>
+<pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">data_provider</span><span class="w"> </span><span class="kn">import</span> <span class="n">download</span>
+
+<span class="c1"># Single ticker → flat DataFrame[Open,High,Low,Close,Volume]</span>
+<span class="n">df</span> <span class="o">=</span> <span class="n">download</span><span class="p">(</span><span class="s2">&quot;RELIANCE.NS&quot;</span><span class="p">,</span> <span class="n">period</span><span class="o">=</span><span class="s2">&quot;1y&quot;</span><span class="p">)</span>
+
+<span class="c1"># Multiple tickers → MultiIndex DataFrame</span>
+<span class="n">df</span> <span class="o">=</span> <span class="n">download</span><span class="p">([</span><span class="s2">&quot;RELIANCE.NS&quot;</span><span class="p">,</span> <span class="s2">&quot;TCS.NS&quot;</span><span class="p">],</span> <span class="n">start</span><span class="o">=</span><span class="s2">&quot;2024-01-01&quot;</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="s2">&quot;2025-01-01&quot;</span><span class="p">)</span>
+</code></pre>
+<p>All yfinance kwargs accepted and ignored for compatibility.</p>
+<hr />
+<h3 id="angel_clientpy--angel-one-smartapi-adapter">angel_client.py — Angel One SmartAPI Adapter</h3>
+<p>Manages SmartAPI sessions, scrip master, and OHLCV fetching.</p>
+<p><strong>Public API:</strong></p>
+<ul>
+<li><code>angel_download(ticker, start, end, interval=&quot;1d&quot;)</code> → DataFrame</li>
+<li><code>angel_download_many(tickers, start, end, max_workers=2)</code> → dict</li>
+<li><code>get_angel_session()</code> → (api_key, jwt_token) — lazy, auto-relogin</li>
+<li><code>refresh_token(force=False)</code> → bool</li>
+</ul>
+<p><strong>Scrip Master:</strong></p>
+<ul>
+<li>~25MB JSON file from Angel One, cached for 7 days at <code>.angel_scrip_master.json</code></li>
+<li>Maps yfinance-style tickers (RELIANCE.NS) to Angel symboltoken + exchange</li>
+</ul>
+<p><strong>Index Overrides:</strong></p>
+<pre><code class="language-python"><span class="n">INDEX_OVERRIDES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;^NSEI&quot;</span><span class="p">:</span>    <span class="p">(</span><span class="s2">&quot;NSE&quot;</span><span class="p">,</span> <span class="s2">&quot;99926000&quot;</span><span class="p">,</span> <span class="s2">&quot;Nifty 50&quot;</span><span class="p">),</span>
+    <span class="s2">&quot;^CRSLDX&quot;</span><span class="p">:</span>  <span class="p">(</span><span class="s2">&quot;NSE&quot;</span><span class="p">,</span> <span class="s2">&quot;99926004&quot;</span><span class="p">,</span> <span class="s2">&quot;Nifty 500&quot;</span><span class="p">),</span>
+    <span class="s2">&quot;^NSEBANK&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;NSE&quot;</span><span class="p">,</span> <span class="s2">&quot;99926009&quot;</span><span class="p">,</span> <span class="s2">&quot;Nifty Bank&quot;</span><span class="p">),</span>
+    <span class="s2">&quot;^BSESN&quot;</span><span class="p">:</span>   <span class="p">(</span><span class="s2">&quot;BSE&quot;</span><span class="p">,</span> <span class="s2">&quot;99919000&quot;</span><span class="p">,</span> <span class="s2">&quot;Sensex&quot;</span><span class="p">),</span>
+<span class="p">}</span>
+</code></pre>
+<hr />
+<h3 id="email_senderpy--smtp-email-utility">email_sender.py — SMTP Email Utility</h3>
+<p>Shared module for sending consolidated reports with file attachments over SMTP/TLS.</p>
+<p><strong>Usage (library only):</strong></p>
+<pre><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">email_sender</span><span class="w"> </span><span class="kn">import</span> <span class="n">send_report</span>
+<span class="n">send_report</span><span class="p">(</span><span class="n">subject</span><span class="o">=</span><span class="s2">&quot;...&quot;</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="s2">&quot;...&quot;</span><span class="p">,</span> <span class="n">attachments</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;file1.xlsx&quot;</span><span class="p">,</span> <span class="s2">&quot;chart.html&quot;</span><span class="p">])</span>
+</code></pre>
+<hr />
+<h3 id="ohlcv_cachepy--incremental-daily-bar-cache">ohlcv_cache.py — Incremental Daily-Bar Cache</h3>
+<p>Two-tier cache sitting in front of <code>angel_client</code>'s <code>getCandleData</code>, for <strong>daily
+bars only</strong>. Intraday intervals (5m/15m/…) bypass it entirely, so live charting
+behaviour is unchanged.</p>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Scope</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>L1</strong> in-memory</td>
+<td>Per-process dict, TTL-bounded</td>
+<td>Deduplicates repeat fetches within one run</td>
+</tr>
+<tr>
+<td><strong>L2</strong> on-disk</td>
+<td>One pickle per <code>(symbol, interval)</code></td>
+<td>Cross-run incremental history — a re-run pulls only new bars</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Correctness guards</strong> (why it is safe to trust):</p>
+<ol>
+<li><strong>Closed-sessions-only</strong> — today's in-progress bar is served to the caller but
+never written to disk, so a partial bar can never be persisted.</li>
+<li><strong>Overlap-overwrite</strong> — each run re-fetches the last <code>OVERLAP_DAYS</code> and merges
+with <code>keep=&quot;last&quot;</code>, so provisional bars get finalised and split/adjustment
+restatements overwrite stale values.</li>
+<li><strong>Validate-or-rebuild</strong> — any integrity failure (bad columns, duplicate or
+unsorted index, NaN OHLC, <code>High &lt; Low</code>, negative volume, unreadable file)
+discards the entry and forces a full re-fetch.</li>
+</ol>
+<p>The cache is a performance layer, never a source of truth — deleting it costs
+time, never correctness.</p>
+<p><strong>Library module — not runnable.</strong> Used by <code>ipo_listing_gainers.py</code> and the
+breakout/review family via <code>data_provider</code>.</p>
+<hr />
+<h2 id="scheduling--automation">Scheduling &amp; Automation</h2>
+<h3 id="launchd-macos">launchd (macOS)</h3>
+<p>The pipeline is scheduled via a launchd plist (<code>com.analysis.runall</code>) that triggers <code>scripts/run_market_analysis.sh</code> at <strong>18:00 IST, Monday–Friday</strong>.</p>
+<h3 id="scriptsrun_market_analysissh">scripts/run_market_analysis.sh</h3>
+<p>Wrapper script responsibilities:</p>
+<ol>
+<li><code>cd</code> into project directory</li>
+<li>Activate the venv — sources <code>venv/bin/activate</code> <strong>if present</strong> (currently the
+legacy Python 3.9 <code>venv/</code>), otherwise falls back to system <code>python3</code>. See note below.</li>
+<li>Load <code>.env</code> (exports all EMAIL_<em>, ANGEL_</em> variables)</li>
+<li>Run <code>python3 run_all.py</code> with output to timestamped log</li>
+<li>Skip weekends defensively (re-checks day-of-week)</li>
+<li>Prune logs older than 30 days</li>
+</ol>
+<blockquote>
+<p><strong>Venv mismatch note:</strong> the wrapper activates <code>venv/</code> (3.9), while the
+canonical interactive environment is <code>.venv/</code> (3.11). If you consolidate on
+<code>.venv</code>, update line 39–41 of <code>scripts/run_market_analysis.sh</code> to source
+<code>.venv/bin/activate</code> so scheduled runs use the same interpreter and deps.</p>
+</blockquote>
+<h3 id="launchd-setup--operations">launchd Setup &amp; Operations</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li><code>scripts/run_market_analysis.sh</code> — wrapper script</li>
+<li><code>~/Library/LaunchAgents/com.analysis.runall.plist</code> — agent (5 calendar entries, one per weekday)</li>
+</ul>
+<p><strong>Install (one-time):</strong></p>
+<pre><code class="language-bash">chmod<span class="w"> </span>+x<span class="w"> </span>scripts/run_market_analysis.sh
+
+<span class="c1"># Plist already lives in ~/Library/LaunchAgents</span>
+launchctl<span class="w"> </span>bootstrap<span class="w"> </span>gui/<span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span><span class="w"> </span>~/Library/LaunchAgents/com.analysis.runall.plist
+launchctl<span class="w"> </span><span class="nb">enable</span><span class="w">    </span>gui/<span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span>/com.analysis.runall
+</code></pre>
+<p><strong>TCC permission (one-time):</strong> macOS blocks <code>/bin/bash</code> from accessing
+<code>~/Documents</code> unless granted. Go to <strong>System Settings → Privacy &amp; Security
+→ Full Disk Access → +</strong>, type <code>/bin/bash</code> (⌘⇧G), enable the toggle.</p>
+<p><strong>Daily ops:</strong></p>
+<pre><code class="language-bash"><span class="c1"># Manual trigger</span>
+launchctl<span class="w"> </span>kickstart<span class="w"> </span>-k<span class="w"> </span>gui/<span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span>/com.analysis.runall
+
+<span class="c1"># Tail today&#39;s log</span>
+tail<span class="w"> </span>-f<span class="w"> </span>logs/run_all_*.log
+
+<span class="c1"># Disable / uninstall</span>
+launchctl<span class="w"> </span>bootout<span class="w"> </span>gui/<span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span>/com.analysis.runall
+</code></pre>
+<hr />
+<h3 id="github-actions-cloud-schedule">GitHub Actions (Cloud Schedule)</h3>
+<p><code>.github/workflows/scenarios.ymlaaa</code> and <code>portfolio.ymlaaa</code> hold an alternate
+cloud schedule (cron <code>0 13 * * 1-5</code> ≈ 18:30 IST for the market sweep). <strong>They are
+currently disabled:</strong> GitHub only reads <code>.yml</code> / <code>.yaml</code>, so the <code>.ymlaaa</code> suffix
+makes it ignore them. Rename to <code>.yml</code> to re-enable. When active, the workflow
+checks out the repo, installs deps,
+runs <code>run_all.py</code> with secrets injected from GitHub Actions secrets, uploads
+the Excel + charts as artifacts, and dispatches a follow-on <code>send-email</code> job.</p>
+<hr />
+<h2 id="output-files--which-script-produces-what">Output Files — Which Script Produces What</h2>
+<p>Complete producer → output map. <strong>Lifecycle</strong>: <em>Overwritten</em> = same path every
+run; <em>Timestamped</em> = new file per run, old ones accumulate; <em>Append-only</em> =
+history grows and is never pruned.</p>
+<h3 id="orchestrators">Orchestrators</h3>
+<table>
+<thead>
+<tr>
+<th>Producer</th>
+<th>Output</th>
+<th>Location</th>
+<th>Lifecycle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run_all.py</code></td>
+<td><code>market_analysis_report.xlsx</code> (9 sheets in the latest run)</td>
+<td>root</td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>run_all.py</code></td>
+<td><code>market_charts.html</code> (8 charts, tabbed)</td>
+<td>root</td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>run_all.py</code></td>
+<td>8 per-scenario chart HTML files</td>
+<td>root</td>
+<td>Built, embedded into <code>market_charts.html</code>, then <strong>deleted</strong></td>
+</tr>
+<tr>
+<td><code>portfolio/portfolio_run_all.py</code></td>
+<td><code>portfolio_report.xlsx</code> (~16 sheets)</td>
+<td><code>portfolio/</code></td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>portfolio/portfolio_run_all.py</code></td>
+<td><code>premarket_dashboard_chart.html</code></td>
+<td><code>portfolio/</code></td>
+<td>Overwritten</td>
+</tr>
+</tbody>
+</table>
+<h3 id="scenario-modules-when-run-standalone">Scenario modules (when run standalone)</h3>
+<p>Under <code>run_all.py</code> the <code>.xlsx</code> files below are <strong>deleted after capture</strong> — their
+data goes into <code>market_analysis_report.xlsx</code>; the chart HTML is embedded into
+<code>market_charts.html</code> and then deleted too. Both persist only on a standalone run.</p>
+<table>
+<thead>
+<tr>
+<th>Producer</th>
+<th>Excel</th>
+<th>Chart HTML</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BulkBlock.py</code></td>
+<td><code>BULK_BLOCK_Deals_&lt;timestamp&gt;.xlsx</code> / <code>BULK_BLOCK_Range_&lt;from&gt;_&lt;to&gt;.xlsx</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>custom_sector_index.py</code></td>
+<td><code>custom_sector_index.xlsx</code></td>
+<td><code>custom_sector_index_chart.html</code></td>
+</tr>
+<tr>
+<td><code>fii_flows.py</code></td>
+<td><code>fii_flows.xlsx</code></td>
+<td><code>fii_flows_chart.html</code></td>
+</tr>
+<tr>
+<td><code>fii_sector_flows.py</code></td>
+<td><code>fii_sector_flows.xlsx</code></td>
+<td><code>fii_sector_flows_chart.html</code></td>
+</tr>
+<tr>
+<td><code>sector_momentum.py</code></td>
+<td><code>sector_momentum.xlsx</code></td>
+<td><code>sector_momentum_chart.html</code></td>
+</tr>
+<tr>
+<td><code>nse_ready_sectors.py</code></td>
+<td><code>nse_sector_rs.xlsx</code></td>
+<td><code>nse_sector_rs_chart.html</code></td>
+</tr>
+<tr>
+<td><code>rrg_chart.py</code></td>
+<td><code>rrg_chart.xlsx</code></td>
+<td><code>rrg_chart.html</code></td>
+</tr>
+<tr>
+<td><code>sector_breadth.py</code></td>
+<td>—</td>
+<td><code>sector_breadth.html</code></td>
+</tr>
+<tr>
+<td><code>stage_analysis.py</code></td>
+<td><code>stage_analysis.xlsx</code></td>
+<td><code>stage_analysis.html</code></td>
+</tr>
+<tr>
+<td><code>fii_stake_tracker.py</code> (standalone only)</td>
+<td><code>fii_stake_tracker.xlsx</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>sector_rotation.py</code> (standalone only)</td>
+<td><code>Output/sector_rotation.xlsx</code></td>
+<td><code>Output/sector_rotation.html</code></td>
+</tr>
+</tbody>
+</table>
+<p>All of the above take <code>-o PREFIX</code> / <code>--output PREFIX</code>, which changes the stem of
+both the <code>.xlsx</code> and the <code>_chart.html</code>.</p>
+<blockquote>
+<p><code>rrg_chart.py</code> builds its chart as <code>prefix + &quot;.html&quot;</code>, so the file is
+<strong><code>rrg_chart.html</code></strong> — not <code>rrg_chart_chart.html</code>. A stale
+<code>Output/rrg_chart_chart.html</code> from an older prefix may still exist; ignore it.</p>
+</blockquote>
+<h3 id="breakout-family">Breakout family</h3>
+<table>
+<thead>
+<tr>
+<th>Producer</th>
+<th>Output</th>
+<th>Location</th>
+<th>Lifecycle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>breakout_scanner_angel.py</code></td>
+<td><code>breakout_watchlist.xlsx</code> (4 sheets)</td>
+<td>root</td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>breakout_scanner_angel.py</code></td>
+<td><code>breakout_watchlist_&lt;tag&gt;.xlsx</code> (with <code>--out-tag</code>)</td>
+<td>root</td>
+<td>One per tag</td>
+</tr>
+<tr>
+<td><code>breakout_scanner_angel.py</code></td>
+<td><code>screener_data.xlsx</code></td>
+<td><code>Output/</code></td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>breakout_scanner_angel.py</code></td>
+<td><code>tv_breakouts_combined.txt</code></td>
+<td>root</td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>breakout_scanner_angel.py</code></td>
+<td><code>logs_breakout_scanner_angel_v35_&lt;timestamp&gt;.txt</code></td>
+<td>root</td>
+<td>Timestamped</td>
+</tr>
+</tbody>
+</table>
+<h3 id="standalone-analysis">Standalone analysis</h3>
+<table>
+<thead>
+<tr>
+<th>Producer</th>
+<th>Output</th>
+<th>Location</th>
+<th>Lifecycle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ipo_listing_gainers.py</code></td>
+<td><code>ipo_listing_gainers.csv</code></td>
+<td>root</td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>ipo_listing_gainers.py</code></td>
+<td><code>ipo_listing_gainers.xlsx</code> (3 sheets)</td>
+<td>root</td>
+<td><strong>Merged</strong> — Sheet 2 keeps existing names</td>
+</tr>
+<tr>
+<td><code>ipo_listing_gainers.py</code></td>
+<td><code>nse_past_issues.json</code>, <code>bse_public_issues.json</code></td>
+<td><code>data/ipo/</code></td>
+<td><strong>Append-only</strong></td>
+</tr>
+<tr>
+<td><code>fno_max_oi.py</code></td>
+<td><code>fno_&lt;month&gt;.xlsx</code> e.g. <code>fno_aug.xlsx</code></td>
+<td>root</td>
+<td>Appends to latest; <code>--new</code> starts fresh</td>
+</tr>
+<tr>
+<td><code>india_macro.py</code></td>
+<td><code>india_macro_data.xlsx</code> (Overview + 1 sheet/indicator)</td>
+<td>root</td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>india_macro.py</code></td>
+<td><code>india_macro_dashboard.html</code></td>
+<td>root</td>
+<td>Overwritten</td>
+</tr>
+<tr>
+<td><code>india_macro.py</code></td>
+<td><code>&lt;indicator_id&gt;.csv</code> (28 files)</td>
+<td><code>data/india_macro/</code></td>
+<td><strong>Append-only</strong></td>
+</tr>
+<tr>
+<td><code>forensic_accounting.py</code></td>
+<td><code>forensic_report_&lt;SYMBOL&gt;_&lt;timestamp&gt;.pdf</code></td>
+<td>root</td>
+<td>Timestamped</td>
+</tr>
+</tbody>
+</table>
+<h3 id="portfolio-modules-when-run-standalone">Portfolio modules (when run standalone)</h3>
+<p>Each writes into <code>portfolio/</code> and is overwritten every run. Under
+<code>portfolio_run_all.py</code> these become sheets inside <code>portfolio_report.xlsx</code> instead.</p>
+<table>
+<thead>
+<tr>
+<th>Producer</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>portfolio_tracker.py</code></td>
+<td><code>portfolio_tracker.xlsx</code></td>
+</tr>
+<tr>
+<td><code>position_health.py</code></td>
+<td><code>position_health.xlsx</code></td>
+</tr>
+<tr>
+<td><code>sl_target_tracker.py</code></td>
+<td><code>sl_target.xlsx</code> (also generates a <code>holdings_meta.csv</code> template if missing)</td>
+</tr>
+<tr>
+<td><code>risk_metrics.py</code></td>
+<td><code>risk_metrics.xlsx</code></td>
+</tr>
+<tr>
+<td><code>correlation_clusters.py</code></td>
+<td><code>correlation_clusters.xlsx</code></td>
+</tr>
+<tr>
+<td><code>pledge_promoter.py</code></td>
+<td><code>pledge_promoter.xlsx</code></td>
+</tr>
+<tr>
+<td><code>mf_overlap.py</code></td>
+<td><code>mf_overlap.xlsx</code></td>
+</tr>
+<tr>
+<td><code>events_calendar.py</code></td>
+<td><code>events_calendar.xlsx</code></td>
+</tr>
+<tr>
+<td><code>premarket_dashboard.py</code></td>
+<td><code>premarket_dashboard.xlsx</code> + <code>premarket_dashboard_chart.html</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="web-apps-state-not-reports">Web apps (state, not reports)</h3>
+<table>
+<thead>
+<tr>
+<th>Producer</th>
+<th>Output</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tradingcharts/app.py</code></td>
+<td><code>tradingcharts/state/state.json</code></td>
+<td>Watchlists, drawings, alerts, pane layout, theme</td>
+</tr>
+<tr>
+<td><code>tradingcharts/multiscreen/server.py</code></td>
+<td><code>tradingcharts/multiscreen/state/&lt;wsid&gt;.json</code></td>
+<td>One per workspace: <code>default</code>, <code>ws2</code>, <code>ws3</code>, <code>ws4</code></td>
+</tr>
+<tr>
+<td><code>screener/app.py</code></td>
+<td><code>screener/state/state.json</code></td>
+<td>UI selections and settings</td>
+</tr>
+<tr>
+<td><code>tradingcharts/app.py</code></td>
+<td><code>tradingcharts/logs/</code></td>
+<td>Per-day subdirectories</td>
+</tr>
+</tbody>
+</table>
+<h3 id="caches-safe-to-delete--costs-time-never-correctness">Caches (safe to delete — costs time, never correctness)</h3>
+<table>
+<thead>
+<tr>
+<th>Producer</th>
+<th>Path</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>angel_client.py</code></td>
+<td><code>.angel_scrip_master.json</code></td>
+<td>~25 MB scrip master, 7-day TTL</td>
+</tr>
+<tr>
+<td><code>screener_client.py</code></td>
+<td><code>.cache/screener_client/</code></td>
+<td>Shared screener.in page cache, 7-day TTL</td>
+</tr>
+<tr>
+<td><code>ohlcv_cache.py</code></td>
+<td><code>.cache/</code> pickles</td>
+<td>One per <code>(symbol, interval)</code>, daily bars only</td>
+</tr>
+<tr>
+<td><code>ipo_listing_gainers.py</code></td>
+<td><code>.cache/ipo_gainers/</code></td>
+<td>TTL'd HTTP responses</td>
+</tr>
+<tr>
+<td><code>forensic_accounting.py</code></td>
+<td><code>.cache/screener_&lt;md5&gt;.html</code></td>
+<td>Scraped Screener.in pages</td>
+</tr>
+<tr>
+<td><code>fii_flows.py</code></td>
+<td><code>fii_equity_cache.csv</code></td>
+<td><strong>Append-only</strong>, deduped by date</td>
+</tr>
+<tr>
+<td><code>fii_flows.py</code></td>
+<td><code>fii_oi_cache.csv</code></td>
+<td><strong>Append-only</strong> derivatives OI</td>
+</tr>
+<tr>
+<td><code>mf_overlap.py</code></td>
+<td>ETMoney scheme cache</td>
+<td>30-day TTL</td>
+</tr>
+<tr>
+<td><code>scripts/run_market_analysis.sh</code></td>
+<td><code>logs/run_all_&lt;timestamp&gt;.log</code></td>
+<td>Auto-pruned after 30 days</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Do not delete <code>data/</code>.</strong> <code>data/ipo/</code>, <code>data/india_macro/</code> and
+<code>data/scorecard_snapshots.csv</code> are append-only histories that <strong>cannot be
+rebuilt</strong> — the exchanges and regulators publish only current windows, so
+anything not banked at the time is gone permanently.</p>
+</blockquote>
+<h3 id="where-everything-lands">Where everything lands</h3>
+<pre><code>Analysis/
+├── market_analysis_report.xlsx            ← run_all.py main report
+├── market_charts.html                     ← 8 charts, tabbed (per-chart files are deleted)
+├── breakout_watchlist.xlsx                ← scanner
+├── tv_*.txt                               ← TradingView watchlists
+├── ipo_listing_gainers.{csv,xlsx}         ← IPO gainers + anchor lists
+├── india_macro_data.xlsx
+├── india_macro_dashboard.html
+├── fno_&lt;month&gt;.xlsx
+├── BULK_BLOCK_Deals_&lt;ts&gt;.xlsx             ← only when BulkBlock.py is run alone
+├── fii_stake_tracker.xlsx                 ← quarterly, standalone
+├── forensic_report_&lt;SYM&gt;_&lt;ts&gt;.pdf
+│
+├── Output/
+│   ├── sector_rotation.{html,xlsx}        ← sector_rotation.py
+│   ├── screener_data.xlsx
+│   └── review_&lt;ts&gt;.xlsx  /  review_cumulative.csv     ← archived review data
+│
+├── portfolio/
+│   ├── portfolio_report.xlsx              ← unified portfolio report
+│   ├── premarket_dashboard_chart.html
+│   ├── &lt;module&gt;.xlsx                      ← per-module standalone outputs
+│   ├── holdings_meta.csv                  ← user-maintained SL/Target levels
+│   └── mf_holdings.csv
+│
+├── data/                                  ← APPEND-ONLY, never delete
+│   ├── ipo/{nse_past_issues,bse_public_issues}.json
+│   ├── india_macro/&lt;indicator&gt;.csv        (28 files)
+│   ├── scorecard_snapshots.csv
+│   └── scorecard_history.csv
+│
+├── logs/&lt;YYYY-MM-DD&gt;/                     ← pruned after 30 days
+└── .cache/, .angel_scrip_master.json      ← disposable
+</code></pre>
+<hr />
+<h2 id="inter-module-dependencies">Inter-Module Dependencies</h2>
+<pre><code>run_all.py
+ ├── BulkBlock.py ──→ exchange_http, investor_registry
+ ├── custom_sector_index.py ──→ data_provider → angel_client, exchange_http
+ ├── fii_flows.py
+ ├── fii_sector_flows.py
+ ├── sector_momentum.py ──→ data_provider → angel_client
+ ├── nse_ready_sectors.py
+ ├── rrg_chart.py ──→ data_provider → angel_client
+ ├── sector_breadth.py ──→ valuation_screen → valuation_inputs → valuation_models
+ └── stage_analysis.py ──→ data_provider, llm_client
+
+Standalone (manual):
+ fii_stake_tracker.py ──→ screener_client, investor_registry, llm_client
+                          └─ writes .cache/fii_stake_history.csv ──→ read by sector_rotation.py
+ sector_rotation.py
+ breakout_scanner_angel.py ──→ data_provider → angel_client, screener_client, llm_client
+ breakout_validation.py ──→ breakout_scanner_angel, breakout_labels
+ valuation_screen.py ──→ valuation_inputs → valuation_models
+ ipo_listing_gainers.py ──→ screener_client, exchange_http
+ forensic_accounting.py ──→ tickertape_client, screener_client, valuation_models
+ fno_max_oi.py, india_macro.py, backfill_history.py, cache_cleanup.py
+
+portfolio/portfolio_run_all.py
+ ├── holdings_loader.py (shared by all below)
+ ├── portfolio_tracker.py
+ ├── position_health.py ──→ data_provider → angel_client
+ ├── sl_target_tracker.py
+ ├── risk_metrics.py ──→ _prices.py → data_provider
+ ├── correlation_clusters.py ──→ _prices.py → data_provider
+ ├── pledge_promoter.py (Tickertape API)
+ ├── mf_overlap.py (ETMoney API)
+ ├── events_calendar.py (NSE API)
+ └── premarket_dashboard.py ──→ data_provider
+
+All network-data scripts → email_sender.py (when emailing)
+</code></pre>
+<hr />
+<h2 id="logging">Logging</h2>
+<ul>
+<li><strong>Location:</strong> <code>logs/&lt;YYYY-MM-DD&gt;/</code> (date-stamped directories)</li>
+<li><strong>Source:</strong> <code>scripts/run_market_analysis.sh</code> writes to <code>logs/run_all_&lt;timestamp&gt;.log</code></li>
+<li><strong>Retention:</strong> Logs older than 30 days are auto-pruned by the shell wrapper</li>
+<li><strong>Content:</strong> Full stdout + stderr from the entire pipeline run</li>
+</ul>
+<hr />
+<h2 id="data-sources">Data Sources</h2>
+<p>All data flows through public/free sources. No paid market-data feeds.</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Used by</th>
+<th>Auth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Angel One SmartAPI</strong></td>
+<td><code>data_provider.py</code> (primary OHLCV)</td>
+<td><code>.env</code>: <code>ANGEL_*</code></td>
+</tr>
+<tr>
+<td><strong>Angel One WebSocket</strong></td>
+<td><code>tradingcharts/app.py</code> (live ticks)</td>
+<td><code>.env</code>: <code>ANGEL_*</code></td>
+</tr>
+<tr>
+<td><strong>jugaad-data</strong> (NSE scrape)</td>
+<td><code>data_provider.py</code> (fallback)</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>yfinance</strong></td>
+<td><code>data_provider.py</code> (final fallback), indices</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>NSE archives CSV</strong></td>
+<td><code>breakout_scanner_angel.py</code> (F&amp;O list)</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>NSE API</strong> (large-deal snapshot)</td>
+<td><code>BulkBlock.py</code></td>
+<td>Cookie-managed session</td>
+</tr>
+<tr>
+<td><strong>BSE JSON API</strong></td>
+<td><code>BulkBlock.py</code> (primary BSE)</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>BSE HTML scrape</strong></td>
+<td><code>BulkBlock.py</code> (fallback)</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>NSDL FPI fortnightly</strong></td>
+<td><code>fii_sector_flows.py</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>NSDL FPI monthly</strong></td>
+<td><code>fii_flows.py</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>NSE BhavCopy (F&amp;O)</strong></td>
+<td><code>fno_max_oi.py</code> (default EOD source)</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>Tickertape Screener API</strong></td>
+<td><code>fii_stake_tracker.py</code>, <code>pledge_promoter.py</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>screener.in</strong></td>
+<td><code>fii_stake_tracker.py</code> (fallback), <code>breakout_scanner_angel.py</code>, <code>forensic_accounting.py</code>, <code>ipo_listing_gainers.py</code>, <code>screener/app.py</code> — all via <code>screener_client.py</code></td>
+<td><code>.env</code>: <code>SCREENER_*</code></td>
+</tr>
+<tr>
+<td><strong>ETMoney</strong></td>
+<td><code>mf_overlap.py</code> (MF scheme lists)</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>RBI / AMFI / CEA / PPAC / NSDL / CDSL</strong></td>
+<td><code>india_macro.py</code> (28 indicators)</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>NSE corporate APIs</strong></td>
+<td><code>events_calendar.py</code>, <code>forensic_accounting.py</code></td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="relative-strength-benchmarks">Relative Strength Benchmarks</h2>
+<p>Different scripts use different benchmarks depending on the analysis level:</p>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Benchmark</th>
+<th>Rationale</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sector_momentum.py</code></td>
+<td>Nifty 50</td>
+<td>Correct for sector-level RS</td>
+</tr>
+<tr>
+<td><code>rrg_chart.py</code></td>
+<td>Nifty 50</td>
+<td>Correct for sector rotation</td>
+</tr>
+<tr>
+<td><code>breakout_scanner_angel.py</code></td>
+<td>Nifty 500 (^CRSLDX)</td>
+<td>Individual stock RS — broader universe</td>
+</tr>
+<tr>
+<td><code>position_health.py</code></td>
+<td>Nifty 500 (^CRSLDX)</td>
+<td>Individual stock RS for owned names</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="key-configuration-files">Key Configuration Files</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.env</code></td>
+<td>All credentials and SMTP config</td>
+</tr>
+<tr>
+<td><code>index_constituents.json</code></td>
+<td>Sector definitions for custom_sector_index, sector_momentum, rrg_chart</td>
+</tr>
+<tr>
+<td><code>portfolio/holdings_meta.csv</code></td>
+<td>User-maintained SL/Target levels per position</td>
+</tr>
+<tr>
+<td><code>portfolio/mf_holdings.csv</code></td>
+<td>MF holdings context for overlap analysis</td>
+</tr>
+<tr>
+<td><code>rules.md</code></td>
+<td>Trading rules reference</td>
+</tr>
+<tr>
+<td><code>TRADING_STRATEGY.md</code></td>
+<td>Trading strategy documentation</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Where to look / Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pipeline output / scenario errors</td>
+<td><code>logs/run_all_&lt;timestamp&gt;.log</code></td>
+</tr>
+<tr>
+<td>launchd refused to start</td>
+<td><code>logs/launchd.err.log</code></td>
+</tr>
+<tr>
+<td>&quot;Operation not permitted&quot;</td>
+<td>TCC — grant Full Disk Access to <code>/bin/bash</code></td>
+</tr>
+<tr>
+<td>Email skipped</td>
+<td>Check <code>EMAIL_PASSWORD</code> in <code>.env</code></td>
+</tr>
+<tr>
+<td>Angel rate-limit errors</td>
+<td>Ensure single-threaded login (handled automatically)</td>
+</tr>
+<tr>
+<td>BSE deals empty</td>
+<td>BSE JSON API sometimes 0-rows pre-EOD; HTML fallback kicks in</td>
+</tr>
+<tr>
+<td>Scrip master download hangs</td>
+<td>Delete <code>.angel_scrip_master.json</code> and re-run</td>
+</tr>
+<tr>
+<td>Delisted stock errors</td>
+<td>Gracefully skipped — check logs for specific tickers</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="complete-command-reference">Complete Command Reference</h2>
+<p>Every runnable entry point in one place. All commands assume:</p>
+<pre><code class="language-bash"><span class="nb">cd</span><span class="w"> </span>/Users/ankit.srivastava/Documents/Analysis<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+</code></pre>
+<h3 id="orchestrators-1">Orchestrators</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>run_all.py<span class="w">                                  </span><span class="c1"># 9 scenarios + email</span>
+python3<span class="w"> </span>run_all.py<span class="w"> </span>--no-email<span class="w">                       </span><span class="c1"># 9 scenarios, no email</span>
+python3<span class="w"> </span>run_all.py<span class="w"> </span>--skip<span class="w"> </span>bulk_block<span class="w"> </span>rrg<span class="w">            </span><span class="c1"># skip named scenarios</span>
+<span class="c1"># scenario names: bulk_block sector_index fii_flows fii_sector_flows</span>
+<span class="c1">#                 sector_momentum nse_sector_rs rrg sector_breadth stage_analysis</span>
+
+python3<span class="w"> </span>portfolio/portfolio_run_all.py<span class="w">              </span><span class="c1"># 10 scenarios + email</span>
+python3<span class="w"> </span>portfolio/portfolio_run_all.py<span class="w"> </span>--no-email<span class="w">   </span><span class="c1"># 10 scenarios, no email</span>
+</code></pre>
+<h3 id="scenario-modules-also-runnable-standalone">Scenario modules (also runnable standalone)</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>BulkBlock.py<span class="w"> </span><span class="o">[</span>--dry-run<span class="o">]</span><span class="w"> </span><span class="o">[</span>--from<span class="w"> </span>DD-MM-YYYY<span class="w"> </span>--to<span class="w"> </span>DD-MM-YYYY<span class="o">]</span><span class="w"> </span><span class="o">[</span>--out<span class="w"> </span>FILE<span class="o">]</span>
+python3<span class="w"> </span>custom_sector_index.py<span class="w"> </span><span class="o">[</span>-c<span class="w"> </span>FILE<span class="o">]</span><span class="w"> </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span>
+python3<span class="w"> </span>fii_flows.py<span class="w">            </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span><span class="w"> </span><span class="o">[</span>--refresh<span class="o">]</span>
+python3<span class="w"> </span>fii_sector_flows.py<span class="w">     </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span>
+python3<span class="w"> </span>sector_momentum.py<span class="w">      </span><span class="o">[</span>-c<span class="w"> </span>FILE<span class="o">]</span><span class="w"> </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span>
+python3<span class="w"> </span>nse_ready_sectors.py<span class="w">    </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span>
+python3<span class="w"> </span>rrg_chart.py<span class="w">            </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span>
+python3<span class="w"> </span>sector_breadth.py
+python3<span class="w"> </span>stage_analysis.py<span class="w">       </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span><span class="w"> </span><span class="o">[</span>--lookback<span class="w"> </span>N<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-llm<span class="o">]</span>
+</code></pre>
+<h3 id="standalone-only-not-in-run_allpy">Standalone only (not in <code>run_all.py</code>)</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>fii_stake_tracker.py<span class="w">    </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-llm<span class="o">]</span><span class="w">   </span><span class="c1"># quarterly; default prefix: fii_stake_tracker</span>
+python3<span class="w"> </span>sector_rotation.py<span class="w">      </span><span class="o">[</span>--universe<span class="w"> </span>nse<span class="p">|</span>custom<span class="p">|</span>both<span class="o">]</span><span class="w"> </span><span class="o">[</span>--offline<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-llm<span class="o">]</span><span class="w"> </span><span class="o">[</span>--selftest<span class="o">]</span><span class="w"> </span><span class="o">[</span>--start<span class="w"> </span>YYYY-MM-DD<span class="o">]</span><span class="w"> </span><span class="o">[</span>--benchmark<span class="w"> </span>exsector<span class="p">|</span>nifty500<span class="o">]</span>
+python3<span class="w"> </span>valuation_screen.py<span class="w">     </span><span class="o">[</span>--only<span class="w"> </span>SYM1,SYM2<span class="o">]</span>
+python3<span class="w"> </span>breakout_validation.py<span class="w">  </span><span class="o">[</span>--folds<span class="w"> </span>N<span class="o">]</span><span class="w"> </span><span class="o">[</span>--collapse<span class="o">]</span><span class="w"> </span><span class="o">[</span>--unlock-holdout<span class="o">]</span>
+python3<span class="w"> </span>backfill_history.py<span class="w">     </span><span class="o">[</span>--dry-run<span class="o">]</span><span class="w"> </span><span class="o">[</span>--years<span class="w"> </span><span class="m">20</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--limit<span class="w"> </span>N<span class="o">]</span><span class="w"> </span><span class="o">[</span>-v<span class="o">]</span>
+python3<span class="w"> </span>cache_cleanup.py<span class="w">        </span><span class="o">[</span>--dry-run<span class="o">]</span>
+</code></pre>
+<h3 id="breakout-family-1">Breakout family</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>breakout_scanner_angel.py<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="o">[</span>--max<span class="w"> </span><span class="m">0</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--min-score<span class="w"> </span><span class="m">50</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--lookback<span class="w"> </span><span class="m">252</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-strict<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="o">[</span>--high-conviction<span class="o">]</span><span class="w"> </span><span class="o">[</span>--symbols-csv<span class="w"> </span>FILE<span class="o">]</span><span class="w"> </span><span class="o">[</span>--screener-url<span class="w"> </span>URL<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="o">[</span>--out-tag<span class="w"> </span>TAG<span class="o">]</span>
+</code></pre>
+<h3 id="standalone-analysis-1">Standalone analysis</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="o">[</span>--start<span class="w"> </span><span class="m">2025</span>-01-01<span class="o">]</span><span class="w"> </span><span class="o">[</span>--end<span class="w"> </span>TODAY<span class="o">]</span><span class="w"> </span><span class="o">[</span>--threshold<span class="w"> </span><span class="m">50</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--window-days<span class="w"> </span><span class="m">30</span><span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="o">[</span>--workers<span class="w"> </span><span class="m">5</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--limit<span class="w"> </span><span class="m">0</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--bse-recent<span class="o">]</span><span class="w"> </span><span class="o">[</span>--anchor-dir<span class="w"> </span>./anchor_pdfs<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="o">[</span>--freq-words<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-ocr<span class="o">]</span><span class="w"> </span><span class="o">[</span>--out<span class="w"> </span>CSV<span class="o">]</span><span class="w"> </span><span class="o">[</span>--xlsx<span class="w"> </span>XLSX<span class="o">]</span>
+
+python3<span class="w"> </span>fno_max_oi.py<span class="w">       </span><span class="o">[</span>--expiry<span class="w"> </span>weekly<span class="p">|</span>monthly<span class="o">]</span><span class="w"> </span><span class="o">[</span>--live<span class="o">]</span><span class="w"> </span><span class="o">[</span>--new<span class="o">]</span>
+
+python3<span class="w"> </span>forensic_accounting.py<span class="w"> </span>SYMBOL<span class="w"> </span><span class="o">[</span>--compare<span class="w"> </span>PEER1,PEER2<span class="o">]</span><span class="w"> </span><span class="o">[</span>--quick-peers<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-llm<span class="o">]</span>
+
+python3<span class="w"> </span>india_macro.py<span class="w">                          </span><span class="c1"># rebuild dashboard, no fetch</span>
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--fetch-direct<span class="w">           </span><span class="c1"># production run</span>
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--fetch-all<span class="w">              </span><span class="c1"># OGD + direct + browser</span>
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--fetch-browser
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--list
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--print<span class="w"> </span>INDICATOR_ID
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--add<span class="w"> </span>INDICATOR_ID<span class="w"> </span><span class="m">2025</span>-05<span class="w"> </span><span class="m">38</span>.5
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--ogd-test<span class="w"> </span>UUID
+python3<span class="w"> </span>india_macro.py<span class="w"> </span>--ogd-find<span class="w"> </span>QUERY
+</code></pre>
+<h3 id="portfolio-modules-each-takes---out-all-defaults-are-correct">Portfolio modules (each takes <code>--out</code>, all defaults are correct)</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>portfolio/portfolio_tracker.py
+python3<span class="w"> </span>portfolio/position_health.py
+python3<span class="w"> </span>portfolio/sl_target_tracker.py
+python3<span class="w"> </span>portfolio/risk_metrics.py
+python3<span class="w"> </span>portfolio/correlation_clusters.py
+python3<span class="w"> </span>portfolio/pledge_promoter.py
+python3<span class="w"> </span>portfolio/mf_overlap.py
+python3<span class="w"> </span>portfolio/events_calendar.py
+python3<span class="w"> </span>portfolio/premarket_dashboard.py
+</code></pre>
+<h3 id="web-apps-long-running-servers-no-flags">Web apps (long-running servers, no flags)</h3>
+<pre><code class="language-bash">python3<span class="w"> </span>tradingcharts/run.py<span class="w">                    </span><span class="c1"># port 5050</span>
+python3<span class="w"> </span>tradingcharts/multiscreen/run.py<span class="w">        </span><span class="c1"># port 5051 (needs 5050 up)</span>
+python3<span class="w"> </span>screener/run.py<span class="w">                         </span><span class="c1"># port 5052</span>
+
+<span class="nv">PORT</span><span class="o">=</span><span class="m">5060</span><span class="w"> </span>python3<span class="w"> </span>tradingcharts/app.py<span class="w">                        </span><span class="c1"># override port</span>
+<span class="nv">MULTISCREEN_PORT</span><span class="o">=</span><span class="m">5055</span><span class="w"> </span>python3<span class="w"> </span>tradingcharts/multiscreen/server.py
+</code></pre>
+<h3 id="scheduling">Scheduling</h3>
+<pre><code class="language-bash">launchctl<span class="w"> </span>kickstart<span class="w"> </span>-k<span class="w"> </span>gui/<span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span>/com.analysis.runall<span class="w">   </span><span class="c1"># trigger now</span>
+launchctl<span class="w"> </span>bootout<span class="w">   </span>gui/<span class="k">$(</span>id<span class="w"> </span>-u<span class="k">)</span>/com.analysis.runall<span class="w">      </span><span class="c1"># disable</span>
+tail<span class="w"> </span>-f<span class="w"> </span>logs/run_all_*.log<span class="w">                                </span><span class="c1"># watch</span>
+</code></pre>
+<h3 id="not-runnable-library-modules--import-only">Not runnable (library modules — import only)</h3>
+<p><code>data_provider.py</code> · <code>angel_client.py</code> · <code>ohlcv_cache.py</code> · <code>email_sender.py</code> ·
+<code>portfolio/holdings_loader.py</code> · <code>portfolio/_prices.py</code></p>
+<hr />
+<h2 id="license--disclaimer">License &amp; Disclaimer</h2>
+<p>For personal research use only. All scraped data is sourced from public
+exchange/regulator endpoints. No financial advice. Use at your own risk.</p>
+
+</div></body></html>

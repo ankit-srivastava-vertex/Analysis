@@ -50,6 +50,16 @@ WORKFLOW
    Tickertape's or computed from the OHLCV cache, never Yahoo's (see
    _backfill_info); USD-reporting companies skip the DCF.
 7. Generate PDF report with all sections and save to script directory.
+8. Optional peer comparison (--compare PEER1,PEER2,...): every peer gets its OWN
+   full analysis (steps 1-7, so its own forensic + deep scores and its own PDF),
+   then the main report gains a COMPARATIVE ANALYSIS section with a compact
+   score table (forensic score, deep score, Beneish, Altman, Piotroski, flags,
+   deep components) plus valuation / profitability / growth / health / price
+   tables. Metric tables are fed from Tickertape and Screener.in headline ratios
+   and the merged Yahoo -> Tickertape -> Screener.in statements; Yahoo is the last
+   resort. --quick-peers skips the peers' analysis and PDFs (data and metric
+   tables only; no peer scores). The report's automatic sector-peer table is
+   fed the same way (Tickertape, then Screener.in, then Yahoo).
 
 DATA SOURCES
 ------------
@@ -97,6 +107,8 @@ RESILIENCE
 OUTPUT
 ------
 - forensic_report_<SYMBOL>_<timestamp>.pdf
+- With --compare: one more forensic_report_<PEER>_<timestamp>.pdf per peer (not
+  with --quick-peers), and a score comparison table printed to the console.
 
 USAGE
 -----
@@ -104,6 +116,8 @@ Individual run:
     python3 forensic_accounting.py TCS                 # any NSE symbol as argument
     python3 forensic_accounting.py RELIANCE
     python3 forensic_accounting.py                     # uses COMPANY_SYMBOL set below
+    python3 forensic_accounting.py TCS --compare INFY,WIPRO        # full report per stock + comparison
+    python3 forensic_accounting.py TCS --compare INFY,WIPRO --quick-peers   # peers: data only
     python3 -c "from forensic_accounting import run; run('RELIANCE')"  # programmatic
 
 Group run (via run_all.py):
@@ -484,6 +498,13 @@ def _nan(val):
         return True
 
 
+def _fmt_cmp(val, fmt):
+    """Comparison-table cell: 'N/A' only for a missing value, so a true 0 still prints."""
+    if val is None or isinstance(val, str) or _nan(val):
+        return "N/A"
+    return fmt % val
+
+
 def _fy_label(ts):
     """Convert timestamp to FY label like 'FY2025'."""
     if hasattr(ts, "month"):
@@ -550,6 +571,7 @@ class FinancialData:
         self.annual_report_filings = []      # annual report PDFs from NSE
         self.filings_summary = {}            # counts per source
         self.order_book_history = []         # [{date, value_crore, type, context}]
+        self.statements_currency = "INR"      # currency of the income/balance/cash frames
 
 
 # ── Resolved-ticker cache so we only resolve once per symbol per process ───
@@ -851,6 +873,24 @@ def fetch_financial_data(symbol):
         print("\n  NOTE: Only %d year(s) of annual data available — report will be generated" % data.years)
         print("  with whatever data could be sourced (newly-listed / SME / low-history stocks).")
 
+    # ── USD reporters (INFY.NS: financialCurrency = USD) ──
+    # Yahoo's statements are in USD while Tickertape / Screener.in are in INR. The
+    # merge below keeps Yahoo's columns and fills Yahoo-less ROWS from the INR sources,
+    # so one column ended up holding both currencies and every ratio (Beneish 14.5 for
+    # INFY) was garbage. For these companies the INR sources replace Yahoo's frames;
+    # Yahoo's are restored only if neither INR source supplies a P&L.
+    yahoo_frames = None
+    if str((data.info or {}).get("financialCurrency") or "INR").upper() != "INR":
+        names = ("income_annual", "balance_annual", "cashflow_annual",
+                 "income_quarterly", "balance_quarterly", "cashflow_quarterly")
+        yahoo_frames = {n: getattr(data, n) for n in names}
+        for n in names:
+            setattr(data, n, None)
+        data.years, data.quarters, data.fy_labels, data.q_labels = 0, 0, [], []
+        print("  NOTE: Yahoo reports %s statements in %s; using Tickertape / Screener.in "
+              "(INR) instead so currencies are not mixed." % (
+                  symbol, data.info.get("financialCurrency")))
+
     # ── Tickertape backfill (no login, ~5,900 NSE+BSE listings incl. SME) ──
     # Runs before Screener so the common case is served by an unauthenticated
     # JSON API; Screener then only has to supply the older years Tickertape
@@ -894,6 +934,18 @@ def fetch_financial_data(symbol):
     except Exception as e:
         print("  Screener backfill failed: %s" % e)
 
+    if yahoo_frames is not None and (data.income_annual is None or data.income_annual.empty):
+        for n, df in yahoo_frames.items():
+            setattr(data, n, df)
+        if data.income_annual is not None and not data.income_annual.empty:
+            data.years = data.income_annual.shape[1]
+            data.fy_labels = [_fy_label(c) for c in data.income_annual.columns]
+        if data.income_quarterly is not None and not data.income_quarterly.empty:
+            data.quarters = data.income_quarterly.shape[1]
+            data.q_labels = [c.strftime("%b-%Y") for c in data.income_quarterly.columns]
+        print("  WARNING: no INR statements found; keeping Yahoo's %s statements. "
+              "Absolute values are NOT in rupees." % data.info.get("financialCurrency"))
+        data.statements_currency = str(data.info.get("financialCurrency")).upper()
     # ── Fill what Yahoo lacks (price, shares, EPS, book value, beta) ──
     try:
         _backfill_info(data, symbol)
@@ -2070,6 +2122,92 @@ def _screener_parse_num(s):
         return float(s)
     except ValueError:
         return float("nan")
+
+
+_SCREENER_RATIO_KEYS = {
+    "Market Cap": "market_cap_cr", "Current Price": "price", "Stock P/E": "pe",
+    "Book Value": "bvps", "Dividend Yield": "div_yield_pct", "ROCE": "roce_pct",
+    "ROE": "roe_pct", "EPS": "eps", "Price to book value": "pb",
+    "Debt to equity": "de_ratio", "Pledged percentage": "pledged_pct",
+    "Promoter holding": "promoter_pct", "Int Coverage": "interest_coverage",
+    "EVEBITDA": "ev_ebitda", "Return on assets": "roa_pct",
+}
+
+
+def _screener_top_ratios(symbol):
+    """Screener.in's headline-ratio block for `symbol`, normalised; {} if unavailable.
+
+    The block (#top-ratios on the company page) carries the ratios Yahoo is worst
+    at for Indian small caps: ROCE, pledged %, promoter holding, EV/EBITDA,
+    interest coverage, debt/equity. Goes through screener_client, so it shares the
+    one login, pacer and cache with every other Screener.in caller.
+    """
+    try:
+        from bs4 import BeautifulSoup
+        url = _screener_resolve_url(symbol)
+        html = screener_client.get(url, ttl_hours=12) if url else None
+        ul = BeautifulSoup(html or "", "html.parser").select_one("#top-ratios")
+    except Exception:
+        return {}
+    out = {}
+    for li in (ul.find_all("li") if ul else []):
+        name_el = li.select_one(".name")
+        nums = [_screener_parse_num(n.get_text(strip=True)) for n in li.select(".number")]
+        nums = [n for n in nums if not _nan(n)]
+        if not name_el or not nums:
+            continue
+        name = name_el.get_text(strip=True)
+        if name == "High / Low" and len(nums) == 2:
+            out["high_52w"], out["low_52w"] = nums
+        elif name in _SCREENER_RATIO_KEYS:
+            out[_SCREENER_RATIO_KEYS[name]] = nums[0]
+    return out
+
+
+def _peer_snapshot(symbol, need_screener=False):
+    """Headline ratios for `symbol` from Tickertape, then Screener.in; {} if neither has it.
+
+    Tickertape (no login, cached) goes first. Screener.in is only asked when
+    `need_screener` is set or Tickertape lacks P/E, P/B or ROE, so a loop over
+    several peers does not hit its rate limiter needlessly. A value is taken from
+    the first source that has it; `_sources` lists the sources actually used.
+    """
+    snap, used = {}, []
+
+    def has(v):
+        return v is not None and not (isinstance(v, float) and v != v)
+
+    def fill(source, values):
+        took = False
+        for key, val in values.items():
+            if has(val) and key not in snap:
+                snap[key], took = val, True
+        if took:
+            used.append(source)
+
+    tt = {}
+    if tickertape_client is not None:
+        cands = [symbol]
+        if symbol in _RESOLVED_TICKERS:
+            base = _RESOLVED_TICKERS[symbol][1].split(".")[0]
+            if base and base not in cands:
+                cands.append(base)
+        try:
+            sid = next((s for s in map(tickertape_client.resolve_sid, cands) if s), None)
+            tt = tickertape_client.fetch_info(sid) if sid else {}
+        except Exception:
+            tt = {}
+    fill("Tickertape", {
+        "name": tt.get("name"), "sector": tt.get("sector"), "price": tt.get("price"),
+        "market_cap_cr": tt.get("market_cap_cr"), "eps": tt.get("eps"),
+        "pe": tt.get("ttm_pe") or tt.get("pe"), "pb": tt.get("pb"),
+        "roe_pct": tt.get("roe_pct"), "beta": tt.get("beta"),
+    })
+    if need_screener or any(k not in snap for k in ("pe", "pb", "roe_pct")):
+        fill("Screener.in", _screener_top_ratios(symbol))
+    if snap:
+        snap["_sources"] = used
+    return snap
 
 
 def _screener_parse_table(html, section_id):
@@ -6611,7 +6749,10 @@ class DeepFundamentalAnalyzer:
     # EXTENDED: Peer Comparison & Relative Valuation
     # ─────────────────────────────────────────────────────────────────────────
     def peer_comparison(self):
-        """Compare company against sector peers on PE, P/B, returns."""
+        """Compare company against sector peers on PE, P/B, returns.
+
+        Peer ratios come from Tickertape, then Screener.in (see _peer_snapshot);
+        Yahoo is only the last resort. Each peer row records its source."""
         print("  Peer Comparison...")
 
         sp = self.d.sector_peers
@@ -6627,20 +6768,38 @@ class DeepFundamentalAnalyzer:
 
         peer_data = []
         for peer in peers[:10]:
+            # Tickertape, then Screener.in; Yahoo only if neither has a P/E or P/B.
             try:
-                pticker = yf.Ticker(peer["symbol"] + ".NS")
-                pinfo = pticker.info or {}
+                snap = _peer_snapshot(peer["symbol"])
+            except Exception:
+                snap = {}
+            if snap.get("pe") is not None or snap.get("pb") is not None:
                 peer_data.append({
                     "symbol": peer["symbol"],
-                    "pe": pinfo.get("trailingPE", float("nan")),
-                    "pb": pinfo.get("priceToBook", float("nan")),
-                    "ev_ebitda": pinfo.get("enterpriseToEbitda", float("nan")),
-                    "roe": pinfo.get("returnOnEquity", 0) * 100 if pinfo.get("returnOnEquity") else 0,
-                    "market_cap_cr": pinfo.get("marketCap", 0) / 1e7,
+                    "pe": snap.get("pe", float("nan")),
+                    "pb": snap.get("pb", float("nan")),
+                    "ev_ebitda": snap.get("ev_ebitda", float("nan")),
+                    "roe": snap.get("roe_pct") or 0,
+                    "market_cap_cr": snap.get("market_cap_cr") or 0,
                     "change_1y": peer.get("change_1y", 0),
+                    "source": " + ".join(snap.get("_sources", [])),
                 })
-            except Exception:
-                continue
+            else:
+                try:
+                    pticker = yf.Ticker(peer["symbol"] + ".NS")
+                    pinfo = pticker.info or {}
+                    peer_data.append({
+                        "symbol": peer["symbol"],
+                        "pe": pinfo.get("trailingPE", float("nan")),
+                        "pb": pinfo.get("priceToBook", float("nan")),
+                        "ev_ebitda": pinfo.get("enterpriseToEbitda", float("nan")),
+                        "roe": pinfo.get("returnOnEquity", 0) * 100 if pinfo.get("returnOnEquity") else 0,
+                        "market_cap_cr": pinfo.get("marketCap", 0) / 1e7,
+                        "change_1y": peer.get("change_1y", 0),
+                        "source": "Yahoo",
+                    })
+                except Exception:
+                    continue
             if len(peer_data) >= 5:
                 break
 
@@ -7792,8 +7951,10 @@ class ForensicReport(FPDF):
             latest = prof[0]
             self._metric("Revenue", "Rs. {:,.0f} Cr".format(latest.get("revenue", 0) / 1e7) if latest.get("revenue") else "N/A")
             self._metric("Net Income", "Rs. {:,.0f} Cr".format(latest.get("net_income", 0) / 1e7) if latest.get("net_income") else "N/A")
-            self._metric("Operating Margin", "%.1f%%" % (latest.get("opr_margin", 0) * 100) if latest.get("opr_margin") else "N/A")
-            self._metric("Net Margin", "%.1f%%" % (latest.get("net_margin", 0) * 100) if latest.get("net_margin") else "N/A")
+            self._metric("Operating Margin", fmt_num(latest.get("operating_margin", float("nan")), 1) + "%"
+                         if not _nan(latest.get("operating_margin", float("nan"))) else "N/A")
+            self._metric("Net Margin", fmt_num(latest.get("net_margin", float("nan")), 1) + "%"
+                         if not _nan(latest.get("net_margin", float("nan"))) else "N/A")
         debt_data = self.results.get("debt_details", [])
         if debt_data:
             d0 = debt_data[0]
@@ -7824,21 +7985,21 @@ class ForensicReport(FPDF):
             # Moat
             moat = da.get("moat_score", {})
             if moat:
-                self._metric("Competitive Moat", "%d/10 — %s" % (
-                    moat.get("total_score", 0), moat.get("verdict", "")),
-                    C_GREEN if moat.get("total_score", 0) >= 6 else C_YELLOW if moat.get("total_score", 0) >= 4 else C_RED)
+                self._metric("Competitive Moat", "%d/%d — %s" % (
+                    moat.get("score", 0), moat.get("max_score", 10), moat.get("moat_type", "")),
+                    C_GREEN if moat.get("score", 0) >= 6 else C_YELLOW if moat.get("score", 0) >= 4 else C_RED)
             # Risk
             risk = da.get("risk_assessment", {})
             if risk:
                 self._metric("Risk Score", "%.1f/10 — %s" % (
-                    risk.get("risk_score", 0), risk.get("risk_level", "")),
+                    risk.get("risk_score", 0), risk.get("risk_category", "")),
                     C_GREEN if risk.get("risk_score", 0) <= 3 else C_RED if risk.get("risk_score", 0) >= 7 else C_YELLOW)
             # Deep Fundamental Score
             ds = da.get("deep_score", {})
             if ds:
                 self._metric("Deep Fundamental Score", "%.0f/100 — %s" % (
-                    ds.get("total_score", 0), ds.get("recommendation", "")),
-                    C_GREEN if ds.get("total_score", 0) >= 60 else C_RED if ds.get("total_score", 0) < 40 else C_YELLOW)
+                    ds.get("final_score", 0), ds.get("recommendation", "")),
+                    C_GREEN if ds.get("final_score", 0) >= 60 else C_RED if ds.get("final_score", 0) < 40 else C_YELLOW)
             # Technical
             tech = da.get("technical", {})
             if tech:
@@ -8795,12 +8956,12 @@ class ForensicReport(FPDF):
                          C_GREEN if rev_growth > 10 else C_RED if rev_growth < 0 else C_YELLOW)
             self._metric("Net Income Growth (YoY)", "%+.1f%%" % ni_growth,
                          C_GREEN if ni_growth > 10 else C_RED if ni_growth < 0 else C_YELLOW)
-            opm = prof[0].get("opr_margin", 0)
-            npm = prof[0].get("net_margin", 0)
-            if opm:
-                self._metric("Operating Margin", "%.1f%%" % (opm * 100))
-            if npm:
-                self._metric("Net Margin", "%.1f%%" % (npm * 100))
+            opm = prof[0].get("operating_margin", float("nan"))
+            npm = prof[0].get("net_margin", float("nan"))
+            if not _nan(opm):
+                self._metric("Operating Margin", "%.1f%%" % opm)
+            if not _nan(npm):
+                self._metric("Net Margin", "%.1f%%" % npm)
 
         if hasattr(self, "deep_analyzer") and self.deep_analyzer:
             da = self.deep_analyzer.results
@@ -9604,9 +9765,10 @@ class ForensicReport(FPDF):
             self._subsection("Sector Peers")
             prows = [[p["symbol"], "%.1f" % p["pe"] if not _nan(p["pe"]) else "N/A",
                       "%.1f" % p["pb"] if not _nan(p["pb"]) else "N/A",
-                      "%.1f%%" % p.get("change_1y", 0)]
+                      "%.1f%%" % p.get("change_1y", 0), p.get("source", "")]
                      for p in peers[:8]]
-            self._table(["Symbol", "PE", "P/B", "1Y Return"], prows, col_widths=[45, 35, 35, 45])
+            self._table(["Symbol", "PE", "P/B", "1Y Return", "Source"], prows,
+                        col_widths=[35, 25, 25, 30, 65], align=["C", "C", "C", "C", "L"])
 
     def add_deep_relative_strength_section(self):
         """Relative strength vs Nifty section."""
@@ -9901,17 +10063,55 @@ class ForensicReport(FPDF):
         self.add_page()
         self._section("COMPARATIVE ANALYSIS")
         self._intro(
-            "Side-by-side comparison of key financial metrics across user-specified "
-            "companies. This helps assess relative valuation, profitability, growth, "
-            "and financial health. All data sourced from latest available filings via yfinance."
+            "Side-by-side comparison of the main company and the user-specified peers. "
+            "The first table compares the forensic and deep-fundamental scores (each peer "
+            "gets its own full analysis and PDF unless --quick-peers was used). The metric "
+            "tables use Tickertape and Screener.in headline ratios, the merged Yahoo / "
+            "Tickertape / Screener.in financial statements for margins, growth and leverage, "
+            "and Yahoo only where those are silent. N/A means no source had the value. "
+            "Data sources row: TT = Tickertape, SC = Screener.in, FIN = merged financial "
+            "statements."
         )
 
-        # --- Valuation Metrics ---
-        self._subsection("Valuation Metrics")
         headers = ["Metric"] + [c["symbol"] for c in comp_data]
         col_w = min(30, int(160 / len(comp_data)))
         col_widths = [40] + [col_w] * len(comp_data)
         align = ["L"] + ["C"] * len(comp_data)
+
+        # --- Scores (compact) ---
+        scores = {s["symbol"]: s for s in (getattr(self.data, "comparison_scores", None) or [])}
+        if any(len(s) > 2 for s in scores.values()):
+            self._subsection("Forensic & Deep Scores")
+            score_rows = []
+            for metric, key, fmt in [
+                ("Forensic Score (/100)", "forensic_score", "%.0f"),
+                ("Forensic Verdict", "forensic_rec", "%s"),
+                ("Deep Score (/100)", "deep_score", "%.0f"),
+                ("Deep Verdict", "deep_rec", "%s"),
+                ("Beneish M-Score", "beneish_m", "%.2f"),
+                ("Altman Z-Score", "altman_z", "%.2f"),
+                ("Piotroski F (/9)", "piotroski_f", "%d"),
+                ("Red Flags", "red_flags", "%d"),
+                ("Green Flags", "green_flags", "%d"),
+                ("Deep: Valuation", "valuation", "%.0f"),
+                ("Deep: Quality", "quality", "%.0f"),
+                ("Deep: Growth", "growth", "%.0f"),
+                ("Deep: Earn. Quality", "earnings_quality", "%.0f"),
+                ("Deep: Risk (low=bad)", "risk", "%.0f"),
+            ]:
+                row = [metric]
+                for c in comp_data:
+                    v = scores.get(c["symbol"], {}).get(key)
+                    if fmt == "%s":
+                        row.append(str(v)[:int(col_w / 1.9)] if v else "n/a")
+                    else:
+                        row.append(_fmt_cmp(v, fmt) if v is not None else "n/a")
+                score_rows.append(row)
+            self._table(headers, score_rows, col_widths=col_widths, align=align)
+            self._check_page_break(40)
+
+        # --- Valuation Metrics ---
+        self._subsection("Valuation Metrics")
 
         val_rows = []
         for metric, key, fmt in [
@@ -9926,8 +10126,12 @@ class ForensicReport(FPDF):
             row = [metric]
             for c in comp_data:
                 v = c.get(key)
-                row.append(fmt % v if v and not _nan(v) else "N/A")
+                row.append(_fmt_cmp(v, fmt))
             val_rows.append(row)
+        row = ["Data sources"]
+        for c in comp_data:
+            row.append(str(c.get("source", "") or "N/A")[:int(col_w / 1.9)])
+        val_rows.append(row)
         self._table(headers, val_rows, col_widths=col_widths, align=align)
 
         # --- Profitability Metrics ---
@@ -9945,7 +10149,7 @@ class ForensicReport(FPDF):
             row = [metric]
             for c in comp_data:
                 v = c.get(key)
-                row.append(fmt % v if v and not _nan(v) else "N/A")
+                row.append(_fmt_cmp(v, fmt))
             prof_rows.append(row)
         self._table(headers, prof_rows, col_widths=col_widths, align=align)
 
@@ -9962,7 +10166,7 @@ class ForensicReport(FPDF):
             row = [metric]
             for c in comp_data:
                 v = c.get(key)
-                row.append(fmt % v if v and not _nan(v) else "N/A")
+                row.append(_fmt_cmp(v, fmt))
             growth_rows.append(row)
         self._table(headers, growth_rows, col_widths=col_widths, align=align)
 
@@ -9980,7 +10184,7 @@ class ForensicReport(FPDF):
             row = [metric]
             for c in comp_data:
                 v = c.get(key)
-                row.append(fmt % v if v and not _nan(v) else "N/A")
+                row.append(_fmt_cmp(v, fmt))
             health_rows.append(row)
         self._table(headers, health_rows, col_widths=col_widths, align=align)
 
@@ -9998,7 +10202,7 @@ class ForensicReport(FPDF):
             row = [metric]
             for c in comp_data:
                 v = c.get(key)
-                row.append(fmt % v if v and not _nan(v) else "N/A")
+                row.append(_fmt_cmp(v, fmt))
             perf_rows.append(row)
         self._table(headers, perf_rows, col_widths=col_widths, align=align)
 
@@ -10025,6 +10229,13 @@ class ForensicReport(FPDF):
             fastest = max(valid_growth, key=lambda x: x[1])
             verdicts.append("Fastest Revenue Growth: %s (%.1f%%)" % fastest)
 
+        for key, label in (("forensic_score", "Highest Forensic Score"),
+                           ("deep_score", "Highest Deep Fundamental Score")):
+            ranked = [(s["symbol"], s[key]) for s in scores.values()
+                      if s.get(key) is not None and not _nan(s.get(key))]
+            if len(ranked) > 1:
+                verdicts.append("%s: %s (%.0f)" % ((label,) + max(ranked, key=lambda x: x[1])))
+
         for v in verdicts:
             self.cell(0, 5, _latin("  * %s" % v), new_x="LMARGIN", new_y="NEXT")
         self.ln(3)
@@ -10034,199 +10245,248 @@ class ForensicReport(FPDF):
 # COMPARISON DATA FETCHER
 # ══════════════════════════════════════════════════════════════════════════════
 
-def fetch_comparison_metrics(symbols):
-    """Fetch key financial metrics for a list of symbols for comparison.
-    Returns list of dicts with standardised metrics per company.
+def _first(*vals):
+    """First value that is neither None nor NaN (zero counts as a value)."""
+    for v in vals:
+        if v is not None and not (isinstance(v, float) and v != v):
+            return v
+    return None
+
+
+def build_comparison_entry(symbol, data):
+    """One comparison-table column for `symbol`, built from its FinancialData.
+
+    Source order per metric: the Tickertape / Screener.in snapshot (`_peer_snapshot`,
+    Screener.in always consulted here) for valuation, ROE/ROCE, leverage, promoter
+    and pledge; the merged Yahoo -> Tickertape -> Screener.in statements for margins,
+    growth and CAGRs; Yahoo's own info only where both are silent. A metric nobody
+    has stays None (shown as N/A), never 0.
     """
-    print("\n  Fetching comparison data for: %s" % ", ".join(symbols))
-    results = []
+    info = data.info or {}
+    snap = _peer_snapshot(symbol, need_screener=True)
+    ia, ba = data.income_annual, data.balance_annual
 
-    for sym in symbols:
-        sym = sym.strip().upper()
-        print("    %s..." % sym, end=" ")
-        try:
-            ticker, yf_sym, resolved_info, _is_sme = _resolve_yf_ticker(sym)
-            info = ticker.info or {}
+    def stmt(df, key, idx=0):
+        v = safe_get(df, key, idx)
+        return None if _nan(v) else v
 
-            # Market cap in crore
-            mkt_cap = info.get("marketCap", 0) or 0
-            mkt_cap_cr = mkt_cap / 1e7 if mkt_cap else None
+    def pct(num, den):
+        return num / den * 100 if num is not None and den and den > 0 else None
 
-            # Valuation
-            trailing_pe = info.get("trailingPE")
-            forward_pe = info.get("forwardPE")
-            pb = info.get("priceToBook")
-            ev_ebitda = info.get("enterpriseToEbitda")
-            ps = info.get("priceToSalesTrailing12Months")
-            div_yield = info.get("dividendYield")
-            div_yield_pct = div_yield * 100 if div_yield else None
+    def cagr(now, then):
+        return ((now / then) ** (1 / 3) - 1) * 100 if now and then and now > 0 and then > 0 else None
 
-            # Profitability
-            roe = info.get("returnOnEquity")
-            roe_pct = roe * 100 if roe else None
-            roa = info.get("returnOnAssets")
-            roa_pct = roa * 100 if roa else None
-            opm = info.get("operatingMargins")
-            opm_pct = opm * 100 if opm else None
-            npm = info.get("profitMargins")
-            npm_pct = npm * 100 if npm else None
-            eps = info.get("trailingEps")
+    rev, rev1, rev3 = stmt(ia, "revenue", 0), stmt(ia, "revenue", 1), stmt(ia, "revenue", 3)
+    ni, ni1, ni3 = stmt(ia, "net_income", 0), stmt(ia, "net_income", 1), stmt(ia, "net_income", 3)
+    opinc, ebit, ebitda = stmt(ia, "operating_inc"), stmt(ia, "ebit"), stmt(ia, "ebitda")
+    interest = stmt(ia, "interest_exp")
+    ta, cur_a, cur_l = stmt(ba, "total_assets"), stmt(ba, "current_assets"), stmt(ba, "current_liabilities")
+    eq, debt = stmt(ba, "equity"), stmt(ba, "total_debt")
 
-            # Growth
-            rev_growth = info.get("revenueGrowth")
-            rev_growth_pct = rev_growth * 100 if rev_growth else None
-            earn_growth = info.get("earningsGrowth")
-            earn_growth_pct = earn_growth * 100 if earn_growth else None
+    mcap_cr = _first(snap.get("market_cap_cr"), (info.get("marketCap") or 0) / 1e7 or None)
+    # Market values are INR; statements in another currency cannot be divided by them,
+    # and Yahoo's own sales/EV multiples are wrong when it mixes the two (INFY P/S 218).
+    inr_statements = data.statements_currency == "INR"
+    yahoo_multiples_ok = str(info.get("financialCurrency") or "INR").upper() == "INR"
+    capital_employed = ta - cur_l if ta is not None and cur_l is not None else None
+    dy = info.get("dividendYield")
+    yahoo_roe, yahoo_roa = info.get("returnOnEquity"), info.get("returnOnAssets")
+    yahoo_de = info.get("debtToEquity")
 
-            # Financial health
-            de_ratio = info.get("debtToEquity")
-            de_ratio_val = de_ratio / 100 if de_ratio else None  # yfinance gives in %
-            current_ratio = info.get("currentRatio")
+    ph = (data.promoter_holding or {}).get("data") or []
+    held = ph[0] if ph else {}
 
-            # Price performance
-            cmp = info.get("currentPrice") or info.get("regularMarketPrice")
-            high_52w = info.get("fiftyTwoWeekHigh")
-            low_52w = info.get("fiftyTwoWeekLow")
-            beta = info.get("beta")
+    close = None
+    try:
+        if data.historical_prices is not None and len(data.historical_prices) > 20:
+            close = data.historical_prices["Close"].dropna()
+    except Exception:
+        close = None
+    year = close.iloc[-252:] if close is not None and len(close) else None
+    ret_1y = ((year.iloc[-1] / year.iloc[0] - 1) * 100
+              if year is not None and len(year) > 20 and year.iloc[0] > 0 else None)
 
-            # Promoter holding (from yfinance majorHolders if available)
-            promoter_pct = None
-            pledged_pct = None
-            try:
-                holders = ticker.major_holders
-                if holders is not None and not holders.empty:
-                    for _, row in holders.iterrows():
-                        desc = str(row.iloc[1]).lower() if len(row) > 1 else ""
-                        if "insider" in desc or "promoter" in desc:
-                            promoter_pct = float(row.iloc[0])
-            except Exception:
-                pass
+    short = {"Tickertape": "TT", "Screener.in": "SC"}
+    sources = [short[s] for s in snap.get("_sources", [])]
+    if ia is not None and not ia.empty:
+        sources.append("FIN")
+    return {
+        "symbol": symbol,
+        "name": _first(snap.get("name"), info.get("shortName"), symbol),
+        "market_cap_cr": mcap_cr,
+        "trailing_pe": _first(snap.get("pe"), info.get("trailingPE")),
+        "forward_pe": info.get("forwardPE"),
+        "pb": _first(snap.get("pb"), info.get("priceToBook")),
+        "ev_ebitda": _first(snap.get("ev_ebitda"),
+                            info.get("enterpriseToEbitda") if yahoo_multiples_ok else None,
+                            (info["enterpriseValue"] / ebitda
+                             if inr_statements and info.get("enterpriseValue") and ebitda and ebitda > 0
+                             else None)),
+        "ps": _first((mcap_cr * 1e7 / rev) if inr_statements and mcap_cr and rev and rev > 0 else None,
+                     info.get("priceToSalesTrailing12Months") if yahoo_multiples_ok else None),
+        "div_yield_pct": _first(snap.get("div_yield_pct"), dy * 100 if dy else None),
+        "roe_pct": _first(snap.get("roe_pct"), pct(ni, eq), yahoo_roe * 100 if yahoo_roe else None),
+        "roa_pct": _first(snap.get("roa_pct"), pct(ni, ta), yahoo_roa * 100 if yahoo_roa else None),
+        "roce_pct": _first(snap.get("roce_pct"), pct(ebit, capital_employed)),
+        "opm_pct": _first(pct(opinc, rev), (info.get("operatingMargins") or None) and info["operatingMargins"] * 100),
+        "npm_pct": _first(pct(ni, rev), (info.get("profitMargins") or None) and info["profitMargins"] * 100),
+        "eps": _first(snap.get("eps"), info.get("trailingEps")),
+        "rev_growth_pct": _first(pct(rev - rev1, rev1) if rev is not None and rev1 else None,
+                                 (info.get("revenueGrowth") or None) and info["revenueGrowth"] * 100),
+        "earn_growth_pct": _first(pct(ni - ni1, ni1) if ni is not None and ni1 else None,
+                                  (info.get("earningsGrowth") or None) and info["earningsGrowth"] * 100),
+        "rev_cagr_3y_pct": cagr(rev, rev3),
+        "pat_cagr_3y_pct": cagr(ni, ni3),
+        "de_ratio": _first(snap.get("de_ratio"), debt / eq if debt is not None and eq and eq > 0 else None,
+                           yahoo_de / 100 if yahoo_de else None),
+        "current_ratio": _first(cur_a / cur_l if cur_a is not None and cur_l and cur_l > 0 else None,
+                                info.get("currentRatio")),
+        "interest_coverage": _first(snap.get("interest_coverage"),
+                                    ebit / abs(interest) if ebit is not None and interest else None),
+        "promoter_pct": _first(snap.get("promoter_pct"), held.get("promoter_pct")),
+        "pledged_pct": _first(snap.get("pledged_pct"), held.get("pledge_pct")),
+        "cmp": _first(snap.get("price"), info.get("currentPrice"), info.get("regularMarketPrice")),
+        "high_52w": _first(snap.get("high_52w"), info.get("fiftyTwoWeekHigh"),
+                           year.max() if year is not None and len(year) else None),
+        "low_52w": _first(snap.get("low_52w"), info.get("fiftyTwoWeekLow"),
+                          year.min() if year is not None and len(year) else None),
+        "return_1y_pct": ret_1y,
+        "beta": _first(snap.get("beta"), info.get("beta")),
+        "source": "+".join(sources) or "Yahoo",
+    }
 
-            # ROCE — compute from financials if possible
-            roce_pct = None
-            try:
-                inc = ticker.financials
-                bs = ticker.balance_sheet
-                if inc is not None and bs is not None and not inc.empty and not bs.empty:
-                    ebit = None
-                    for label in ["EBIT", "Operating Income"]:
-                        if label in inc.index:
-                            ebit = inc.loc[label].iloc[0]
-                            break
-                    total_assets = None
-                    current_liab = None
-                    for label in ["Total Assets"]:
-                        if label in bs.index:
-                            total_assets = bs.loc[label].iloc[0]
-                    for label in ["Current Liabilities", "Total Current Liabilities"]:
-                        if label in bs.index:
-                            current_liab = bs.loc[label].iloc[0]
-                            break
-                    if ebit and total_assets and current_liab:
-                        ce = total_assets - current_liab
-                        if ce > 0:
-                            roce_pct = (ebit / ce) * 100
-            except Exception:
-                pass
 
-            # Interest coverage
-            interest_coverage = None
-            try:
-                inc = ticker.financials
-                if inc is not None and not inc.empty:
-                    ebit = None
-                    interest = None
-                    for label in ["EBIT", "Operating Income"]:
-                        if label in inc.index:
-                            ebit = inc.loc[label].iloc[0]
-                            break
-                    for label in ["Interest Expense"]:
-                        if label in inc.index:
-                            interest = abs(inc.loc[label].iloc[0])
-                            break
-                    if ebit and interest and interest > 0:
-                        interest_coverage = ebit / interest
-            except Exception:
-                pass
+def _has_usable_data(data):
+    """Whether `fetch_financial_data` found anything worth analysing."""
+    return bool(
+        data.years >= 1
+        or (data.quarters or 0) >= 1
+        or (data.historical_prices is not None and len(data.historical_prices) >= 30)
+        or data.info.get("longName") or data.info.get("shortName")
+    )
 
-            # Revenue & PAT 3Y CAGR
-            rev_cagr_3y_pct = None
-            pat_cagr_3y_pct = None
-            try:
-                inc = ticker.financials
-                if inc is not None and inc.shape[1] >= 4:
-                    rev_now = None
-                    rev_3y = None
-                    pat_now = None
-                    pat_3y = None
-                    for label in ["Total Revenue", "Operating Revenue", "Revenue"]:
-                        if label in inc.index:
-                            rev_now = inc.loc[label].iloc[0]
-                            rev_3y = inc.loc[label].iloc[3]
-                            break
-                    for label in ["Net Income", "Net Income Common Stockholders"]:
-                        if label in inc.index:
-                            pat_now = inc.loc[label].iloc[0]
-                            pat_3y = inc.loc[label].iloc[3]
-                            break
-                    if rev_now and rev_3y and rev_3y > 0:
-                        rev_cagr_3y_pct = ((rev_now / rev_3y) ** (1/3) - 1) * 100
-                    if pat_now and pat_3y and pat_3y > 0:
-                        pat_cagr_3y_pct = ((pat_now / pat_3y) ** (1/3) - 1) * 100
-            except Exception:
-                pass
 
-            # 1Y Return
-            return_1y_pct = None
-            try:
-                hist = ticker.history(period="1y")
-                if hist is not None and len(hist) > 20:
-                    p_start = hist["Close"].iloc[0]
-                    p_end = hist["Close"].iloc[-1]
-                    if p_start > 0:
-                        return_1y_pct = ((p_end / p_start) - 1) * 100
-            except Exception:
-                pass
+def _analyze_symbol(symbol, documents_dir=None):
+    """Steps 1-4 for one symbol: fetch, forensic scores, extended fetches, deep analysis.
 
-            entry = {
-                "symbol": sym,
-                "name": info.get("shortName", sym),
-                "market_cap_cr": mkt_cap_cr,
-                "trailing_pe": trailing_pe,
-                "forward_pe": forward_pe,
-                "pb": pb,
-                "ev_ebitda": ev_ebitda,
-                "ps": ps,
-                "div_yield_pct": div_yield_pct,
-                "roe_pct": roe_pct,
-                "roa_pct": roa_pct,
-                "roce_pct": roce_pct,
-                "opm_pct": opm_pct,
-                "npm_pct": npm_pct,
-                "eps": eps,
-                "rev_growth_pct": rev_growth_pct,
-                "earn_growth_pct": earn_growth_pct,
-                "rev_cagr_3y_pct": rev_cagr_3y_pct,
-                "pat_cagr_3y_pct": pat_cagr_3y_pct,
-                "de_ratio": de_ratio_val,
-                "current_ratio": current_ratio,
-                "interest_coverage": interest_coverage,
-                "promoter_pct": promoter_pct,
-                "pledged_pct": pledged_pct,
-                "cmp": cmp,
-                "high_52w": high_52w,
-                "low_52w": low_52w,
-                "return_1y_pct": return_1y_pct,
-                "beta": beta,
-            }
-            results.append(entry)
-            print("OK (Mkt Cap: %.0f Cr)" % (mkt_cap_cr or 0))
+    Returns {data, analyzer, results, deep_analyzer, deep_results}, or None when no
+    usable data exists for the symbol. Writes no PDF (see `_write_report`).
+    """
+    data = fetch_financial_data(symbol)
+    if not _has_usable_data(data):
+        print("\nCannot proceed — no usable data found for '%s'." % symbol)
+        print("Tried .NS, .BO and yfinance search — no financials, no quarterly,")
+        print("no price history and no company info were returned.")
+        return None
+    if data.years < 2:
+        print("\nProceeding with limited data (%d annual yr(s), %d qtr(s), %s price days)." % (
+            data.years, data.quarters or 0,
+            len(data.historical_prices) if data.historical_prices is not None else 0))
+        print("Some forensic checks (Beneish, Piotroski trends) need t vs t-1 and will")
+        print("degrade gracefully to neutral defaults where prior-year values are missing.")
 
-        except Exception as e:
-            print("FAILED (%s)" % e)
-            results.append({"symbol": sym, "name": sym})
+    # Forensic analysis
+    analyzer = ForensicAnalyzer(data)
+    results = analyzer.run_all()
 
-    return results
+    # Auto-fetch extended data (concalls, investor pres, shareholding, peers, etc.)
+    if not documents_dir:
+        data.concall_texts = fetch_concall_transcripts(symbol)
+        data.annual_report_texts = fetch_investor_presentations(symbol)
+
+    data.shareholding_quarterly = fetch_shareholding_history(symbol)
+    data.sast_disclosures = fetch_sast_disclosures(symbol)
+    data.delivery_data = fetch_delivery_data(symbol)
+    data.sector_peers = fetch_sector_peers(symbol)
+    data.corporate_actions = fetch_corporate_actions(symbol)
+    data.related_party_filings = fetch_related_party_filings(symbol)
+    data.mf_institutional_data = fetch_mutual_fund_data(symbol)
+
+    # Filings library (independent of yfinance — works for SME via index=sme retry)
+    data.financial_results_filings = fetch_financial_results_filings(symbol)
+    data.annual_report_filings = fetch_annual_report_filings(symbol)
+    data.filings_summary = {
+        "concalls": len(data.concall_texts or []),
+        "investor_pres": len(data.annual_report_texts or []),
+        "financial_results": len(data.financial_results_filings or []),
+        "annual_reports": len(data.annual_report_filings or []),
+        "sast": len(data.sast_disclosures or []),
+        "rpt": len(data.related_party_filings or []),
+        "credit_ratings": len(data.credit_ratings or []),
+    }
+    print("\n  Filings library summary: %s" % ", ".join(
+        "%s=%d" % (k, v) for k, v in data.filings_summary.items() if v))
+
+    # If yfinance gave us nothing numeric, try parsing the latest results PDF for revenue/PAT
+    if data.years == 0 and data.financial_results_filings:
+        _augment_financials_from_filings(data)
+
+    # Order book history (press releases + investor presentations)
+    data.order_book_history = fetch_order_book_from_filings(symbol)
+
+    deep_analyzer = DeepFundamentalAnalyzer(data, forensic_analyzer=analyzer)
+    deep_results = deep_analyzer.run_all(documents_dir=documents_dir)
+    data.deep_results = deep_results
+    return {"data": data, "analyzer": analyzer, "results": results,
+            "deep_analyzer": deep_analyzer, "deep_results": deep_results}
+
+
+def _write_report(symbol, ctx):
+    """LLM executive summary + PDF for an analysed symbol; returns the PDF path."""
+    data, analyzer = ctx["data"], ctx["analyzer"]
+    data.llm_executive_summary = llm_executive_summary(
+        symbol, analyzer, ctx["deep_results"], data)
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    pdf_path = os.path.join(SCRIPT_DIR, "forensic_report_%s_%s.pdf" % (symbol, timestamp))
+    report = ForensicReport(symbol, data, analyzer)
+    report.deep_analyzer = ctx["deep_analyzer"]
+    report.generate(pdf_path)
+    return pdf_path
+
+
+def _score_row(symbol, ctx):
+    """Compact score summary for one stock; only {symbol, pdf} when it was not analysed."""
+    row = {"symbol": symbol, "pdf": (ctx or {}).get("pdf")}
+    if not ctx or ctx.get("analyzer") is None:
+        return row
+    res, deep = ctx["results"], ctx["deep_results"] or {}
+    overall, dscore = res.get("overall", {}), deep.get("deep_score", {})
+    comp = dscore.get("component_scores", {})
+    row.update(
+        forensic_score=overall.get("final_score"), forensic_rec=overall.get("recommendation"),
+        deep_score=dscore.get("final_score"), deep_rec=dscore.get("recommendation"),
+        beneish_m=res.get("beneish", {}).get("m_score"),
+        altman_z=res.get("altman", {}).get("z_score"),
+        piotroski_f=res.get("piotroski", {}).get("f_score"),
+        red_flags=len(ctx["analyzer"].red_flags), green_flags=len(ctx["analyzer"].green_flags),
+        valuation=comp.get("valuation"), quality=comp.get("quality"), growth=comp.get("growth"),
+        earnings_quality=comp.get("earnings_quality"), risk=comp.get("risk"))
+    return row
+
+
+def _print_score_table(rows):
+    """Console version of the PDF's score comparison, plus each stock's PDF path."""
+    def n(v, fmt):
+        return fmt % v if v is not None and not _nan(v) else "n/a"
+
+    print("\n" + "=" * 100)
+    print("  SCORE COMPARISON")
+    print("=" * 100)
+    print("  %-12s %8s %-14s %6s %-9s %8s %7s %6s %4s %5s" % (
+        "Symbol", "Forensic", "Verdict", "Deep", "Verdict", "Beneish", "Altman", "Piotr.", "Red", "Green"))
+    for r in rows:
+        if r.get("forensic_score") is None:
+            print("  %-12s not analysed (no scores)" % r["symbol"])
+            continue
+        print("  %-12s %8s %-14s %6s %-9s %8s %7s %6s %4s %5s" % (
+            r["symbol"], n(r["forensic_score"], "%.0f"), str(r.get("forensic_rec", ""))[:14],
+            n(r["deep_score"], "%.0f"), str(r.get("deep_rec", ""))[:9],
+            n(r.get("beneish_m"), "%.2f"), n(r.get("altman_z"), "%.2f"),
+            n(r.get("piotroski_f"), "%d"), r["red_flags"], r["green_flags"]))
+    for r in rows:
+        if r.get("pdf"):
+            print("  %-12s %s" % (r["symbol"], r["pdf"]))
+    print("=" * 100)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -10362,15 +10622,19 @@ def llm_annual_report_analysis(text, regex_results):
 # MAIN ENTRY POINT
 # ══════════════════════════════════════════════════════════════════════════════
 
-def run(symbol=None, documents_dir=None, compare=None, use_llm=True):
+def run(symbol=None, documents_dir=None, compare=None, use_llm=True, full_peers=True):
     """Run the complete forensic + deep fundamental analysis.
 
     Args:
         symbol: NSE symbol (e.g. 'RELIANCE'). Defaults to COMPANY_SYMBOL.
         documents_dir: Optional path to a folder containing concall PDFs
                        and annual report PDFs for NLP analysis.
-        compare: List of NSE symbols to include in comparative analysis section.
+        compare: List of NSE symbols to compare the main symbol against.
         use_llm: If False, skip all LLM calls (equivalent to --no-llm).
+        full_peers: True (default) runs the full analysis and writes a full PDF
+                    for every peer, so the report can compare forensic and deep
+                    scores. False (--quick-peers) only fetches each peer's data
+                    for the metric tables: no scores, no peer PDFs, much faster.
     """
     global _USE_LLM
     _USE_LLM = use_llm
@@ -10379,99 +10643,67 @@ def run(symbol=None, documents_dir=None, compare=None, use_llm=True):
         symbol = COMPANY_SYMBOL
 
     symbol = symbol.strip().upper()
+    peers = []
+    for s in compare or []:
+        s = s.strip().upper()
+        if s and s != symbol and s not in peers:
+            peers.append(s)
 
     print("=" * 64)
     print("  FORENSIC + DEEP FUNDAMENTAL ANALYSIS")
     print("  Symbol: %s" % symbol)
-    if compare:
-        print("  Compare: %s" % ", ".join(compare))
+    if peers:
+        print("  Compare: %s  (%s)" % (", ".join(peers),
+              "full analysis + PDF per peer" if full_peers else "data only, --quick-peers"))
     print("  Date  : %s" % datetime.datetime.now().strftime("%d-%b-%Y %H:%M"))
     print("=" * 64)
 
-    # Step 1: Fetch data
-    data = fetch_financial_data(symbol)
-
-    has_any_data = (
-        data.years >= 1
-        or (data.quarters or 0) >= 1
-        or (data.historical_prices is not None and len(data.historical_prices) >= 30)
-        or bool(data.info.get("longName") or data.info.get("shortName"))
-    )
-    if not has_any_data:
-        print("\nCannot proceed — no usable data found for '%s'." % symbol)
-        print("Tried .NS, .BO and yfinance search — no financials, no quarterly,")
-        print("no price history and no company info were returned.")
+    # Steps 1-4 for the main symbol (fails fast before any peer work is spent)
+    ctx = _analyze_symbol(symbol, documents_dir)
+    if ctx is None:
         return
-    if data.years < 2:
-        print("\nProceeding with limited data (%d annual yr(s), %d qtr(s), %s price days)." % (
-            data.years, data.quarters or 0,
-            len(data.historical_prices) if data.historical_prices is not None else 0))
-        print("Some forensic checks (Beneish, Piotroski trends) need t vs t-1 and will")
-        print("degrade gracefully to neutral defaults where prior-year values are missing.")
+    data, analyzer = ctx["data"], ctx["analyzer"]
+    results, deep_results = ctx["results"], ctx["deep_results"]
 
-    # Step 2: Forensic Analysis
-    analyzer = ForensicAnalyzer(data)
-    results = analyzer.run_all()
+    # Each peer: its own full analysis + PDF (default) or just its data
+    peer_ctx = []
+    for peer in peers:
+        print("\n" + "=" * 64)
+        print("  PEER: %s" % peer)
+        print("=" * 64)
+        try:
+            if full_peers:
+                pctx = _analyze_symbol(peer)
+                if pctx:
+                    pctx["pdf"] = _write_report(peer, pctx)
+            else:
+                pdata = fetch_financial_data(peer)
+                pctx = {"data": pdata, "analyzer": None} if _has_usable_data(pdata) else None
+        except Exception as e:
+            print("  Peer %s failed: %s" % (peer, e))
+            pctx = None
+        peer_ctx.append((peer, pctx))
 
-    # Step 3: Auto-fetch extended data (concalls, investor pres, shareholding, peers, etc.)
-    if not documents_dir:
-        data.concall_texts = fetch_concall_transcripts(symbol)
-        data.annual_report_texts = fetch_investor_presentations(symbol)
-
-    data.shareholding_quarterly = fetch_shareholding_history(symbol)
-    data.sast_disclosures = fetch_sast_disclosures(symbol)
-    data.delivery_data = fetch_delivery_data(symbol)
-    data.sector_peers = fetch_sector_peers(symbol)
-    data.corporate_actions = fetch_corporate_actions(symbol)
-    data.related_party_filings = fetch_related_party_filings(symbol)
-    data.mf_institutional_data = fetch_mutual_fund_data(symbol)
-
-    # Filings library (independent of yfinance — works for SME via index=sme retry)
-    data.financial_results_filings = fetch_financial_results_filings(symbol)
-    data.annual_report_filings = fetch_annual_report_filings(symbol)
-    data.filings_summary = {
-        "concalls": len(data.concall_texts or []),
-        "investor_pres": len(data.annual_report_texts or []),
-        "financial_results": len(data.financial_results_filings or []),
-        "annual_reports": len(data.annual_report_filings or []),
-        "sast": len(data.sast_disclosures or []),
-        "rpt": len(data.related_party_filings or []),
-        "credit_ratings": len(data.credit_ratings or []),
-    }
-    print("\n  Filings library summary: %s" % ", ".join(
-        "%s=%d" % (k, v) for k, v in data.filings_summary.items() if v))
-
-    # If yfinance gave us nothing numeric, try parsing the latest results PDF for revenue/PAT
-    if data.years == 0 and data.financial_results_filings:
-        _augment_financials_from_filings(data)
-
-    # Order book history (press releases + investor presentations)
-    data.order_book_history = fetch_order_book_from_filings(symbol)
-
-    # Comparative analysis (user-specified peer companies)
-    if compare:
-        all_compare_symbols = [symbol] + [s.strip().upper() for s in compare if s.strip()]
-        data.comparison_data = fetch_comparison_metrics(all_compare_symbols)
+    # Comparative analysis: metric columns + compact score table
+    score_rows = []
+    if peers:
+        data.comparison_data = []
+        for sym, c in [(symbol, ctx)] + peer_ctx:
+            try:
+                data.comparison_data.append(build_comparison_entry(sym, c["data"]) if c else
+                                            {"symbol": sym, "name": sym})
+            except Exception as e:
+                print("  Comparison column for %s failed: %s" % (sym, e))
+                data.comparison_data.append({"symbol": sym, "name": sym})
+        score_rows = [_score_row(sym, c) for sym, c in [(symbol, ctx)] + peer_ctx]
+        data.comparison_scores = score_rows
     else:
         data.comparison_data = None
 
-    # Step 4: Deep Fundamental Analysis
-    deep_analyzer = DeepFundamentalAnalyzer(data, forensic_analyzer=analyzer)
-    deep_results = deep_analyzer.run_all(documents_dir=documents_dir)
-    data.deep_results = deep_results
-
-    # Step 4b: LLM Executive Summary (post-processing — all data computed)
-    data.llm_executive_summary = llm_executive_summary(
-        symbol, analyzer, deep_results, data)
-
-    # Step 5: Generate PDF
-    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    pdf_name = "forensic_report_%s_%s.pdf" % (symbol, timestamp)
-    pdf_path = os.path.join(SCRIPT_DIR, pdf_name)
-
-    report = ForensicReport(symbol, data, analyzer)
-    report.deep_analyzer = deep_analyzer
-    report.generate(pdf_path)
+    # Step 5: Generate PDF (LLM executive summary + report)
+    pdf_path = _write_report(symbol, ctx)
+    if score_rows:
+        score_rows[0]["pdf"] = pdf_path
 
     # Step 6: Console summary
     print("\n" + "=" * 64)
@@ -10484,10 +10716,12 @@ def run(symbol=None, documents_dir=None, compare=None, use_llm=True):
     print("  Recommendation    : %s" % deep_sc.get("recommendation", overall.get("recommendation", "N/A")))
     print("  Red Flags         : %d" % len(analyzer.red_flags))
     print("  Green Flags       : %d" % len(analyzer.green_flags))
-    print("  Moat Signals      : %d" % len(deep_analyzer.moat_signals))
-    print("  Risk Factors      : %d" % len(deep_analyzer.risk_factors))
+    print("  Moat Signals      : %d" % len(ctx["deep_analyzer"].moat_signals))
+    print("  Risk Factors      : %d" % len(ctx["deep_analyzer"].risk_factors))
     print("  Report            : %s" % pdf_path)
     print("=" * 64)
+    if score_rows:
+        _print_score_table(score_rows)
 
     return results, deep_results, pdf_path
 
@@ -10496,14 +10730,18 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(
         description="Forensic Accounting Report Generator",
-        usage="python3 forensic_accounting.py SYMBOL [--compare PEER1,PEER2,...]",
+        usage="python3 forensic_accounting.py SYMBOL [--compare PEER1,PEER2,...] [--quick-peers] [--no-llm]",
     )
     parser.add_argument("symbol", nargs="?", default=None,
                         help="NSE symbol (e.g. TCS, RELIANCE). "
                              "Defaults to COMPANY_SYMBOL in script.")
     parser.add_argument("--compare", "-c", type=str, default=None,
-                        help="Comma-separated list of peer symbols for comparative analysis "
-                             "(e.g. --compare DANISH,VOLTAMP,INDOTECH,SHILCTECH)")
+                        help="Comma-separated list of peer symbols to compare against "
+                             "(e.g. --compare DANISH,VOLTAMP,INDOTECH,SHILCTECH). Each peer "
+                             "gets its own full analysis and PDF unless --quick-peers is set.")
+    parser.add_argument("--quick-peers", action="store_true",
+                        help="With --compare: fetch only each peer's data for the metric "
+                             "tables (no peer scores, no peer PDFs; much faster)")
     parser.add_argument("--no-llm", action="store_true",
                         help="Skip LLM narrative synthesis (report uses computed scores only)")
     args = parser.parse_args()
@@ -10512,4 +10750,5 @@ if __name__ == "__main__":
     if args.compare:
         compare_list = [s.strip() for s in args.compare.split(",") if s.strip()]
 
-    run(symbol=args.symbol, compare=compare_list, use_llm=not args.no_llm)
+    run(symbol=args.symbol, compare=compare_list, use_llm=not args.no_llm,
+        full_peers=not args.quick_peers)

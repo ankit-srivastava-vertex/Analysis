@@ -29,6 +29,7 @@ Public API
 ``fetch_statements(sid)``    normalized annual + interim statement records
 ``fetch_info(sid)``          price, market cap, EPS, book value, P/E, P/B, ROE, beta,
                             ISIN and sector (cached 12h; beta is null for most SME)
+``load_sector_map()``        {TICKER: Tickertape sector} for every listing (cached 7d)
 
 Each record carries a ``reporting`` field ("consolidated" or "standalone").
 Callers that merge these frames with another source must check it: splicing a
@@ -46,6 +47,7 @@ import requests
 
 CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
 UNIVERSE_CACHE = os.path.join(CACHE_DIR, "tickertape_universe.json")
+SECTOR_CACHE = os.path.join(CACHE_DIR, "tickertape_sectors.json")
 UNIVERSE_TTL_SECONDS = 7 * 86400
 
 SCREENER_QUERY_URL = "https://api.tickertape.in/screener/query"
@@ -114,6 +116,7 @@ CASHFLOW_MAP = {
 
 _session = None
 _universe = None
+_sectors = None
 
 
 def _get_session():
@@ -124,10 +127,9 @@ def _get_session():
     return _session
 
 
-def _download_universe():
-    """Page through screener/query and return {TICKER: sid} for every listing."""
+def _universe_rows():
+    """Yield every screener/query result row, paging until the list is exhausted."""
     session = _get_session()
-    out = {}
     offset = 0
     while offset <= 8000:
         body = {"match": {}, "sortBy": "mrktCapf", "sortOrder": -1,
@@ -137,15 +139,74 @@ def _download_universe():
         results = (resp.json().get("data") or {}).get("results") or []
         if not results:
             break
-        for row in results:
-            info = (row.get("stock") or {}).get("info") or {}
-            ticker = str(info.get("ticker") or "").strip().upper()
-            if ticker and row.get("sid"):
-                out[ticker] = row["sid"]
+        yield from results
         offset += len(results)
         if len(results) < 500:
             break
+
+
+def _download_universe():
+    """Page through screener/query and return {TICKER: sid} for every listing."""
+    out = {}
+    for row in _universe_rows():
+        info = (row.get("stock") or {}).get("info") or {}
+        ticker = str(info.get("ticker") or "").strip().upper()
+        if ticker and row.get("sid"):
+            out[ticker] = row["sid"]
     return out
+
+
+def _download_sectors():
+    """Page through screener/query and return {TICKER: sector} for every listing."""
+    out = {}
+    for row in _universe_rows():
+        info = (row.get("stock") or {}).get("info") or {}
+        ticker = str(info.get("ticker") or "").strip().upper()
+        sector = str(info.get("sector") or "").strip()
+        if ticker and sector:
+            out[ticker] = sector
+    return out
+
+
+def load_sector_map():
+    """Return {TICKER: Tickertape sector}, cached a week; {} if unavailable."""
+    global _sectors
+    if _sectors is not None:
+        return _sectors
+
+    if os.path.exists(SECTOR_CACHE):
+        age = time.time() - os.path.getmtime(SECTOR_CACHE)
+        if age < UNIVERSE_TTL_SECONDS:
+            try:
+                with open(SECTOR_CACHE) as fh:
+                    _sectors = json.load(fh)
+                return _sectors
+            except Exception:
+                pass
+
+    try:
+        fresh = _download_sectors()
+    except Exception:
+        fresh = {}
+
+    if fresh:
+        try:
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            with open(SECTOR_CACHE, "w") as fh:
+                json.dump(fresh, fh)
+        except Exception:
+            pass
+        _sectors = fresh
+    else:
+        _sectors = {}
+        if os.path.exists(SECTOR_CACHE):
+            # Upstream is down; a stale map beats no map.
+            try:
+                with open(SECTOR_CACHE) as fh:
+                    _sectors = json.load(fh)
+            except Exception:
+                pass
+    return _sectors
 
 
 def _load_universe():
