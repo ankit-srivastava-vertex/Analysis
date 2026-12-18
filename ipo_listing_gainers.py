@@ -6970,6 +6970,35 @@ def anchors_to_frame(merged: dict[str, list[Anchor]],
     return pd.DataFrame(rows, columns=list(ANCHOR_COLUMNS))
 
 
+def _anchor_gap_note(winners: list[IPO], shown: pd.DataFrame) -> str:
+    """Caption sentence for the Anchor Investors tab: how many gainers are not
+    on it and why, so a smaller count than the Gainers tab is not a mystery.
+
+    Most are issues that reserved no anchor portion (typically SME issues with
+    only a market-maker reservation), so no anchor letter exists; that verdict
+    comes from the fetch stage's remembered probes. Any other gainer without
+    rows is listed separately as not yet published or unreadable."""
+    on_tab = set(shown[ANCHOR_COLUMNS[0]]) if not shown.empty else set()
+    gap = [w for w in winners if w.company not in on_tab]
+    if not gap:
+        return f"All {len(winners)} IPOs on the Gainers tab are shown. "
+    probes = _probe_load()
+    no_portion = sorted(w.symbol for w in gap
+                        if probes.get(w.symbol, {}).get("state") == "no_anchor")
+    other = sorted(w.symbol for w in gap if w.symbol not in no_portion)
+    sme = sum(1 for w in gap if w.symbol in no_portion and w.segment != "Mainboard")
+    parts = [f"{len(winners)} IPOs are on the Gainers tab; {len(gap)} of them have "
+             "no anchor allocation to show and are not listed here. "]
+    if no_portion:
+        parts.append(f"{len(no_portion)} reserved no anchor portion in their issue "
+                     f"({sme} SME, {len(no_portion) - sme} mainboard), so no anchor "
+                     f"letter was ever filed: {', '.join(no_portion)}. ")
+    if other:
+        parts.append(f"{len(other)} have no anchor rows yet (letter not published, "
+                     f"or could not be read): {', '.join(other)}. ")
+    return "".join(parts)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # LLM SYNTHESIS LAYER
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -8750,6 +8779,7 @@ def main() -> int:
     win_syms = {w.symbol for w in winners}
     anchors_tab_df = anchors_to_frame(
         {k: v for k, v in merged.items() if k in win_syms}, winners, universe=ipos)
+    anchor_gap_note = _anchor_gap_note(winners, anchors_tab_df)
     health_warning = (
         f"DATA WARNING — {len(bad_sources)} source(s) need attention "
         f"({', '.join(r['Source'] for r in bad_sources[:3])}"
@@ -8775,9 +8805,9 @@ def main() -> int:
         ("Anchor Investors",
          f"{len(anchors_tab_df)} anchor allocations across "
          f"{anchors_tab_df[ANCHOR_COLUMNS[0]].nunique() if not anchors_tab_df.empty else 0} "
-         "issues — only the IPOs on the Gainers tab (the workbook's sheet also "
-         "keeps anchors of other issues). Amount = shares x allocation price. "
-         "The issuer is printed once per block.", anchors_tab_df,
+         f"issues. {anchor_gap_note}Only the IPOs on the Gainers tab are shown (the "
+         "workbook's sheet also keeps anchors of other issues). Amount = shares x "
+         "allocation price. The issuer is printed once per block.", anchors_tab_df,
          ANCHOR_COLUMNS[0], [ANCHOR_COLUMNS[0]], False, True),
         ("Investor Frequency", key_note, freq_df, None, ["Investor", "Symbols"],
          True, True),
