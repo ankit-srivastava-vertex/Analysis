@@ -772,9 +772,14 @@ for a ≥50% gain, then extracts the **complete** anchor-investor list for each
 winner from its official "Allocation to Anchor Investors" filing — and ranks the
 investors that recur across deals. The recurrence ranking is the real output.
 
-**Two return measures** (either one qualifies, both on CLOSE not intraday high):
+**Three return measures** (any one qualifies, all on CLOSE not intraday high):
 1. Listing-day return vs issue price
 2. Peak CLOSE within 30 days of listing vs issue price
+3. Peak CLOSE within 60 days of listing vs issue price (`--long-window-days`)
+
+An IPO whose best close in the 60 days was listing day itself is excluded (a pop,
+not growth). The HTML `Anchor Investors` tab lists only the IPOs on the `Gainers`
+tab; the workbook sheet keeps every anchor row because re-runs merge into it.
 
 **CLI Options:**
 
@@ -784,6 +789,7 @@ investors that recur across deals. The recurrence ranking is the real output.
 | `--end` | today | Listing window end |
 | `--threshold` | `50.0` | Minimum qualifying gain % |
 | `--window-days` | `30` | Peak lookback after listing |
+| `--long-window-days` | `60` | Longer lookback for the third gain condition |
 | `--workers` | `5` | Price-fetch threads |
 | `--limit` | `0` (all) | Debug: first N IPOs only |
 | `--bse-recent` | off | Add BSE live-window supplement |
@@ -812,7 +818,7 @@ blocks the API, historical IPOs and their issue prices still work.
 ```bash
 python3 ipo_listing_gainers.py                     # 2025-01-01..today, >=50%
 python3 ipo_listing_gainers.py --threshold 100     # only >=100% movers
-python3 ipo_listing_gainers.py --window-days 60    # wider peak lookback
+python3 ipo_listing_gainers.py --long-window-days 90   # wider third condition
 python3 ipo_listing_gainers.py --bse-recent        # add BSE live supplement
 python3 ipo_listing_gainers.py --limit 10          # quick smoke test
 ```

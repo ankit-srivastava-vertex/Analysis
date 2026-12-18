@@ -1,6 +1,6 @@
 """
 ipo_listing_gainers.py — screen IPOs that gained >=50% on listing day or within
-a month of listing, and map the anchor investors behind them.
+60 days of listing, and map the anchor investors behind them.
 ================================================================================
 
 PURPOSE
@@ -17,15 +17,17 @@ track forward. The frequency sheet is what surfaces that pattern.
 WHAT IT DOES
 ------------
 For every equity IPO listed in a chosen window (default: 01-Jan-2025 .. today),
-compute two returns versus the issue price and flag the stock if EITHER crosses
+compute three returns versus the issue price and flag the stock if ANY crosses
 a threshold (default +50%):
 
   1. Listing-day return   = (listing-day CLOSE - issue price) / issue price
   2. 30-day peak return   = (highest CLOSE within 30 calendar days of listing
                              - issue price) / issue price
+  3. 60-day peak return   = the same over 60 calendar days (--long-window-days);
+                             it adds the stocks that only got there in days 31-60.
 
-Both are measured on CLOSE, not intraday high, so the numbers are achievable
-rather than theoretical. EITHER crossing qualifies the IPO: a stock that opened
+All are measured on CLOSE, not intraday high, so the numbers are achievable
+rather than theoretical. ANY crossing qualifies the IPO: a stock that opened
 flat and ran up over the next month is as interesting as a listing-day pop.
 
 Qualifying IPOs are printed as a table (biggest gain first) and written to a
@@ -40,7 +42,9 @@ four-sheet Excel `ipo_listing_gainers.xlsx` plus a tabbed dashboard
                                  Shares Allotted | Price ₹.
   * Sheet `Investor Frequency` — how often each anchor investor recurs, keyed
                                  on the first two words of its name.
-The HTML carries the same four tabs, styled like market_charts.html.
+The HTML carries the same four tabs, styled like market_charts.html. Its Anchor
+Investors tab lists only the IPOs that qualified on the Gainers tab; the workbook
+sheet keeps every anchor row because it is also the store that re-runs merge into.
 
 END-TO-END WORKFLOW
 -------------------
@@ -410,7 +414,7 @@ Common invocations:
     python3 ipo_listing_gainers.py                     # 2025-01-01..today, >=50%
     python3 ipo_listing_gainers.py --start 2025-08-01  # custom window start
     python3 ipo_listing_gainers.py --threshold 100     # only >=100% movers
-    python3 ipo_listing_gainers.py --window-days 60    # wider peak lookback
+    python3 ipo_listing_gainers.py --long-window-days 90   # wider 3rd condition
     python3 ipo_listing_gainers.py --workers 6         # price-fetch concurrency
     python3 ipo_listing_gainers.py --fast              # opt-in quick run (see FRESHNESS)
     python3 ipo_listing_gainers.py --refresh-all       # emergency full re-verification
@@ -426,6 +430,7 @@ FLAGS
   --end DATE          default today        listing window end
   --threshold PCT     default 50           minimum qualifying gain
   --window-days N     default 30           peak lookback after listing
+  --long-window-days N  default 60         longer lookback for the 3rd condition
   --workers N         default 8            price-fetch threads
   --limit N           default 0 (all)      debug: first N IPOs only
   --bse-recent        off                  add BSE live-window supplement
@@ -698,6 +703,10 @@ class IPO:
     peak_close: float | None = None
     peak_date: date | None = None
     peak_pct: float | None = None
+    # Best close within LONG_WINDOW_DAYS of listing (the third gain condition).
+    peak60_close: float | None = None
+    peak60_date: date | None = None
+    peak60_pct: float | None = None
     note: str = ""
     # True for an issue that cannot be priced yet (a BSE issue with no scrip code
     # because it has not listed): it stays in the sheet with its `note`, but no
@@ -1313,8 +1322,13 @@ def _download(symbol: str, start: date, end: date) -> pd.DataFrame | None:
 # compute_returns), not as a later first-traded date.
 RECENT_LISTING_GAP_DAYS = 10
 
+# Third qualifying condition: the best close within this many calendar days of
+# listing is itself compared with the gain threshold (see --long-window-days).
+LONG_WINDOW_DAYS = 60
 
-def compute_returns(ipo: IPO, window_days: int) -> IPO:
+
+def compute_returns(ipo: IPO, window_days: int,
+                    long_days: int = LONG_WINDOW_DAYS) -> IPO:
     """Fill in an IPO's listing-day and peak returns from price history.
 
     Results are cached on disk, but how long a cached result may be trusted
@@ -1348,10 +1362,11 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
     quote = ipo.quote_symbol or ipo.symbol
     # v3: the ticker fallback below changes what can be priced, so every result
     # cached under v2 (above all the stored "no price data" ones) is discarded.
-    key = f"ret_v3_{quote}_{ipo.listing_date:%Y%m%d}_{window_days}"
+    key = f"ret_v4_{quote}_{ipo.listing_date:%Y%m%d}_{window_days}_{long_days}"
     today = date.today()
-    window_closed = ipo.listing_date + timedelta(days=window_days + 1) <= today
-    old_enough = ipo.listing_date + timedelta(days=window_days + 15) <= today
+    span = max(window_days, long_days)    # the longest peak window decides when a result is final
+    window_closed = ipo.listing_date + timedelta(days=span + 1) <= today
+    old_enough = ipo.listing_date + timedelta(days=span + 15) <= today
     cached = cache_get(key, ttl_seconds=14 * 24 * 3600)
     if cached is not None:
         has_price = cached.get("lc") is not None
@@ -1367,13 +1382,16 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
             ipo.peak_close = cached.get("pc")
             ipo.peak_date = parse_date(cached.get("pd") or "")
             ipo.peak_pct = cached.get("pp")
+            ipo.peak60_close = cached.get("p6c")
+            ipo.peak60_date = parse_date(cached.get("p6d") or "")
+            ipo.peak60_pct = cached.get("p6p")
             ipo.note = cached.get("note", "")
             return ipo
 
     freshness_note("prices", "re-priced from the feeds")
     reported = ipo.listing_date
     start = reported - timedelta(days=12)
-    end = reported + timedelta(days=window_days + 15)
+    end = reported + timedelta(days=span + 15)
 
     # A BSE SME issue is quoted on its numeric scrip code first, but the newer
     # ones exist on Yahoo (and in Angel's index) only under the alphabetic
@@ -1413,7 +1431,10 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
         cache_set(key, {"lc": ipo.listing_close, "lp": ipo.listing_pct,
                         "pc": ipo.peak_close,
                         "pd": str(ipo.peak_date) if ipo.peak_date else None,
-                        "pp": ipo.peak_pct, "note": ipo.note})
+                        "pp": ipo.peak_pct, "note": ipo.note,
+                        "p6c": ipo.peak60_close,
+                        "p6d": str(ipo.peak60_date) if ipo.peak60_date else None,
+                        "p6p": ipo.peak60_pct})
 
     if df is None or df.empty or "Close" not in df.columns:
         ipo.note = "no price data"
@@ -1469,6 +1490,16 @@ def compute_returns(ipo: IPO, window_days: int) -> IPO:
         ipo.peak_close = float(pk.max())
         ipo.peak_date = list(win.index)[int(pk.values.argmax())]
         ipo.peak_pct = (ipo.peak_close - ipo.issue_price) / ipo.issue_price * 100.0
+
+    # Same again over the longer window; it contains the 30-day one, so this
+    # peak is never lower.
+    long_end = first_day + timedelta(days=long_days)
+    long_win = df[[(d >= first_day and d <= long_end) for d in df.index]]
+    if not long_win.empty:
+        lk = long_win["Close"].astype(float)
+        ipo.peak60_close = float(lk.max())
+        ipo.peak60_date = list(long_win.index)[int(lk.values.argmax())]
+        ipo.peak60_pct = (ipo.peak60_close - ipo.issue_price) / ipo.issue_price * 100.0
 
     _save()
     return ipo
@@ -8343,9 +8374,12 @@ def main() -> int:
     ap.add_argument("--end", default=date.today().isoformat(),
                     help="Window end (listing date <= this). Default today.")
     ap.add_argument("--threshold", type=float, default=50.0,
-                    help="Min %% gain to qualify (listing-day OR 30d peak). Default 50.")
+                    help="Min %% gain to qualify (listing-day, 30d peak OR 60d peak). Default 50.")
     ap.add_argument("--window-days", type=int, default=30,
                     help="'Within a month' window in calendar days. Default 30.")
+    ap.add_argument("--long-window-days", type=int, default=LONG_WINDOW_DAYS,
+                    help="Longer window for the third gain condition (best close "
+                         "within N days >= threshold). Default %(default)s.")
     ap.add_argument("--workers", type=int, default=8,
                     help="Concurrent price fetches. Default 8 (the Angel client "
                          "has its own rate limiter, so this only overlaps "
@@ -8497,7 +8531,7 @@ def main() -> int:
     def _price_one(ipo: IPO) -> IPO:
         t0 = time.perf_counter()
         try:
-            return compute_returns(ipo, args.window_days)
+            return compute_returns(ipo, args.window_days, args.long_window_days)
         finally:
             slow.append((time.perf_counter() - t0, ipo.symbol))
 
@@ -8517,15 +8551,20 @@ def main() -> int:
     thr = args.threshold
 
     def _peaked_on_listing_day(i: IPO) -> bool:
-        """Its best close in the whole window was day one — it never traded
-        higher afterwards. A pop, not growth, so it is not a gainer."""
-        return i.peak_date is not None and i.peak_date == i.listing_date
+        """Its best close in the whole (longest) window was day one — it never
+        traded higher afterwards. A pop, not growth, so it is not a gainer."""
+        d = i.peak60_date or i.peak_date
+        return d is not None and d == i.listing_date
 
-    winners = [i for i in ipos
-               if ((i.listing_pct is not None and i.listing_pct >= thr)
-                   or (i.peak_pct is not None and i.peak_pct >= thr))
-               and not _peaked_on_listing_day(i)]
-    winners.sort(key=lambda i: max(i.listing_pct or -1e9, i.peak_pct or -1e9),
+    def _crossed(i: IPO) -> bool:
+        """Gained >= thr on listing day, within `window_days`, or within the
+        longer `long_window_days`."""
+        return any(p is not None and p >= thr
+                   for p in (i.listing_pct, i.peak_pct, i.peak60_pct))
+
+    winners = [i for i in ipos if _crossed(i) and not _peaked_on_listing_day(i)]
+    winners.sort(key=lambda i: max(i.listing_pct or -1e9, i.peak_pct or -1e9,
+                                   i.peak60_pct or -1e9),
                  reverse=True)
 
     no_data = [i for i in ipos if i.listing_close is None]
@@ -8537,6 +8576,10 @@ def main() -> int:
             reason.append("listing-day")
         if i.peak_pct is not None and i.peak_pct >= thr:
             reason.append("30d-peak")
+        elif i.peak60_pct is not None and i.peak60_pct >= thr:
+            # Only the longer window got it there: tagged so it is visible what
+            # the third condition added.
+            reason.append(f"{args.long_window_days}d-peak")
         return {
             "Symbol": i.symbol,
             "Exchange": "BSE" if i.segment.startswith("BSE") else "NSE",
@@ -8549,6 +8592,9 @@ def main() -> int:
             "30d Peak ₹": round(i.peak_close, 2) if i.peak_close else None,
             "30d Peak Date": i.peak_date.isoformat() if i.peak_date else None,
             "30d Peak %": round(i.peak_pct, 1) if i.peak_pct is not None else None,
+            "60d Peak ₹": round(i.peak60_close, 2) if i.peak60_close else None,
+            "60d Peak Date": i.peak60_date.isoformat() if i.peak60_date else None,
+            "60d Peak %": round(i.peak60_pct, 1) if i.peak60_pct is not None else None,
             "Qualifies By": " + ".join(reason),
         }
 
@@ -8699,6 +8745,11 @@ def main() -> int:
                   "is unknown rather than perfect.")
 
     bad_sources = health_problems()
+    # The HTML tab lists only the issues that qualified on the Gainers tab; the
+    # workbook keeps every anchor row because it is also the merge store.
+    win_syms = {w.symbol for w in winners}
+    anchors_tab_df = anchors_to_frame(
+        {k: v for k, v in merged.items() if k in win_syms}, winners, universe=ipos)
     health_warning = (
         f"DATA WARNING — {len(bad_sources)} source(s) need attention "
         f"({', '.join(r['Source'] for r in bad_sources[:3])}"
@@ -8715,17 +8766,19 @@ def main() -> int:
          all_df, None, ["Symbol", "Company", "Exchange", "Segment"], True,
          True),
         ("Gainers",
-         f"IPOs listed {start} .. {end} that gained >= {thr:.0f}% on listing day "
-         f"or within {args.window_days} days, EXCLUDING any whose best close was "
-         "listing day itself — those never traded higher afterwards, so the "
-         "gain is a pop, not growth.",
+         f"IPOs listed {start} .. {end} that gained >= {thr:.0f}% on listing day, "
+         f"or within {args.window_days} days, or within {args.long_window_days} days "
+         "(best close vs issue price), EXCLUDING any whose best close in that "
+         "window was listing day itself — those never traded higher afterwards, "
+         "so the gain is a pop, not growth.",
          df, None, ["Symbol", "Company", "Exchange", "Segment"], False, True),
         ("Anchor Investors",
-         f"{len(anchors_df)} anchor allocations across "
-         f"{anchors_df[ANCHOR_COLUMNS[0]].nunique() if not anchors_df.empty else 0} "
-         "issues. Amount = shares x allocation price. The issuer is printed "
-         "once per block.", anchors_df, ANCHOR_COLUMNS[0], [ANCHOR_COLUMNS[0]],
-         False, True),
+         f"{len(anchors_tab_df)} anchor allocations across "
+         f"{anchors_tab_df[ANCHOR_COLUMNS[0]].nunique() if not anchors_tab_df.empty else 0} "
+         "issues — only the IPOs on the Gainers tab (the workbook's sheet also "
+         "keeps anchors of other issues). Amount = shares x allocation price. "
+         "The issuer is printed once per block.", anchors_tab_df,
+         ANCHOR_COLUMNS[0], [ANCHOR_COLUMNS[0]], False, True),
         ("Investor Frequency", key_note, freq_df, None, ["Investor", "Symbols"],
          True, True),
     ]
@@ -8762,7 +8815,8 @@ def main() -> int:
     _stage3.__exit__(None, None, None)
 
     print(f"\n[3/3] {len(winners)} of {len(all_df)} IPOs gained >= {thr:.0f}% "
-          f"(listing-day OR within {args.window_days} days).")
+          f"(listing-day OR within {args.window_days} days OR within "
+          f"{args.long_window_days} days).")
     if no_data:
         print(f"      ({len(no_data)} IPOs had no usable price data and were skipped)")
     print(f"      Excel -> {xlsx_path}  (sheets: {', '.join(MANAGED_SHEETS)})")

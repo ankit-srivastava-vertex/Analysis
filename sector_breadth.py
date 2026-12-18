@@ -784,13 +784,17 @@ def _pe_bar_figure(df: pd.DataFrame, bench_median: float, colour: str, label_fn)
             x=[None], y=[None], mode="lines", line=line,
             name="NIFTY 500 median %.1f" % bench_median))
     fig.update_layout(
-        template="plotly_white", height=max(180, 26 * len(d) + 110),
-        margin=dict(l=190, r=50, t=50, b=40), hovermode="closest",
+        template="plotly_white", height=max(180, 26 * len(d) + 150),
+        margin=dict(l=190, r=50, t=90, b=40), hovermode="closest",
         xaxis=dict(title="P/E (x)", rangemode="tozero"),
         # Fixed-width entries: this chart is first laid out inside a hidden tab, where
         # Plotly measures legend text as ~0px wide and then caches that, so auto-sized
         # entries overlap once the tab is shown.
-        legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0, font=dict(size=11),
+        # The legend is pinned to the top of the figure (not to the plot area) inside the
+        # 90px top margin and has no fill: the same hidden-tab measuring left a plot-anchored
+        # legend sitting over the first (Healthcare) bar and its white box hid it.
+        legend=dict(orientation="h", yref="container", y=1.0, yanchor="top", x=0,
+                    font=dict(size=11), bgcolor="rgba(0,0,0,0)",
                     entrywidthmode="pixels", entrywidth=190),
         bargap=0.35,
     )

@@ -2877,12 +2877,34 @@ def news_table(news: pd.DataFrame, days: int = 10) -> pd.DataFrame:
 # ─── HTML ────────────────────────────────────────────────────────────────────
 
 
-def _tbl(df: pd.DataFrame, nd: int = 3) -> str:
+def _tbl(df: pd.DataFrame, nd: int = 3, sortable: bool = False) -> str:
     df = df.copy()
     for c in ("Conviction", "Composite(0-100)"):
         if c in df.columns:
             df[c] = df[c].round(0).astype("Int64")
-    return "<div style='overflow-x:auto'>%s</div>" % df.to_html(index=False, float_format=lambda x: "%.*f" % (nd, x), border=0, classes="t", na_rep="", escape=True)
+    return "<div style='overflow-x:auto'>%s</div>" % df.to_html(index=False, float_format=lambda x: "%.*f" % (nd, x), border=0, classes="t sortable" if sortable else "t", na_rep="", escape=True)
+
+
+# Sections from 'Is rotation happening at all?' to the end of a tab start collapsed.
+FOLD_KEYS = ("intensity", "news", "forward", "backtest", "scorecard", "ic", "statefwd", "precision", "year", "regime", "robust")
+
+
+def _fold_sections(parts: list, u: str) -> list:
+    """Wrap each <h2> section from the first FOLD_KEYS heading onward in a closed <details>.
+
+    The <h2> (with its id, so the contents list still links to it) becomes the summary.
+    """
+    starts = tuple("<h2 id='%s-%s'>" % (u, k) for k in FOLD_KEYS)
+    first = next((i for i, x in enumerate(parts) if x.startswith(starts)), None)
+    if first is None:
+        return parts
+    groups = []
+    for x in parts[first:]:
+        if x.startswith("<h2 "):
+            groups.append([x])
+        else:
+            groups[-1].append(x)
+    return parts[:first] + ["<details class='fold'><summary>%s</summary>%s</details>" % (g[0], "".join(g[1:])) for g in groups]
 
 
 def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
@@ -2930,7 +2952,7 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
             p += [html["calib"], _guide("Calibration table guide", COL_GUIDE_CALIB)]
     if len(res["baskets_now"]):
         top = res["baskets_now"][res["baskets_now"]["Sector"].isin(summ.head(8)["Sector"])]
-        p += [H("baskets", "Tradable stock baskets (top 8 sectors by composite)"), _help(BASKET_HELP), _tbl(top, 3), _guide("Column guide", COL_GUIDE_BASKET),
+        p += [H("baskets", "Tradable stock baskets (top 8 sectors by composite)"), _help(BASKET_HELP), _tbl(top, 3, sortable=True), _guide("Column guide", COL_GUIDE_BASKET),
               "<p><i>The Excel sheet lists baskets for every sector.</i></p>"]
     p += [H("transitions", "Recent transitions"),
           _help("A log of the most recent times a sector moved from one box of the rotation graph to another. A move is only recorded after it held for 2 weeks (to avoid false alarms), so entries are slightly delayed on purpose."),
@@ -2960,6 +2982,7 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
     p += [H("year", "Year by year"), _help(YEAR_HELP), _tbl(bt["by_year"]), _guide("Column guide", COL_GUIDE_YEAR),
           H("regime", "By market regime"), _help(REGIME_HELP), _tbl(bt["by_regime"]), _guide("Column guide", COL_GUIDE_REGIME),
           H("robust", "Robustness (15 settings)"), _help(ROBUST_HELP), _tbl(bt["robustness"]), "<p><b>%s</b></p>" % bt["rob_note"], _guide("Column guide", COL_GUIDE_ROB)]
+    p = _fold_sections(p, u)
     nav = ["<nav class='toc'><a class='top' href='#%s-top'>&#8593; Top of this tab</a>" % u]
     for key, title, level in toc:
         if level == 0:
@@ -3008,21 +3031,54 @@ def save_html(results: dict, S: dict, path: Path) -> None:
            ".toc a:hover{background:#eaf2fb}.toc a.on{background:#eaf2fb;border-left-color:#e94560;font-weight:600}"
            ".toc a.top{font-weight:600;margin-bottom:4px}"
            ".toc .grp{margin:12px 0 3px 8px;font-weight:700;color:#6b7280;text-transform:uppercase;font-size:10.5px;letter-spacing:.04em}"
-           ".main{flex:1;min-width:0}")
+           ".main{flex:1;min-width:0}"
+           "details.fold{margin:6px 0 4px 0}details.fold>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px}"
+           "details.fold>summary::-webkit-details-marker{display:none}"
+           "details.fold>summary::before{content:'\\25B6';font-size:12px;color:#e94560;flex:none}details.fold[open]>summary::before{content:'\\25BC'}"
+           "details.fold>summary h2{flex:1;margin:18px 0 6px}"
+           "table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}table.sortable th:hover{background:#2E75B6}"
+           "table.sortable th[data-asc='1']::after{content:' \\25B2';font-size:9px}table.sortable th[data-asc='0']::after{content:' \\25BC';font-size:9px}")
     js = """
 function showTab(id){
   document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('active',t.id===id);});
   document.querySelectorAll('.tabbtn').forEach(function(b){b.classList.toggle('active',b.dataset.tab===id);});
   setTimeout(function(){document.querySelectorAll('#'+id+' .js-plotly-plot').forEach(function(el){if(window.Plotly){Plotly.Plots.resize(el);}});},60);
 }
+function openFold(el){var d=el&&el.closest?el.closest('details.fold'):null;if(d){d.open=true;}}
 function openHash(){
   var h=location.hash.slice(1); if(!h){return;}
   var el=document.getElementById(h); if(!el){return;}
+  openFold(el);
   var tab=el.closest('.tab'); if(tab&&!tab.classList.contains('active')){showTab(tab.id);}
   setTimeout(function(){el.scrollIntoView();},120);
 }
+function sortTable(th){
+  var t=th.closest('table'),i=th.cellIndex,asc=th.dataset.asc!=='1';
+  Array.prototype.forEach.call(th.parentNode.cells,function(c){delete c.dataset.asc;});
+  th.dataset.asc=asc?'1':'0';
+  var tb=t.tBodies[0],rows=Array.prototype.slice.call(tb.rows);
+  var num=function(s){var v=Number(s.replace(/[,%\\s]/g,''));return (s===''||isNaN(v))?null:v;};
+  rows.sort(function(a,b){
+    var x=a.cells[i].textContent.trim(),y=b.cells[i].textContent.trim();
+    if(x===''&&y==='') return 0;
+    if(x==='') return 1;
+    if(y==='') return -1;
+    var nx=num(x),ny=num(y);
+    var r=(nx!==null&&ny!==null)?nx-ny:x.localeCompare(y);
+    return asc?r:-r;
+  });
+  rows.forEach(function(r){tb.appendChild(r);});
+}
+function initInteractive(){
+  document.querySelectorAll('table.sortable th').forEach(function(th){th.addEventListener('click',function(){sortTable(th);});});
+  document.querySelectorAll('details.fold').forEach(function(d){d.addEventListener('toggle',function(){
+    if(d.open&&window.Plotly){d.querySelectorAll('.js-plotly-plot').forEach(function(el){Plotly.Plots.resize(el);});}});});
+  document.querySelectorAll('.toc a').forEach(function(a){a.addEventListener('click',function(){
+    var id=a.getAttribute('href').slice(1); openFold(document.getElementById(id));});});
+}
 window.addEventListener('hashchange',openHash);
 window.addEventListener('load',function(){
+  initInteractive();
   openHash();
   var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting){return;}
     var tab=e.target.closest('.tab'); if(!tab){return;}
