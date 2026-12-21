@@ -45,6 +45,10 @@ Dec 2026 decisions (confirmed by the owner): 'AKASH MANEK BHANSHALI' is Akash
 Bhanshali; the generic names VINOD KUMAR and SANDEEP SINGH are intentional and
 stay; ANKUSH KEDIA is his own entry ('ankush_kedia'), not part of Vijay Kedia's
 group, so he is reported under his own name.
+
+Screener URLs (Dec 2026): 85 pages across all entries. Funds often have several
+Screener records for one holder, so each is listed (with a name comment).
+Only 'ankush_kedia' and 'vinod_kumar' have none (generic name, unverified).
 """
 
 # ─── Registry ─────────────────────────────────────────────────────────────────
@@ -418,8 +422,16 @@ INVESTOR_REGISTRY = [
             'VALUEQUEST INVESTMENT ADVISORS PRIVATE LIMITED',
         ],
         "screener_urls": [
+            # Vq Fastercap Fund
             "https://www.screener.in/people/162189/vq-fastercap-fund/",
+            # Valuequest S C A L E Fund
             "https://www.screener.in/people/141932/valuequest-s-c-a-l-e-fund/",
+            # Valuequest Founders Conviction Lvf
+            "https://www.screener.in/people/203632/valuequest-founders-conviction-lvf/",
+            # Valuequest India Inflexion Fund
+            "https://www.screener.in/people/277485/valuequest-india-inflexion-fund/",
+            # Vq Fastercap Fund Ii
+            "https://www.screener.in/people/182248/vq-fastercap-fund-ii/",
         ],
     },
 
@@ -434,7 +446,14 @@ INVESTOR_REGISTRY = [
             'Nav Capital Vcc - Nav Capital Emerging Star Fund',
             'NAV CAPITAL VCC NAV CAPITAL EMERGING STAR FUND',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Nav Capital Vcc - Nav Capital Emerging Star Fund
+            "https://www.screener.in/people/150899/nav-capital-vcc-nav-capital-emerging-star-fund/",
+            # Nav Capital Vcc - Nav Capital Emerging Star Fund (second record)
+            "https://www.screener.in/people/143474/nav-capital-vcc-nav-capital-emerging-star-fund/",
+            # Navcapital Vcc
+            "https://www.screener.in/people/164268/navcapital-vcc/",
+        ],
     },
     # ── Rajasthan Global Securities ──────────────────────────────────────
     {
@@ -447,7 +466,10 @@ INVESTOR_REGISTRY = [
             'RAJASTHAN GLOBAL SECURITIES PVT.LTD',
             'Rajasthan Global Securities Private Limited',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Rajasthan Global Securities Private Limited
+            "https://www.screener.in/people/396/rajasthan-global-securities-private-limited/",
+        ],
     },
     # ── Finavenue ────────────────────────────────────────────────────────
     {
@@ -460,7 +482,14 @@ INVESTOR_REGISTRY = [
             'Finavenue Capital trust Finavenue Growth Fund',
             'Finavenue Capital Trust - Finavenue Strategic Fund',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Finavenue Capital Trust - Finavenue Growth Fund
+            "https://www.screener.in/people/143537/finavenue-capital-trust-finavenue-growth-fund/",
+            # Finavenue Capital Trust - Finavenue Strategic Fund
+            "https://www.screener.in/people/275463/finavenue-capital-trust-finavenue-strategic-fund/",
+            # Finavenue Growth Fund
+            "https://www.screener.in/people/132739/finavenue-growth-fund/",
+        ],
     },
     # ── Saint Capital Fund ───────────────────────────────────────────────
     {
@@ -470,7 +499,10 @@ INVESTOR_REGISTRY = [
             'SAINT CAPITAL FUND',
             'Saint Capital Fund',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Saint Capital Fund
+            "https://www.screener.in/people/17329/saint-capital-fund/",
+        ],
     },
     # ── Meru Investment ──────────────────────────────────────────────────
     {
@@ -484,7 +516,10 @@ INVESTOR_REGISTRY = [
             'MERU INVESTMENT FUND PCC - CELL 1',
             'MERU INVESTMENT FUND',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Meru Investment Fund Pcc- Cell 1
+            "https://www.screener.in/people/132538/meru-investment-fund-pcc-cell-1/",
+        ],
     },
     # ── Vikasa ───────────────────────────────────────────────────────────
     {
@@ -504,7 +539,19 @@ INVESTOR_REGISTRY = [
             'VIKASA INDIA EIF I FUND-SHARE CLASS P',
             'VIKASA GLOBAL FUND PCC - EUBILIA CAPITAL PARTNERS FUND I',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Vikasa India Eif I Fund - Incube Global Opportunities (four Screener records)
+            "https://www.screener.in/people/130092/vikasa-india-eif-i-fund-incube-global-opportunit/",
+            "https://www.screener.in/people/189342/vikasa-india-eif-i-fund-incube-global-opportunitie-s/",
+            "https://www.screener.in/people/181349/vikasa-india-eif-i-fund-incube-global-opportunities/",
+            "https://www.screener.in/people/122912/vikasa-india-eif-i-fund-incube-global-opportunities/",
+            # Vikasa India Eif I Fund- Share Class P
+            "https://www.screener.in/people/156580/vikasa-india-eif-i-fund-share-class-p/",
+            # Vikasa India Eif I Fund
+            "https://www.screener.in/people/129844/vikasa-india-eif-i-fund/",
+            # Vikasa India Eif I Fund - Incube Global Opportunities (fifth record)
+            "https://www.screener.in/people/183663/vikasa-india-eif-i-fund-incube-global-opportunities/",
+        ],
     },
     # ── LRSD Securities ──────────────────────────────────────────────────
     {
@@ -515,7 +562,12 @@ INVESTOR_REGISTRY = [
             'LRSD SECURITIES PVT.LTD',
             'LRSD SECURITIES PVT LTD',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Lrsd Securities Private Limited
+            "https://www.screener.in/people/186986/lrsd-securities-pvt-ltd/",
+            # Lrsd Securities Pvt Ltd (a second Screener record for the same firm)
+            "https://www.screener.in/people/167947/lrsd-securities-pvt-ltd/",
+        ],
     },
     # ── Tiger Strategies ─────────────────────────────────────────────────
     {
@@ -527,7 +579,14 @@ INVESTOR_REGISTRY = [
             'Tiger Strategies Fund-I',
             'Tiger Strategies Fund - I',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Tiger Strategies Fund -I
+            "https://www.screener.in/people/202261/tiger-strategies-fund-1/",
+            # Tiger Strategies Fund -I (second record)
+            "https://www.screener.in/people/190515/tiger-strategies-fund-i/",
+            # Tiger Strategies Fund-I-Investment Account
+            "https://www.screener.in/people/206143/tiger-strategies-fund-i-investment-account/",
+        ],
     },
     # ── Evergrow Capital ─────────────────────────────────────────────────
     {
@@ -537,7 +596,10 @@ INVESTOR_REGISTRY = [
             'EVERGROW CAPITAL OPPORTUNITIES FUND',
             'Evergrow Capital Opportunities Fund',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Evergrow Capital Opportunities Fund
+            "https://www.screener.in/people/161812/evergrow-capital-opportunities-fund/",
+        ],
     },
     # ── SageOne ──────────────────────────────────────────────────────────
     {
@@ -552,7 +614,12 @@ INVESTOR_REGISTRY = [
             'Sageone - Flagship Growth OE Fund',
             'SageOne India Opportunity Trust',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Sageone - Flagship Growth OE / 2 Fund
+            "https://www.screener.in/people/181112/sageone-flagship-growth-oe-fund/",
+            # Sageone - Flagship Growth 2
+            "https://www.screener.in/people/196204/sageone-flagship-growth-2/",
+        ],
     },
     # ── Mint Focused Growth ──────────────────────────────────────────────
     {
@@ -565,7 +632,12 @@ INVESTOR_REGISTRY = [
             'Mint Focused Growth Fund PCC- Cell',
             'MINT FOCUSED GROWTH FUND',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Mint Focused Growth Fund Pcc- Cell 1
+            "https://www.screener.in/people/169593/mint-focused-growth-fund-pcc-cell-1/",
+            # Mint Focused Growth Fund Pcc- Cell 1 (second record)
+            "https://www.screener.in/people/155729/mint-focused-growth-fund-pcc-cell-1/",
+        ],
     },
     # ── Religo ───────────────────────────────────────────────────────────
     {
@@ -578,7 +650,12 @@ INVESTOR_REGISTRY = [
             'RELIGO COMMODITIES VENTURES TRUST - RELIGO COMMODITIES VENTURES FUND',
             'Religo Commeadition Ventures Trust Religo Commodities Ventures Fund',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Religo Commodities Ventures Fund
+            "https://www.screener.in/people/181169/religo-commodities-ventures-fund/",
+            # Religo Commodities Ventures Trust-Religo Commodities Venture
+            "https://www.screener.in/people/181252/religo-commodities-ventures-trust-religo-commodities-venture/",
+        ],
     },
     # ── HEM Growth ───────────────────────────────────────────────────────
     {
@@ -588,7 +665,12 @@ INVESTOR_REGISTRY = [
             'Hem Growth Opportunities Fund',
             'HEM GROWTH OPPORTUNITIES FUND',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Hem Growth Opportunities Fund
+            "https://www.screener.in/people/201078/hem-growth-opportunities-fund/",
+            # Hem Finlease Private Limited .-Prop
+            "https://www.screener.in/people/133061/hem-finlease-private-limited-prop/",
+        ],
     },
     # ── RGSL ─────────────────────────────────────────────────────────────
     {
@@ -599,7 +681,12 @@ INVESTOR_REGISTRY = [
             'RGSL INVESTMENT FUND - RGSL INVESTMENT LVF 1',
             'RGSL INFRA PRIVATE LIMITED',
         ],
-        "screener_urls": [],
+        "screener_urls": [
+            # Rgsl Investment Lvf 1
+            "https://www.screener.in/people/190517/rgsl-investment-lvf-1/",
+            # Rgsl Investment Fund - Rgsl Investment Lvf 1
+            "https://www.screener.in/people/190645/rgsl-investment-fund-rgsl-investment-lvf-1/",
+        ],
     },
 
     # ── Investors tracked in fii_stake_tracker only (no bulk deal names) ─

@@ -68,7 +68,14 @@ USAGE
 OUTPUT
 ------
     Output/sector_rotation.xlsx   (sheets prefixed NSE / CUS + shared sheets)
-    Output/sector_rotation.html   (one page, both universes, plain-language guides)
+    Output/sector_rotation.html   (one page, both universes, plain-language guides;
+                                   each tab has a "Week-by-week rotation" section before the
+                                   RRG: a 13-week sector-rank heatmap and a click-to-fade
+                                   rank-path line chart with 4-week / 6-week / 13-week view buttons, built from the
+                                   point-in-time composite;
+                                   probability model, rotation intensity, forward test and all
+                                   backtests sit in one collapsed "Model evidence & validation"
+                                   block per tab; the tradable-baskets table is click-sortable)
 
 LIMITATIONS (read before trusting any number)
 ---------------------------------------------
@@ -2485,6 +2492,21 @@ The thin line behind each dot is its path over the last 6 weeks, and the dot is 
 Hover over a dot for its numbers. Position in the box is price-only; the final verdict (State) also uses breadth and money flow.
 """
 
+WEEKLY_HELP = """
+<b>What it shows.</b> Each week the model ranks the sectors by composite score (1 = strongest). Instead of only comparing 'now' with one earlier date, these charts show the rank <i>every week</i> for the last 13 weeks,
+so you can see <i>how</i> a sector got where it is: a steady climb, a sudden jump, or a rise that has already faded.
+<p><b>Chart 1: heatmap.</b> One row per sector (strongest today at the top), one column per week from <b>13 weeks ago</b> (left) to <b>NOW</b> (right). The number in each cell is that week's rank and the colour matches:
+<span style='color:#1B7F3A'><b>dark green = top ranks</b></span>, cream = middle, <span style='color:#B71C1C'><b>red = bottom ranks</b></span>. Read a row left to right:
+<b>red turning to green = rotating IN</b>; <b>green turning to red = rotating OUT</b>; the same colour all along = no rotation. A sudden colour jump is a sharp one-week shift; a gradual fade is a slow drift.
+The bars on the right give the net change over the 13 weeks (green = gained 5+ ranks, red = lost 5+).</p>
+<p><b>Chart 2: rank paths.</b> The same numbers as lines; higher on the page = stronger. Every sector has its own colour. Left numbers = rank at the start of the view, right numbers = rank now.
+<b>The second row of buttons changes the time window:</b> <i>Last 4 weeks</i> and <i>Last 6 weeks</i> zoom to the most recent weeks, <i>All 13 weeks</i> goes back to the full view. Fading and zooming can be combined; the climber/faller buttons always use the full 13 weeks.
+<b>Click any line, or a sector's name at either end, to fade that sector out; click it again to bring it back</b> (a faded sector stays on the chart so it can always be restored). The buttons above the chart jump straight to useful views (all sectors, top 5 today, bottom 5 today, 4 biggest climbers, 4 biggest fallers, fade all). Hover any line for the week and rank. A line that rises steadily is a persistent rotation in;
+a line that spikes and comes back is a bounce; two lines crossing are two sectors swapping places.</p>
+<p><b>What to look for.</b> (1) A <b>steady slope</b> over many weeks is a more trustworthy rotation than a one-week jump. (2) <b>Flattening after a long climb</b> may mean the rotation is maturing. (3) A <b>sharp last-week reversal</b> is an early warning, but one week can be noise.
+<b>Limits.</b> Rank hides the size of a move and is relative to the other sectors, so a sector can slide in rank while still beating the market. Colours show what has happened, not what will happen next; combine with State, conviction and probabilities.</p>
+"""
+
 COMPOSITE_HELP = """
 <b>What it is.</b> One number per sector summarising the evidence: price strength (40%), how many stocks take part (25%), money flow (20%) and background context (15%).
 Missing layers are skipped and the rest re-weighted. <b>How to read it.</b> The bar is in standard deviations: 0 = an average sector, a long bar to the right (+1 or more) = clearly stronger than the rest,
@@ -2666,7 +2688,7 @@ def glossary_frame() -> pd.DataFrame:
                    ("By year", COL_GUIDE_YEAR), ("By market regime", COL_GUIDE_REGIME), ("Robustness grid", COL_GUIDE_ROB),
                    ("Stock baskets", COL_GUIDE_BASKET), ("Forward test", COL_GUIDE_FWD)):
         rows += [(sec, k, v) for k, v in d.items()]
-    for sec, txt in (("Rotation graph", RRG_HELP), ("Composite score", COMPOSITE_HELP), ("Layer agreement", LAYER_HELP),
+    for sec, txt in (("Week-by-week rotation", WEEKLY_HELP), ("Rotation graph", RRG_HELP), ("Composite score", COMPOSITE_HELP), ("Layer agreement", LAYER_HELP),
                      ("Is rotation happening at all?", INTENSITY_HELP), ("Probability model", PROB_HELP), ("Stock baskets", BASKET_HELP),
                      ("News", NEWS_HELP), ("Forward test", FORWARD_HELP), ("Backtest: rotation rules", BACKTEST_HELP),
                      ("Backtest: signal rank IC", IC_HELP), ("Backtest: forward return by state", STATE_FWD_HELP),
@@ -2755,10 +2777,152 @@ def state_key_html() -> str:
     return "<div style='font-size:12px;margin:4px 0'><b>Ring colour = State:</b> %s</div>" % chips
 
 
+def weekly_rank_window(res: dict, weeks: int = 13):
+    """Rank (1 = strongest composite) of every sector for each of the last weeks+1 weekly points."""
+    rank = res["comp_pit"].rank(axis=1, ascending=False)
+    W = rank.iloc[-(weeks + 1):].dropna(axis=1)
+    return W if W.shape[1] >= 8 and len(W) == weeks + 1 else None
+
+
+RANKPATH_JS = """
+var gd = document.getElementById('{plot_id}');
+function toggleSector(i){
+  var mi = i - (i % 2);                               // helper trace (odd) -> its visible line (even)
+  var cur = gd.data[mi].opacity;
+  Plotly.restyle(gd, {opacity: (cur === undefined || cur > 0.5) ? 0.07 : 1}, [mi]);
+}
+gd.on('plotly_click', function(ev){ if(ev.points && ev.points.length){ toggleSector(ev.points[0].curveNumber); } });
+gd.addEventListener('click', function(e){
+  // Name labels sit in the chart margin and Plotly gives them pointer-events:none, so hit-test the click against each label's box.
+  var s = gd._fullLayout._size, bb = gd.getBoundingClientRect(), x = e.clientX - bb.left, y = e.clientY - bb.top;
+  if(x >= s.l && x <= s.l + s.w && y >= s.t && y <= s.t + s.h){ return; }      // inside the plot: plotly_click handles it
+  var texts = gd.querySelectorAll('g.trace text');
+  for(var k = 0; k < texts.length; k++){
+    var r = texts[k].getBoundingClientRect();
+    if(e.clientX >= r.left - 3 && e.clientX <= r.right + 3 && e.clientY >= r.top - 3 && e.clientY <= r.bottom + 3){
+      var g = texts[k].closest('g.trace'); if(g && g.__data__){ toggleSector(g.__data__[0].trace.index); }
+      break;
+    }
+  }
+});
+"""
+
+
+def weekly_figures(res: dict) -> dict:
+    """Week-by-week rank heatmap and rank-path (bump) chart for the last 13 weeks."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    W = weekly_rank_window(res)
+    if W is None:
+        return {}
+    n, m = W.shape[1], len(W)
+    labels = ["%dw ago" % k for k in range(m - 1, 0, -1)] + ["NOW"]
+    dates = [d.strftime("%d %b") for d in W.index]
+    order = W.iloc[-1].sort_values().index.tolist()
+    d13 = (W.iloc[0] - W.iloc[-1])[order]
+    GREEN, RED, GREY = "#2E7D32", "#C62828", "#AEB6BF"
+    h = max(620, 25 * n + 150)
+    Z = W[order].T.values
+    f1 = make_subplots(rows=1, cols=2, column_widths=[0.80, 0.20], horizontal_spacing=0.02, shared_yaxes=True)
+    f1.add_trace(go.Heatmap(z=Z, x=labels, y=order, text=Z.astype(int).astype(str), texttemplate="%{text}", textfont=dict(size=10),
+        colorscale=[[0, "#1B7F3A"], [0.18, "#7CC47F"], [0.5, "#F4F1DE"], [0.82, "#F2A38C"], [1, "#B71C1C"]], zmin=1, zmax=n, xgap=1, ygap=1,
+        colorbar=dict(title="Rank", tickvals=[1, n // 3, 2 * n // 3, n], ticktext=["1 strongest", str(n // 3), str(2 * n // 3), "%d weakest" % n], len=0.5, y=0.75),
+        customdata=np.array([dates for _ in order]), hovertemplate="<b>%{y}</b><br>week ending %{customdata}<br>rank %{z:.0f}<extra></extra>"), 1, 1)
+    f1.add_trace(go.Bar(y=order, x=d13.values, orientation="h", marker_color=[GREEN if v >= 5 else (RED if v <= -5 else GREY) for v in d13],
+        text=["%+d" % v for v in d13], textposition="outside", cliponaxis=False, showlegend=False,
+        hovertemplate="<b>%{y}</b><br>net change over 13 weeks: %{x:+d} ranks<extra></extra>"), 1, 2)
+    f1.add_vline(x=0, line_color="#444", line_width=1, row=1, col=2)
+    f1.update_xaxes(side="top", tickfont=dict(size=10.5), row=1, col=1)
+    lim = max(30, float(d13.abs().max()) + 6)
+    f1.update_xaxes(range=[-lim, lim], title="net ranks gained (+) / lost (-)", row=1, col=2)
+    f1.update_yaxes(autorange="reversed", tickfont=dict(size=10.5), row=1, col=1)
+    f1.update_layout(height=h, template="plotly_white", margin=dict(t=70, l=20, r=20, b=50),
+                     title=dict(text="Week-by-week rank of every sector (13 weeks ago to now)", x=0.01))
+
+    import colorsys
+    k = min(4, n // 4)
+    ups = list(d13.sort_values(ascending=False).index[:k])
+    dns = list(d13.sort_values().index[:k])
+    # evenly spread hues, alternating saturation/brightness so neighbours differ and no colour is pale
+    palette = ["#%02x%02x%02x" % tuple(int(255 * c) for c in colorsys.hsv_to_rgb((i * 0.61803) % 1.0, (0.85, 0.65)[i % 2], (0.72, 0.85)[(i // 2) % 2]))
+               for i in range(max(n, 40))]
+    xs = list(range(m))
+    xd = [i / 10.0 for i in range(0, (m - 1) * 10 + 1)]          # dense points so a click anywhere near a line registers
+    f2 = go.Figure()
+    for i, s in enumerate(order):                      # trace 2i = visible line, trace 2i+1 = invisible click-catcher
+        col = palette[i % len(palette)]
+        txt = [""] * m
+        txt[0], txt[-1] = "<b>%d</b> %s" % (W[s].iloc[0], s), "%s <b>%d</b>" % (s, W[s].iloc[-1])
+        pos = ["middle center"] * m
+        pos[0], pos[-1] = "middle left", "middle right"
+        f2.add_trace(go.Scatter(x=xs, y=W[s], mode="lines+markers+text", line=dict(color=col, width=2.4), marker=dict(size=6, color=col),
+                                text=txt, textposition=pos, textfont=dict(size=10.5, color=col), cliponaxis=False, opacity=1,
+                                name=s, showlegend=False, customdata=np.c_[dates, [d13[s]] * m],
+                                hovertemplate="<b>%s</b> (net %%{customdata[1]:+d} ranks in view)<br>%%{customdata[0]}: rank %%{y:.0f}<br><i>click to fade / restore</i><extra></extra>" % s))
+        f2.add_trace(go.Scatter(x=xd, y=np.interp(xd, xs, W[s].values), mode="markers", marker=dict(size=14, opacity=0, color=col),
+                                hoverinfo="none", showlegend=False, name=s))
+    names = list(order)
+    mains = [2 * i for i in range(n)]
+    FADE = 0.07
+
+    def only(sel):
+        return [1 if s in sel else FADE for s in names]
+    buttons = [dict(label="Show all", method="restyle", args=[{"opacity": [1] * n}, mains]),
+               dict(label="Top 5 today", method="restyle", args=[{"opacity": only(names[:5])}, mains]),
+               dict(label="Bottom 5 today", method="restyle", args=[{"opacity": only(names[-5:])}, mains]),
+               dict(label="%d biggest climbers" % k, method="restyle", args=[{"opacity": only(ups)}, mains]),
+               dict(label="%d biggest fallers" % k, method="restyle", args=[{"opacity": only(dns)}, mains]),
+               dict(label="Fade all", method="restyle", args=[{"opacity": [FADE] * n}, mains])]
+    title_fmt = "Rank path of every sector over %s (click a line or a sector name to fade / restore it)"
+
+    def window_button(wk):
+        """Re-draw every line using only the last wk weeks (fade state is untouched)."""
+        st = m - 1 - wk
+        xk = list(range(st, m))
+        xdk = [x for x in xd if x >= st]
+        dk = W.iloc[st] - W.iloc[-1]
+        ax, ay, atxt, apos, acd = [], [], [], [], []
+        for s in order:
+            t, p_ = [""] * len(xk), ["middle center"] * len(xk)
+            t[0], t[-1] = "<b>%d</b> %s" % (W[s].iloc[st], s), "%s <b>%d</b>" % (s, W[s].iloc[-1])
+            p_[0], p_[-1] = "middle left", "middle right"
+            ax += [xk, xdk]
+            ay += [W[s].values[st:].tolist(), np.interp(xdk, xs, W[s].values).tolist()]
+            atxt += [t, None]
+            apos += [p_, None]
+            acd += [[[d, int(dk[s])] for d in dates[st:]], None]
+        full = wk == m - 1
+        return dict(label="All %d weeks" % wk if full else "Last %d weeks" % wk, method="update",
+                    args=[{"x": ax, "y": ay, "text": atxt, "textposition": apos, "customdata": acd},
+                          {"xaxis.range": [st - 0.2, m - 0.8], "xaxis.tickvals": xk, "xaxis.ticktext": labels[st:],
+                           "title.text": title_fmt % ("%d weeks" % wk if full else "the last %d weeks" % wk)}, list(range(2 * n))])
+    win_buttons = [window_button(wk) for wk in (4, 6, m - 1)]
+    f2.update_layout(height=max(760, 25 * n + 200) + 45, template="plotly_white", margin=dict(t=185, l=190, r=190, b=50), showlegend=False,
+        hovermode="closest", hoverdistance=14,
+        title=dict(text=title_fmt % ("%d weeks" % (m - 1)), x=0.01, y=0.985, yanchor="top"),
+        updatemenus=[dict(type="buttons", direction="right", x=0.0, y=1.0, xanchor="left", yanchor="bottom", pad=dict(b=88), showactive=False, buttons=buttons),
+                     dict(type="buttons", direction="right", x=0.0, y=1.0, xanchor="left", yanchor="bottom", pad=dict(b=40), showactive=False, buttons=win_buttons)],
+        xaxis=dict(tickvals=xs, ticktext=labels, side="top", showgrid=True, gridcolor="#eee", range=[-0.2, m - 0.8]),
+        yaxis=dict(autorange="reversed", range=[n + 1, 0], showticklabels=False, showgrid=False))
+    return {"wheat": f1, "wbump": f2}
+
+
+def weekly_examples_html(res: dict) -> str:
+    """Rank paths of the biggest climbers/fallers, written out so the charts can be checked by eye."""
+    W = weekly_rank_window(res)
+    if W is None:
+        return ""
+    d = (W.iloc[0] - W.iloc[-1]).sort_values(ascending=False)
+    k = min(3, len(d) // 4)
+    rows = "".join("<li><b>%s</b> (%+d): %s</li>" % (s, d[s], " &rarr; ".join("%d" % v for v in W[s].values)) for s in list(d.index[:k]) + list(d.index[-k:][::-1]))
+    return ("<p><b>Today's biggest movers</b> (rank each week, from 13 weeks ago to now):</p>"
+            "<ul style='font-family:monospace;font-size:12px'>%s</ul>" % rows)
+
+
 def _figures(res: dict) -> dict:
     import plotly.graph_objects as go
     from plotly.subplots import make_subplots
-    summ, figs = res["summary"], {"rrg": rrg_figure(res)}
+    summ, figs = res["summary"], {**weekly_figures(res), "rrg": rrg_figure(res)}
     s2 = summ.sort_values("CompositeZ")
     fig = go.Figure(go.Bar(x=s2["CompositeZ"], y=s2["Sector"], orientation="h", marker_color=[STATE_COLOR.get(s, "#777") for s in s2["State"]],
                            text=s2["State"], hovertemplate="%{y}: %{x:.2f}<br>%{text}<extra></extra>"))
@@ -2885,35 +3049,15 @@ def _tbl(df: pd.DataFrame, nd: int = 3, sortable: bool = False) -> str:
     return "<div style='overflow-x:auto'>%s</div>" % df.to_html(index=False, float_format=lambda x: "%.*f" % (nd, x), border=0, classes="t sortable" if sortable else "t", na_rep="", escape=True)
 
 
-# Sections from 'Is rotation happening at all?' to the end of a tab start collapsed.
-FOLD_KEYS = ("intensity", "news", "forward", "backtest", "scorecard", "ic", "statefwd", "precision", "year", "regime", "robust")
-
-
-def _fold_sections(parts: list, u: str) -> list:
-    """Wrap each <h2> section from the first FOLD_KEYS heading onward in a closed <details>.
-
-    The <h2> (with its id, so the contents list still links to it) becomes the summary.
-    """
-    starts = tuple("<h2 id='%s-%s'>" % (u, k) for k in FOLD_KEYS)
-    first = next((i for i, x in enumerate(parts) if x.startswith(starts)), None)
-    if first is None:
-        return parts
-    groups = []
-    for x in parts[first:]:
-        if x.startswith("<h2 "):
-            groups.append([x])
-        else:
-            groups[-1].append(x)
-    return parts[:first] + ["<details class='fold'><summary>%s</summary>%s</details>" % (g[0], "".join(g[1:])) for g in groups]
-
-
 def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
     figs = _figures(res)
-    order = ["rrg", "comp", "heat", "calib", "intensity", "bt"]
+    order = ["wheat", "wbump", "rrg", "comp", "heat", "calib", "intensity", "bt"]
     html = {}
-    for i, k in enumerate(order):
+    need_js = plotly_first
+    for k in order:
         if k in figs:
-            html[k] = figs[k].to_html(full_html=False, include_plotlyjs=(True if (plotly_first and i == 0) else False))
+            html[k] = figs[k].to_html(full_html=False, include_plotlyjs=bool(need_js), post_script=(RANKPATH_JS if k == "wbump" else None))
+            need_js = False
     summ, bt, u = res["summary"], res["backtest"], res["universe"]
     reg = res["intensity"]["Regime"].dropna()
     ri = res["intensity"]["RotationIndex"].dropna()
@@ -2942,14 +3086,11 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
                 "and the next columns are the evidence. Positive 'Z' numbers are better than the average sector. The glossary below explains every column."),
           _tbl(summ, 2), _guide("Column glossary - what every column means", COL_GUIDE_SUMMARY, list(summ.columns)),
           "<details open><summary style='cursor:pointer;font-weight:600;font-size:13px'>The seven States</summary><table class='g'><tr><th>State</th><th>Meaning</th><th>Suggested posture</th></tr>%s</table></details>" % state_rows,
+          *([H("weekly", "Week-by-week rotation"), _help(WEEKLY_HELP + weekly_examples_html(res)), "<h3>1. Heatmap of weekly ranks</h3>", html["wheat"],
+             "<h3>2. Rank paths of every sector (click to fade / restore)</h3>", html["wbump"]] if "wheat" in html else []),
           H("rrg", "Rotation graph (RRG)"), state_key_html(), _help(RRG_HELP), html["rrg"],
           H("composite", "Composite rotation score"), _help(COMPOSITE_HELP), html["comp"],
           H("layers", "Layer agreement"), _help(LAYER_HELP), html["heat"]]
-    if any(len(res["pm"][h]["metrics"]) for h in HORIZONS):
-        pmt = pd.DataFrame([res["pm"][h]["metrics"] for h in HORIZONS if res["pm"][h]["metrics"]])
-        p += [H("prob", "Probability model (4 and 13 weeks)"), _help(PROB_HELP), _tbl(pmt, 3), _guide("Column guide", COL_GUIDE_PROB)]
-        if "calib" in html:
-            p += [html["calib"], _guide("Calibration table guide", COL_GUIDE_CALIB)]
     if len(res["baskets_now"]):
         top = res["baskets_now"][res["baskets_now"]["Sector"].isin(summ.head(8)["Sector"])]
         p += [H("baskets", "Tradable stock baskets (top 8 sectors by composite)"), _help(BASKET_HELP), _tbl(top, 3, sortable=True), _guide("Column guide", COL_GUIDE_BASKET),
@@ -2957,38 +3098,61 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
     p += [H("transitions", "Recent transitions"),
           _help("A log of the most recent times a sector moved from one box of the rotation graph to another. A move is only recorded after it held for 2 weeks (to avoid false alarms), so entries are slightly delayed on purpose."),
           _tbl(res["events"].sort_values("Date", ascending=False).head(25)), _guide("Column guide", COL_GUIDE_TRANSITIONS)]
-    if "intensity" in html:
-        p += [H("intensity", "Is rotation happening at all?"), _help("<b>Right now:</b> rotation regime is <b>%s</b> (index %s on a 0-1 scale).<br>%s" % (reg_now, ri_now, INTENSITY_HELP)), html["intensity"]]
     if u == "nse":
         nt = news_table(S["news"])
         if len(nt):
             nt2 = nt.head(25).drop(columns=["Link"])
             p += [H("news", "News (Moneycontrol, scored by the AI)"), _help(NEWS_HELP), _tbl(nt2)]
-    p += [H("forward", "Forward test (the model's live record)", group="Can it be trusted?"),
-          _help(FORWARD_HELP + "<br><b>Status:</b> %s" % res["forward_note"])]
+    # model evidence & validation: clubbed into one collapsed block (calculations are unchanged)
+    toc.append((None, "Model evidence", 0))
+    toc.append(("evidence", "Model evidence & validation (hidden)", 1))
+    ev = []
+    if any(len(res["pm"][h]["metrics"]) for h in HORIZONS):
+        pmt = pd.DataFrame([res["pm"][h]["metrics"] for h in HORIZONS if res["pm"][h]["metrics"]])
+        ev += [H("prob", "Probability model (4 and 13 weeks)"), _help(PROB_HELP), _tbl(pmt, 3), _guide("Column guide", COL_GUIDE_PROB)]
+        if "calib" in html:
+            ev += [html["calib"], _guide("Calibration table guide", COL_GUIDE_CALIB)]
+    if "intensity" in html:
+        ev += [H("intensity", "Is rotation happening at all?"), _help("<b>Right now:</b> rotation regime is <b>%s</b> (index %s on a 0-1 scale).<br>%s" % (reg_now, ri_now, INTENSITY_HELP)), html["intensity"]]
+    ev += [H("forward", "Forward test (the model's live record)"), _help(FORWARD_HELP + "<br><b>Status:</b> %s" % res["forward_note"])]
     if len(res["forward"]):
-        p += [_tbl(res["forward"]), _guide("Column guide", COL_GUIDE_FWD)]
-    p += [H("backtest", "Backtest - rotation rules"), _help(BACKTEST_HELP)]
+        ev += [_tbl(res["forward"]), _guide("Column guide", COL_GUIDE_FWD)]
+    ev += [H("backtest", "Backtest - rotation rules"), _help(BACKTEST_HELP)]
     if "bt" in html:
-        p.append(html["bt"])
-    p += [_help(plain_verdict(res), "What the tests say (plain English)"),
-          H("scorecard", "Strategy scorecard"), _help(STRATEGY_HELP), _tbl(bt["strategies"]), _guide("Column guide", COL_GUIDE_STRAT),
-          H("ic", "Backtest - signal rank IC"), _help(IC_HELP), _tbl(bt["ic"]), _guide("Column guide", COL_GUIDE_IC),
-          _guide("What each signal is", SIGNAL_GUIDE, set(bt["ic"]["Signal"])),
-          H("statefwd", "Forward relative return by state"), _help(STATE_FWD_HELP), _tbl(bt["state"]), _guide("Column guide", COL_GUIDE_STATE),
-          H("precision", "State precision (did a real rotation follow?)"), _help(PRECISION_HELP), _tbl(bt["precision"]), _guide("Column guide", COL_GUIDE_PRECISION)]
+        ev.append(html["bt"])
+    ev += [_help(plain_verdict(res), "What the tests say (plain English)"),
+           H("scorecard", "Strategy scorecard"), _help(STRATEGY_HELP), _tbl(bt["strategies"]), _guide("Column guide", COL_GUIDE_STRAT),
+           H("ic", "Backtest - signal rank IC"), _help(IC_HELP), _tbl(bt["ic"]), _guide("Column guide", COL_GUIDE_IC),
+           _guide("What each signal is", SIGNAL_GUIDE, set(bt["ic"]["Signal"])),
+           H("statefwd", "Forward relative return by state"), _help(STATE_FWD_HELP), _tbl(bt["state"]), _guide("Column guide", COL_GUIDE_STATE),
+           H("precision", "State precision (did a real rotation follow?)"), _help(PRECISION_HELP), _tbl(bt["precision"]), _guide("Column guide", COL_GUIDE_PRECISION)]
     if len(bt["event_summary"]):
-        p += ["<h3>Same idea for the box-to-box changes (events)</h3>", _tbl(bt["event_summary"]), _guide("Column guide", COL_GUIDE_EVENTS)]
-    p += [H("year", "Year by year"), _help(YEAR_HELP), _tbl(bt["by_year"]), _guide("Column guide", COL_GUIDE_YEAR),
-          H("regime", "By market regime"), _help(REGIME_HELP), _tbl(bt["by_regime"]), _guide("Column guide", COL_GUIDE_REGIME),
-          H("robust", "Robustness (15 settings)"), _help(ROBUST_HELP), _tbl(bt["robustness"]), "<p><b>%s</b></p>" % bt["rob_note"], _guide("Column guide", COL_GUIDE_ROB)]
-    p = _fold_sections(p, u)
-    nav = ["<nav class='toc'><a class='top' href='#%s-top'>&#8593; Top of this tab</a>" % u]
+        ev += ["<h3>Same idea for the box-to-box changes (events)</h3>", _tbl(bt["event_summary"]), _guide("Column guide", COL_GUIDE_EVENTS)]
+    ev += [H("year", "Year by year"), _help(YEAR_HELP), _tbl(bt["by_year"]), _guide("Column guide", COL_GUIDE_YEAR),
+           H("regime", "By market regime"), _help(REGIME_HELP), _tbl(bt["by_regime"]), _guide("Column guide", COL_GUIDE_REGIME),
+           H("robust", "Robustness (15 settings)"), _help(ROBUST_HELP), _tbl(bt["robustness"]), "<p><b>%s</b></p>" % bt["rob_note"], _guide("Column guide", COL_GUIDE_ROB)]
+    ic_row = bt["ic"][(bt["ic"]["Signal"] == "Composite (PIT)") & (bt["ic"]["Horizon"] == "13w")]
+    bits = ["rotation regime <b>%s</b> (%s)" % (reg_now, ri_now)]
+    if len(ic_row):
+        bits.append("composite 13-week rank IC <b>%+.2f</b> (t %+.1f)" % (ic_row["MeanIC"].iloc[0], ic_row["t_stat"].iloc[0]))
+    m13 = res["pm"][13]["metrics"]
+    if m13:
+        bits.append("probability model AUC <b>%.2f</b>" % m13["AUC"])
+    bits.append("forward test: %s" % res["forward_note"])
+    p += ["<h2 id='%s-evidence'>Model evidence &amp; validation</h2>" % u,
+          "<div class='evbar'><button class='evbtn' id='%s-evbtn' onclick=\"toggleEv('%s')\">&#9656; Show model evidence &amp; validation</button>"
+          "<span class='evsum'>%s</span></div>" % (u, u, " &middot; ".join(bits)),
+          "<div class='evnote'>Contains: Probability model &middot; Is rotation happening at all? &middot; Forward test &middot; Backtest &middot; Strategy scorecard &middot; Signal rank IC &middot; "
+          "Forward return by state &middot; State precision &middot; Events &middot; Year by year &middot; By market regime &middot; Robustness. Hidden by default; the calculations always run.</div>",
+          "<div class='evbody' id='%s-evbody' style='display:none'>%s</div>" % (u, "".join(ev))]
+    EV_KEYS = {"prob", "intensity", "forward", "backtest", "scorecard", "ic", "statefwd", "precision", "year", "regime", "robust"}
+    nav = ["<nav class='toc' id='%s-toc'><a class='top' href='#%s-top'>&#8593; Top of this tab</a>" % (u, u)]
     for key, title, level in toc:
         if level == 0:
             nav.append("<div class='grp'>%s</div>" % title)
         else:
-            nav.append("<a href='#%s-%s'>%s</a>" % (u, key, re.sub(r"\s*\(.*?\)", "", title)))
+            cls = " class='evlink'" if key in EV_KEYS else ""
+            nav.append("<a%s href='#%s-%s'>%s</a>" % (cls, u, key, re.sub(r"\s*\(.*?\)", "", title)))
     nav.append("<div class='grp'>Elsewhere</div><a href='#data'>Data status &amp; methodology</a></nav>")
     return "".join(nav) + "<div class='main'>%s</div>" % "".join(p), True
 
@@ -3005,7 +3169,7 @@ def save_html(results: dict, S: dict, path: Path) -> None:
              "(%d business day(s) old). Refresh before acting.</div>" % (S["last_data"].date(), S["stale_days"])) if S["stale_days"] > 1 else ""
     tabbar = "<div class='tabbar'>%s<a class='datalink' href='#data'>Data status &amp; methodology</a></div>" % "".join(buttons)
     intro = _help("This page answers three questions: <b>(1)</b> Is money rotating between sectors at all right now? <b>(2)</b> Which sectors are being rotated into or out of, and how likely are they to beat the market over the next 4 and 13 weeks? "
-                  "<b>(3)</b> Can the model be trusted? (backtests, probabilities, and a live forward record). Use the <b>tabs</b> above to switch between the official NSE sector indices and your custom sector baskets, "
+                  "<b>(3)</b> Can the model be trusted? (backtests, probabilities, and a live forward record: these sit in a collapsed <b>Model evidence &amp; validation</b> block at the bottom of each tab; click its button to open it). Use the <b>tabs</b> above to switch between the official NSE sector indices and your custom sector baskets, "
                   "and the <b>index on the left</b> of each tab to jump to any section. Under every table and chart there is a short guide in plain language. Sectors are compared with the <b>rest of the market</b> "
                   "(Nifty 500 excluding the sector, total return). Nothing here is investment advice.", "Start here")
     tail = ["<h1 id='data' style='margin-top:40px'>Data status</h1>", _help(DATA_HELP), _tbl(data_status(S, results)),
@@ -3032,23 +3196,40 @@ def save_html(results: dict, S: dict, path: Path) -> None:
            ".toc a.top{font-weight:600;margin-bottom:4px}"
            ".toc .grp{margin:12px 0 3px 8px;font-weight:700;color:#6b7280;text-transform:uppercase;font-size:10.5px;letter-spacing:.04em}"
            ".main{flex:1;min-width:0}"
-           "details.fold{margin:6px 0 4px 0}details.fold>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px}"
-           "details.fold>summary::-webkit-details-marker{display:none}"
-           "details.fold>summary::before{content:'\\25B6';font-size:12px;color:#e94560;flex:none}details.fold[open]>summary::before{content:'\\25BC'}"
-           "details.fold>summary h2{flex:1;margin:18px 0 6px}"
+           ".toc a.evlink{display:none;padding-left:18px;font-size:12px}.toc.evopen a.evlink{display:block}"
+           ".evbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:6px 0}"
+           ".evbtn{padding:9px 18px;border:none;border-radius:6px;cursor:pointer;font-size:14px;font-weight:600;color:#fff;background:#1F4E79;font-family:inherit;box-shadow:0 1px 4px rgba(0,0,0,.25)}"
+           ".evbtn:hover{background:#2E75B6}.evbtn.open{background:#e94560}"
+           ".evsum{font-size:12.5px;color:#444}.evnote{font-size:12px;color:#777;margin:4px 0 10px}"
+           ".evbody{border-left:4px solid #1F4E79;padding-left:16px;margin-top:10px}"
            "table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}table.sortable th:hover{background:#2E75B6}"
            "table.sortable th[data-asc='1']::after{content:' \\25B2';font-size:9px}table.sortable th[data-asc='0']::after{content:' \\25BC';font-size:9px}")
     js = """
+function fixPlot(el){
+  // charts drawn while hidden need a resize AND a full redraw so labels are re-placed
+  Plotly.Plots.resize(el);
+  setTimeout(function(){Plotly.redraw(el);},120);
+}
 function showTab(id){
   document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('active',t.id===id);});
   document.querySelectorAll('.tabbtn').forEach(function(b){b.classList.toggle('active',b.dataset.tab===id);});
-  setTimeout(function(){document.querySelectorAll('#'+id+' .js-plotly-plot').forEach(function(el){if(window.Plotly){Plotly.Plots.resize(el);}});},60);
+  setTimeout(function(){document.querySelectorAll('#'+id+' .js-plotly-plot').forEach(function(el){if(window.Plotly){fixPlot(el);}});},60);
 }
-function openFold(el){var d=el&&el.closest?el.closest('details.fold'):null;if(d){d.open=true;}}
+function setEv(u,open){
+  var b=document.getElementById(u+'-evbody'), btn=document.getElementById(u+'-evbtn'); if(!b){return;}
+  b.style.display=open?'block':'none';
+  btn.classList.toggle('open',open);
+  var toc=document.getElementById(u+'-toc'); if(toc){toc.classList.toggle('evopen',open);
+    var lk=toc.querySelector("a[href='#"+u+"-evidence']"); if(lk){lk.textContent=open?'Model evidence & validation (open)':'Model evidence & validation (hidden)';}}
+  btn.innerHTML=open?'&#9662; Hide model evidence &amp; validation':'&#9656; Show model evidence &amp; validation';
+  if(open&&window.Plotly){setTimeout(function(){b.querySelectorAll('.js-plotly-plot').forEach(function(el){fixPlot(el);});},60);}
+}
+function toggleEv(u){var b=document.getElementById(u+'-evbody'); setEv(u,b.style.display==='none');}
 function openHash(){
   var h=location.hash.slice(1); if(!h){return;}
   var el=document.getElementById(h); if(!el){return;}
-  openFold(el);
+  var evb=el.closest('.evbody'); if(evb){setEv(evb.id.replace('-evbody',''),true);}
+  if(h.slice(-9)==='-evidence'){setEv(h.slice(0,-9),true);}
   var tab=el.closest('.tab'); if(tab&&!tab.classList.contains('active')){showTab(tab.id);}
   setTimeout(function(){el.scrollIntoView();},120);
 }
@@ -3071,10 +3252,6 @@ function sortTable(th){
 }
 function initInteractive(){
   document.querySelectorAll('table.sortable th').forEach(function(th){th.addEventListener('click',function(){sortTable(th);});});
-  document.querySelectorAll('details.fold').forEach(function(d){d.addEventListener('toggle',function(){
-    if(d.open&&window.Plotly){d.querySelectorAll('.js-plotly-plot').forEach(function(el){Plotly.Plots.resize(el);});}});});
-  document.querySelectorAll('.toc a').forEach(function(a){a.addEventListener('click',function(){
-    var id=a.getAttribute('href').slice(1); openFold(document.getElementById(id));});});
 }
 window.addEventListener('hashchange',openHash);
 window.addEventListener('load',function(){
