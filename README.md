@@ -82,6 +82,10 @@ python3 portfolio/portfolio_run_all.py --no-email
      │                   DATA LAYER                          │
      │  data_provider.py (Angel One → jugaad-data → yfinance)│
      │  angel_client.py  (SmartAPI session + scrip master)   │
+     │  ohlcv_cache.py   (daily bars on disk, in front of    │
+     │                    Angel; newest closed sessions      │
+     │                    topped up by bhavcopy_topup.py     │
+     │                    from NSE's one-file bhavcopy)      │
      └──────────────────────────────────────────────────────┘
              │
      ┌───────▼───────┐
@@ -141,6 +145,7 @@ Analysis/
 ├── valuation_inputs.py           # Per-stock inputs for valuation_models
 ├── breakout_labels.py            # Outcome labelling used by breakout_validation
 ├── ohlcv_cache.py                # 2-tier incremental daily-bar cache in front of Angel
+├── bhavcopy_topup.py             # Fills the cache's newest closed sessions from NSE's daily bhavcopy
 ├── email_sender.py               # SMTP helper (Gmail App Password)
 │
 ├── portfolio/                    # Portfolio analysis subsystem
@@ -191,12 +196,14 @@ Analysis/
 ├── data/                         # Data storage
 │   ├── india_macro/              # 28 indicator CSVs (append-only)
 │   ├── backtest/                 # Cached OHLCV parquets + backtest result JSONs
-│   ├── ipo/                      # Append-only IPO feed ledgers (NSE + BSE)
+│   ├── ipo/                      # Append-only IPO feed ledgers (NSE + BSE) + run_timings / drift logs
+│   ├── bhavcopy/                 # NSE equity bhavcopy, one CSV per session (kept permanently)
 │   └── bulkblock/                # Cached bulk/block deal data
 ├── logs/                         # Per-run pipeline logs (auto-pruned 30d)
 ├── Output/                       # Breakout scanner outputs, review archives
 │   └── WeekN/                    # Weekly breakout snapshots
-├── .cache/                       # Misc fetch caches (NSE API, Screener.in)
+├── .cache/                       # Misc fetch caches (NSE API, Screener.in, IPO pages / OCR)
+├── .ohlcv_cache/                 # Daily-bar cache: one gzipped CSV per (symbol, interval)
 ├── .vscode/settings.json         # Editor: python.terminal.useEnvFile + envFile
 ├── .venv/                        # Canonical virtualenv — Python 3.11 (gitignored)
 ├── venv/                         # Legacy virtualenv — Python 3.9, optional fallback (gitignored)
@@ -790,25 +797,43 @@ tab; the workbook sheet keeps every anchor row because re-runs merge into it.
 | `--threshold` | `50.0` | Minimum qualifying gain % |
 | `--window-days` | `30` | Peak lookback after listing |
 | `--long-window-days` | `60` | Longer lookback for the third gain condition |
-| `--workers` | `5` | Price-fetch threads |
+| `--workers` | `8` | Price-fetch threads |
 | `--limit` | `0` (all) | Debug: first N IPOs only |
-| `--bse-recent` | off | Add BSE live-window supplement |
+| `--bse-sme` / `--no-bse-sme` | on | BSE-SME back-history |
+| `--bse-recent` / `--no-bse-recent` | on | BSE live public-issue window |
 | `--anchor-dir` | `./anchor_pdfs` | Folder of anchor filings |
 | `--freq-words` | `2` | Words used to key investor names |
 | `--no-ocr` | off | Skip OCR; text-layer PDFs only |
-| `--out` | `./ipo_listing_gainers.csv` | CSV path |
+| `--refresh-ipl` | off | Full IPO Platform index refresh (otherwise incremental; full weekly) |
+| `--fast` | off | Opt-in quick run: no rotation re-read, no re-parse of unreconciled filings, no LLM |
+| `--refresh-all` | off | Emergency: re-verify every held page, list, verdict and reading (~40 min) |
+| `--strict-health` | off | Exit code 3 if any Data Health source is not OK |
 | `--xlsx` | `./ipo_listing_gainers.xlsx` | Excel path |
+| `--html` | `./ipo_listing_gainers.html` | HTML dashboard path |
 
 **Output (project root):**
-- `ipo_listing_gainers.csv` — gainers table
-- `ipo_listing_gainers.xlsx` — 3 sheets: `Gainers`, `Anchor Investors` (wide,
-  one column per symbol), `Investor Frequency` (recurrence ranking)
-- `data/ipo/*.json` — append-only NSE/BSE feed ledgers
+- `ipo_listing_gainers.xlsx` — `All IPOs`, `Gainers`, `Anchor Investors`,
+  `Investor Frequency`, `Tracked Investors`, `Data Health` (hand-added sheets
+  such as `Investor Profiles` are preserved)
+- `ipo_listing_gainers.html` — the same as tabs, plus a per-investor profile tab
+- `data/ipo/*.json` — append-only NSE/BSE/IPO Platform ledgers
+- `data/ipo/run_timings.jsonl` (per-stage timings) and `data/ipo/ipl_drift_log.jsonl`
+  (silent source changes found by the rotation; absent when there were none)
 
 **Anchor extraction:** digital PDFs via pdfplumber; scanned PDFs/images via
-pdftoppm + tesseract across 4 render passes. Each pass is reconciled against the
-filing's own stated share total — if none reconciles, the list is **rejected**
-rather than returned partial.
+pdftoppm + tesseract across 4 render passes (each read raw and cleaned). Each
+pass is reconciled against the filing's own stated share total; if none
+reconciles, the names are kept but flagged **OCR UNVERIFIED** (figures need
+checking). Passes and pages run in parallel (`IPO_OCR_WORKERS`, default 6;
+`1` = serial) — a new scanned filing takes about a minute, not ~5 min a page.
+
+**Freshness (verify, don't assume):** nothing is trusted just for being recent.
+IPO Platform anchor books are reused only while the index's `updated_at` is older
+than our copy; investor deal lists only while a 1-row `recordsTotal` check
+matches; anything skipped is re-read on a 7-day rotation, and a re-read that
+disagrees is logged as drift and flagged on the `Data Health` sheet. Every run
+prints **RUN TIMINGS** per stage. A warm run takes ~5–7 min; a new scanned filing
+or a day when many investor lists changed adds a few minutes.
 
 **Resilience:** both exchange feeds are folded into append-only ledgers under
 `data/ipo/`, and the ledger (not the live payload) drives the screen. If NSE
@@ -819,8 +844,9 @@ blocks the API, historical IPOs and their issue prices still work.
 python3 ipo_listing_gainers.py                     # 2025-01-01..today, >=50%
 python3 ipo_listing_gainers.py --threshold 100     # only >=100% movers
 python3 ipo_listing_gainers.py --long-window-days 90   # wider third condition
-python3 ipo_listing_gainers.py --bse-recent        # add BSE live supplement
 python3 ipo_listing_gainers.py --limit 10          # quick smoke test
+python3 ipo_listing_gainers.py --fast              # opt-in quick run
+python3 ipo_listing_gainers.py --refresh-all       # emergency full re-verification
 ```
 
 > **Close the workbook first.** If `ipo_listing_gainers.xlsx` is open in Excel
@@ -1693,6 +1719,12 @@ df = download(["RELIANCE.NS", "TCS.NS"], start="2024-01-01", end="2025-01-01")
 
 All yfinance kwargs accepted and ignored for compatibility.
 
+Daily bars from Angel go through `ohlcv_cache.py` (below), so most "Angel"
+requests are answered from disk, and the newest closed sessions of NSE stocks
+are usually filled from NSE's bhavcopy instead of one Angel call per stock.
+A stock that Angel cannot serve quietly falls back to jugaad-data or yfinance;
+yfinance lags a day, so a run can mix sources when Angel is throttled.
+
 ---
 
 ### angel_client.py — Angel One SmartAPI Adapter
@@ -1741,24 +1773,76 @@ behaviour is unchanged.
 
 | Tier | Scope | Purpose |
 |---|---|---|
-| **L1** in-memory | Per-process dict, TTL-bounded | Deduplicates repeat fetches within one run |
-| **L2** on-disk | One pickle per `(symbol, interval)` | Cross-run incremental history — a re-run pulls only new bars |
+| **L1** in-memory | Per-process dict, TTL-bounded (5 min) | Deduplicates repeat fetches within one run |
+| **L2** on-disk | One gzipped CSV per `(symbol, interval)` in `.ohlcv_cache/` (schema-tagged header) | Cross-run incremental history — a re-run pulls only new bars |
 
 **Correctness guards** (why it is safe to trust):
 1. **Closed-sessions-only** — today's in-progress bar is served to the caller but
-   never written to disk, so a partial bar can never be persisted.
-2. **Overlap-overwrite** — each run re-fetches the last `OVERLAP_DAYS` and merges
-   with `keep="last"`, so provisional bars get finalised and split/adjustment
-   restatements overwrite stale values.
-3. **Validate-or-rebuild** — any integrity failure (bad columns, duplicate or
-   unsorted index, NaN OHLC, `High < Low`, negative volume, unreadable file)
-   discards the entry and forces a full re-fetch.
+   never written to disk, so a partial bar can never be persisted. A run during
+   market hours therefore *does* see today's half-formed bar; it is just not saved.
+2. **Overlap-overwrite** — the last `OVERLAP_DAYS` (7) are re-fetched from Angel
+   and merged with `keep="last"`, so provisional bars get finalised and
+   split/adjustment restatements overwrite stale values. This sweep runs **once
+   per symbol per day** (the `refreshed` date in the file header), not every run.
+3. **Repair-or-rebuild** — individually bad rows (NaN OHLC, `High < Low`,
+   negative volume, duplicate/unsorted dates) are dropped; only an unreadable
+   file is discarded and re-fetched in full. Writes are atomic.
+4. **Head watermark** — a stock listed after the requested start is not
+   re-asked for history it cannot have (re-probed every 7 days).
+
+**Bhavcopy top-up (Dec 2026).** When only the newest closed sessions of a cached
+stock are missing, the cache asks `bhavcopy_topup.py` first (next section). It
+adds those sessions without an Angel call, or declines, and the Angel path above
+runs unchanged. It never replaces stored bars and never touches the `refreshed`
+date, so the Angel sweep still runs on each stock's rotation day.
 
 The cache is a performance layer, never a source of truth — deleting it costs
 time, never correctness.
 
-**Library module — not runnable.** Used by `ipo_listing_gainers.py` and the
-breakout/review family via `data_provider`.
+**Library module — not runnable.** Used by everything that fetches daily bars
+through `angel_client` / `data_provider`: the `run_all.py` scenarios that need
+stock prices (stage_analysis, custom_sector_index, sector_momentum, rrg_chart,
+sector_breadth via premarket_dashboard), `ipo_listing_gainers.py` pricing,
+`breakout_scanner_angel.py`, the portfolio modules and tradingcharts' daily charts.
+
+---
+
+### bhavcopy_topup.py — NSE Bhavcopy Top-up for the Daily-Bar Cache
+
+**Why:** the first `run_all.py` of a day spent ~25 of ~27 minutes asking Angel
+for each stock's newest bar, one call per stock (Angel allows 3/s and throttles
+to 1/s). NSE publishes every stock's bar for a session in **one** file,
+`sec_bhavdata_full_DDMMYYYY.csv` (~0.4 MB, ~3,500 rows).
+
+**What it does:** supplies the newest *closed* sessions of an NSE stock the cache
+already holds. The long history stays as Angel stored it (split/bonus-adjusted).
+Measured on 939 stocks: open/high/low/volume identical to Angel's stored bars;
+sampled closes identical to a direct Angel fetch (69/69).
+
+**It is used only when ALL of these hold** — otherwise the Angel path runs:
+
+| Rule | Why |
+|---|---|
+| `.NS` stock (not an index, not `.BO`) with a row in the file (series EQ/BE/BZ/SM/ST) | The file only covers NSE equities |
+| Only newest sessions missing, at most 10 weekdays | Older gaps and new symbols need Angel's adjusted history |
+| Not (end date = today **and** NSE open 09:00–15:45 IST) | Bhavcopy has no partial day; the live bar still comes from Angel |
+| The file's `PREV_CLOSE` equals our stored last close (±0.15%) | Stored prices are adjusted, bhavcopy is raw — a split/bonus breaks this, sending the stock to Angel |
+| Every session up to the newest is published | A missing weekday *before* a later file is a holiday (remembered in `holidays.json`); an unpublished newest day is never guessed |
+| Not the stock's rotation day | Each stock still gets a real Angel sweep every `BHAVCOPY_REVERIFY_DAYS` (3) days, staggered, so any vendor restatement is picked up |
+
+**Storage:** `data/bhavcopy/sec_bhavdata_full_YYYYMMDD.csv` (raw file, kept
+permanently, ~100 MB/year — validated before saving), `holidays.json`, and
+`topup_log.jsonl` (per-run counts: extended, and each fallback reason).
+
+**Timing:** today's file appears some time after the 15:45 close; until then
+every stock falls back to Angel exactly as before. The speed-up shows on morning,
+weekend and after-publication runs (cold `run_all.py`: ~14–16 min instead of ~25).
+
+**Config:** `BHAVCOPY_TOPUP=0` turns it off; `BHAVCOPY_REVERIFY_DAYS`,
+`BHAVCOPY_MAX_GAP`, `BHAVCOPY_DIR`. Downloads retry, and three failed days pause
+NSE requests for 5 minutes. Any error falls back to Angel — never fatal.
+
+**Library module — not runnable.**
 
 ---
 
@@ -1929,14 +2013,18 @@ Each writes into `portfolio/` and is overwritten every run. Under
 |---|---|---|
 | `angel_client.py` | `.angel_scrip_master.json` | ~25 MB scrip master, 7-day TTL |
 | `screener_client.py` | `.cache/screener_client/` | Shared screener.in page cache, 7-day TTL |
-| `ohlcv_cache.py` | `.cache/` pickles | One per `(symbol, interval)`, daily bars only |
-| `ipo_listing_gainers.py` | `.cache/ipo_gainers/` | TTL'd HTTP responses |
+| `ohlcv_cache.py` | `.ohlcv_cache/*.csv.gz` | One gzipped CSV per `(symbol, interval)`, daily bars only |
+| `ipo_listing_gainers.py` | `.cache/ipo_gainers/` | IPO Platform pages and investor lists (served only while verified fresh), prices, anchor readings (`anchors/`, `attempts/`), OCR text and page renders (`ocr/`, `render/`), `anchor_probe.json` |
 | `forensic_accounting.py` | `.cache/screener_<md5>.html` | Scraped Screener.in pages |
 | `fii_flows.py` | `fii_equity_cache.csv` | **Append-only**, deduped by date |
 | `fii_flows.py` | `fii_oi_cache.csv` | **Append-only** derivatives OI |
 | `mf_overlap.py` | ETMoney scheme cache | 30-day TTL |
 | `scripts/run_market_analysis.sh` | `logs/run_all_<timestamp>.log` | Auto-pruned after 30 days |
 
+> `data/bhavcopy/` holds NSE's daily bhavcopy files. NSE's archive can usually
+> re-serve them, so deleting them costs re-downloads, not data — but they are
+> kept on purpose as a permanent local copy.
+>
 > **Do not delete `data/`.** `data/ipo/`, `data/india_macro/` and
 > `data/scorecard_snapshots.csv` are append-only histories that **cannot be
 > rebuilt** — the exchanges and regulators publish only current windows, so
@@ -1987,7 +2075,7 @@ Analysis/
 ```
 run_all.py
  ├── BulkBlock.py ──→ exchange_http, investor_registry
- ├── custom_sector_index.py ──→ data_provider → angel_client, exchange_http
+ ├── custom_sector_index.py ──→ data_provider → angel_client → ohlcv_cache → bhavcopy_topup, exchange_http
  ├── fii_flows.py
  ├── fii_sector_flows.py
  ├── sector_momentum.py ──→ data_provider → angel_client
@@ -2039,10 +2127,11 @@ All data flows through public/free sources. No paid market-data feeds.
 
 | Source | Used by | Auth |
 |---|---|---|
-| **Angel One SmartAPI** | `data_provider.py` (primary OHLCV) | `.env`: `ANGEL_*` |
+| **Angel One SmartAPI** | `data_provider.py` (primary OHLCV, through `ohlcv_cache.py`) | `.env`: `ANGEL_*` |
+| **NSE equity bhavcopy** (`sec_bhavdata_full`) | `bhavcopy_topup.py` → `ohlcv_cache.py` (newest closed sessions of cached NSE stocks) | None |
 | **Angel One WebSocket** | `tradingcharts/app.py` (live ticks) | `.env`: `ANGEL_*` |
 | **jugaad-data** (NSE scrape) | `data_provider.py` (fallback) | None |
-| **yfinance** | `data_provider.py` (final fallback), indices | None |
+| **yfinance** | `data_provider.py` (final fallback), indices; called **directly** by `forensic_accounting.py`, `sector_rotation.py`, `ipo_listing_gainers.py` (price fallback), `sector_momentum.py` / `rrg_chart.py` (benchmark fallback) | None |
 | **NSE archives CSV** | `breakout_scanner_angel.py` (F&O list) | None |
 | **NSE API** (large-deal snapshot) | `BulkBlock.py` | Cookie-managed session |
 | **BSE JSON API** | `BulkBlock.py` (primary BSE) | None |
@@ -2055,6 +2144,35 @@ All data flows through public/free sources. No paid market-data feeds.
 | **ETMoney** | `mf_overlap.py` (MF scheme lists) | None |
 | **RBI / AMFI / CEA / PPAC / NSDL / CDSL** | `india_macro.py` (28 indicators) | None |
 | **NSE corporate APIs** | `events_calendar.py`, `forensic_accounting.py` | None |
+| **NSE index files** (niftyindices.com, `ind_close_all`) | `nse_ready_sectors.py`, `sector_rotation.py` | None |
+| **NSE / BSE IPO feeds** (past issues, public issues, scrip master) | `ipo_listing_gainers.py` (append-only ledgers in `data/ipo/`) | None |
+| **NSE / BSE anchor-allocation filings** (PDF) | `ipo_listing_gainers.py` (`anchor_pdfs/`, OCR when scanned) | None |
+| **IPO Platform** (ipoplatform.com) | `ipo_listing_gainers.py` (IPO index, anchor books, investor deal lists) | None |
+| **NSE insider (PIT) / SAST filings** | `BulkBlock.py` (insider_trades sheet) | Cookie-managed session |
+
+### Where each script's data comes from
+
+"Daily bars" means the cached path: Angel One → `ohlcv_cache.py` (+ bhavcopy for
+the newest closed sessions) → jugaad-data → yfinance.
+
+| Script | Prices | Other data |
+|---|---|---|
+| `run_all.py` → `stage_analysis.py` | Daily bars (~1,000 stocks; does the day's big download) | LLM notes |
+| `run_all.py` → `custom_sector_index.py` | Daily bars | NSE/BSE corporate actions, jugaad-data |
+| `run_all.py` → `sector_momentum.py`, `rrg_chart.py` | Daily bars; yfinance fallback for benchmarks | — |
+| `run_all.py` → `sector_breadth.py` | Daily bars (via `premarket_dashboard`) | Tickertape, valuation models |
+| `run_all.py` → `nse_ready_sectors.py` | NSE index files (niftyindices, `ind_close_all`) | — |
+| `run_all.py` → `BulkBlock.py` | — | NSE/BSE bulk & block deals, NSE insider/SAST filings |
+| `run_all.py` → `fii_flows.py`, `fii_sector_flows.py` | — | NSE, NSDL FPI |
+| `ipo_listing_gainers.py` | Daily bars; yfinance fallback | NSE/BSE IPO feeds, IPO Platform, anchor PDFs (OCR), Screener.in, LLM |
+| `breakout_scanner_angel.py` | Daily bars (Angel + `ohlcv_cache`) | NSE/BSE lists, Screener.in, LLM |
+| `fii_stake_tracker.py` | Daily bars via `stage_analysis` | Screener.in, Tickertape, BSE, NSE |
+| `sector_rotation.py` | NSE index files; yfinance | niftyindices / NSE constituents, FII-stake history |
+| `forensic_accounting.py` | yfinance (direct) | Tickertape, Screener.in, NSE corporate filings, LLM |
+| `india_macro.py` | — | RBI, AMFI, CEA, PPAC, NSDL, CDSL, data.gov.in, steel.gov.in |
+| `fno_max_oi.py` | — | NSE F&O bhavcopy, Angel |
+| Portfolio modules | Daily bars (`_prices.py` / `data_provider`) | Tickertape, ETMoney, NSE |
+| `tradingcharts/app.py` | Daily: daily bars; intraday + live ticks: Angel directly (never cached); some indices: yfinance | NSE/BSE insider filings |
 
 ---
 
