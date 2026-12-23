@@ -1149,7 +1149,7 @@ python3<span class="w"> </span>custom_sector_index.py<span class="w"> </span>-c<
 </tr>
 </tbody>
 </table>
-<p><strong>Output:</strong> <code>sector_momentum_chart.html</code> + <code>.xlsx</code> with RS Ranking sheet (appended to BulkBlock Excel by run_all.py)</p>
+<p><strong>Output:</strong> <code>sector_momentum_chart.html</code> + <code>.xlsx</code> with RS Ranking sheet (appended to BulkBlock Excel by run_all.py). The HTML has one view, each sector's RS vs both Nifty 500 and Nifty MidSmall 400; the separate &quot;RS vs Nifty 500&quot; and &quot;RS vs Nifty MidSmall 400&quot; sub-tabs were removed (the same applies to <code>nse_sector_rs_chart.html</code>). If MidSmall 400 data is missing, the single &quot;RS vs Nifty 500&quot; chart is shown instead.</p>
 <hr />
 <h3 id="rrg_chartpy--relative-rotation-graph">rrg_chart.py — Relative Rotation Graph</h3>
 <p><strong>Purpose:</strong> Multi-timeframe RRG plotting 36 custom sectors across 8 timeframes (3d, 7d, 2w, 12d, 3w, weekly, monthly, quarterly) against Nifty 50.</p>
@@ -1191,10 +1191,10 @@ A stale <code>rrg_chart_chart.html</code> in <code>Output/</code> is from an old
 </blockquote>
 <hr />
 <h3 id="sector_breadthpy--sector-breadth--valuation-scenario-8">sector_breadth.py — Sector Breadth &amp; Valuation (scenario 8)</h3>
-<p><strong>Purpose:</strong> Sector-level market breadth for the NIFTY 500 grouped by NSE Industry, as the &quot;Breadth&quot; tab of <code>market_charts.html</code> (six sub-tabs; the last is Valuation: sector P/E charts, the &quot;All sectors — detail&quot; table and the Comparative RS table). Chart-only; emits no Excel sheets. Runs inside <code>run_all.py</code>; the Comparative RS table is injected after all scenarios finish because it needs the merged <code>Sector RS Ranking</code>.</p>
+<p><strong>Purpose:</strong> Sector-level market breadth for the NIFTY 500 grouped by NSE Industry, plus the 32 official NSE sector indices (panels prefixed <code>I:</code>, members from <code>data/sector_rotation/nse_sector_members.json</code>, written by <code>sector_rotation.py</code>) and the curated <code>C:</code> sectors, as the &quot;Breadth&quot; tab of <code>market_charts.html</code> (six sub-tabs; the last is Valuation: sector P/E charts, the &quot;All sectors — detail&quot; table and the Comparative RS table). Chart-only; emits no Excel sheets. Runs inside <code>run_all.py</code>; the Comparative RS table is injected after all scenarios finish because it needs the merged <code>Sector RS Ranking</code>.</p>
 <hr />
 <h3 id="stage_analysispy--weinstein-stage-analysis-scenario-9">stage_analysis.py — Weinstein Stage Analysis (scenario 9)</h3>
-<p><strong>Purpose:</strong> Weinstein 30-week stage analysis of the NIFTY 500 and its NSE Industry composites, plus the window-independent Mansfield RS. Produces <code>Stage Sectors</code>, <code>Stage Stocks</code>, <code>Stage Transitions</code> and <code>Stage Narrative</code> sheets and the &quot;Stage Analysis&quot; chart tab. Runs inside <code>run_all.py</code>.</p>
+<p><strong>Purpose:</strong> Weinstein 30-week stage analysis of the NIFTY 500 and its NSE Industry composites, the 32 official NSE sector indices (<code>I:</code>, equal-weight composites of current members) and the curated <code>C:</code> sectors, plus the window-independent Mansfield RS. Produces <code>Stage Sectors</code>, <code>Stage Stocks</code>, <code>Stage Transitions</code> and <code>Stage Narrative</code> sheets and the &quot;Stage Analysis&quot; chart tab. Runs inside <code>run_all.py</code>.</p>
 <pre><code class="language-bash">python3<span class="w"> </span>stage_analysis.py<span class="w">                 </span><span class="c1"># build xlsx + html</span>
 python3<span class="w"> </span>stage_analysis.py<span class="w"> </span>-o<span class="w"> </span>my_report<span class="w">    </span><span class="c1"># custom output prefix</span>
 python3<span class="w"> </span>stage_analysis.py<span class="w"> </span>--lookback<span class="w"> </span>N<span class="w"> </span>--no-llm
@@ -1205,11 +1205,15 @@ python3<span class="w"> </span>stage_analysis.py<span class="w"> </span>--lookba
 for a ≥50% gain, then extracts the <strong>complete</strong> anchor-investor list for each
 winner from its official &quot;Allocation to Anchor Investors&quot; filing — and ranks the
 investors that recur across deals. The recurrence ranking is the real output.</p>
-<p><strong>Two return measures</strong> (either one qualifies, both on CLOSE not intraday high):</p>
+<p><strong>Three return measures</strong> (any one qualifies, all on CLOSE not intraday high):</p>
 <ol>
 <li>Listing-day return vs issue price</li>
 <li>Peak CLOSE within 30 days of listing vs issue price</li>
+<li>Peak CLOSE within 60 days of listing vs issue price (<code>--long-window-days</code>)</li>
 </ol>
+<p>An IPO whose best close in the 60 days was listing day itself is excluded (a pop,
+not growth). The HTML <code>Anchor Investors</code> tab lists only the IPOs on the <code>Gainers</code>
+tab; the workbook sheet keeps every anchor row because re-runs merge into it.</p>
 <p><strong>CLI Options:</strong></p>
 <table>
 <thead>
@@ -1239,6 +1243,11 @@ investors that recur across deals. The recurrence ranking is the real output.</p
 <td><code>--window-days</code></td>
 <td><code>30</code></td>
 <td>Peak lookback after listing</td>
+</tr>
+<tr>
+<td><code>--long-window-days</code></td>
+<td><code>60</code></td>
+<td>Longer lookback for the third gain condition</td>
 </tr>
 <tr>
 <td><code>--workers</code></td>
@@ -1299,7 +1308,7 @@ blocks the API, historical IPOs and their issue prices still work.</p>
 <p><strong>Usage:</strong></p>
 <pre><code class="language-bash">python3<span class="w"> </span>ipo_listing_gainers.py<span class="w">                     </span><span class="c1"># 2025-01-01..today, &gt;=50%</span>
 python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--threshold<span class="w"> </span><span class="m">100</span><span class="w">     </span><span class="c1"># only &gt;=100% movers</span>
-python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--window-days<span class="w"> </span><span class="m">60</span><span class="w">    </span><span class="c1"># wider peak lookback</span>
+python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--long-window-days<span class="w"> </span><span class="m">90</span><span class="w">   </span><span class="c1"># wider third condition</span>
 python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--bse-recent<span class="w">        </span><span class="c1"># add BSE live supplement</span>
 python3<span class="w"> </span>ipo_listing_gainers.py<span class="w"> </span>--limit<span class="w"> </span><span class="m">10</span><span class="w">          </span><span class="c1"># quick smoke test</span>
 </code></pre>
@@ -1647,10 +1656,15 @@ python3<span class="w"> </span>valuation_screen.py<span class="w"> </span>--only
 </code></pre>
 <hr />
 <h3 id="sector_rotationpy--sector-rotation-detector">sector_rotation.py — Sector Rotation Detector</h3>
-<p><strong>Purpose:</strong> Layered, probabilistic sector-rotation model (price, breadth, flows, context, intensity, states) with calibrated 4/13-week probabilities, a backtest and a forward test. One run writes one workbook and one HTML page covering both the NSE and custom sector universes. Standalone — <strong>not</strong> part of <code>run_all.py</code>.</p>
+<p><strong>Purpose:</strong> Layered, probabilistic sector-rotation model (price, breadth, flows, context, intensity, states) with calibrated 4/13-week probabilities, a backtest and a forward test. One run writes one workbook and one HTML page covering both the NSE and custom sector universes, plus a third tab, <strong>Other NSE indices</strong>
+(29 size/segment, thematic and SME indices such as Nifty 50, Midcap 150, Smallcap 250, Microcap 250, Infrastructure, PSE, MNC, IPO, SME Emerge). That tab has the same layers, composite, states, week-by-week rotation, layer agreement and transitions as the sector tabs, but is scored only among those indices against Nifty 500 total return, with no probabilities or backtests; it is kept out of the sector composite on purpose.
+The NSE tab includes the Defence and Manufacturing indices, whose members come from NSE's index API.
+The composite is <strong>price-led</strong> (<code>LAYER_W = {&quot;price&quot;: 1.0}</code>: the price layer is the only weight, because breadth, flow and context did not add predictive power in the backtest). Breadth only <em>demotes</em> sectors whose breadth is negative; flow and context are display-only. Each tab carries an <strong>edge-health banner</strong> (recency guard) that shows whether the composite's rank IC is still working over the last 52 scored weeks.
+Constituents are <strong>re-downloaded on every online run</strong> (sector lists from niftyindices, other-index lists from NSE's index API; a list under 2 hours old is reused, and the previous list is kept if a download fails). Any added or removed member is logged to <code>data/sector_rotation/constituent_changes.csv</code> and listed on the NSE tab. They are current members only: the NSE tab has a <strong>Constituents</strong> section and an Excel sheet <code>NSE Constituents</code>; the Excel sheet <code>OTH Constituents</code> has free-float weights for the other indices.
+The run also keeps <code>data/sector_rotation/index_ohlc.csv.gz</code> (Open/High/Low/Close/Volume of every NSE index, from NSE's daily index files) current. It is backfilled newest-first, retried on later runs, and stops cleanly if NSE throttles (HTTP 403); <code>tradingcharts</code> reads it to chart indices that Angel and yfinance do not carry. Standalone — <strong>not</strong> part of <code>run_all.py</code>.</p>
 <p><strong>Output:</strong> <code>Output/sector_rotation.xlsx</code>, <code>Output/sector_rotation.html</code> (same font and colour theme as <code>market_charts.html</code>); writes only to <code>data/sector_rotation/</code> and <code>Output/</code>.</p>
-<pre><code class="language-bash">python3<span class="w"> </span>sector_rotation.py<span class="w">                    </span><span class="c1"># both universes, everything</span>
-python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--universe<span class="w"> </span>nse<span class="w">     </span><span class="c1"># nse | custom | both</span>
+<pre><code class="language-bash">python3<span class="w"> </span>sector_rotation.py<span class="w">                    </span><span class="c1"># all three tabs: nse, custom, other</span>
+python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--universe<span class="w"> </span>nse<span class="w">     </span><span class="c1"># nse | custom | other | both (nse+custom) | all</span>
 python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--offline<span class="w">          </span><span class="c1"># caches only</span>
 python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--no-llm<span class="w">           </span><span class="c1"># fully deterministic</span>
 python3<span class="w"> </span>sector_rotation.py<span class="w"> </span>--selftest
@@ -2223,11 +2237,20 @@ them first). Intraday candles were checked on <code>NIFTY 50</code> only.</p>
 <code>NIFTY REALTY</code>, <code>NIFTY ENERGY</code>, <code>NIFTY INFRA</code>, <code>NIFTY MEDIA</code>, <code>NIFTY PSE</code>,
 <code>NIFTY CPSE</code>, <code>NIFTY MNC</code>, <code>NIFTY SERVICES SECTOR</code>, <code>NIFTY CONSUMPTION</code>,
 <code>NIFTY COMMODITIES</code></li>
+<li>NSE sector and thematic indices from the local NSE index file (<code>NSEIDX:</code> entries
+in <code>_INDEX_YF_MAP</code>): <code>NIFTY PRIVATE BANK</code>, <code>NIFTY FINANCIAL SERVICES</code>, <code>NIFTY HEALTHCARE INDEX</code>, <code>NIFTY OIL &amp; GAS</code>, <code>NIFTY CONSUMER DURABLES</code>, <code>NIFTY CAPITAL GOODS</code>, <code>NIFTY CAPITAL MARKETS</code>, <code>NIFTY CEMENT</code>, <code>NIFTY CHEMICALS</code>, <code>NIFTY CONSTRUCTION</code>, <code>NIFTY CONSUMER SERVICES</code>, <code>NIFTY COMMERCIAL &amp; TRANSPORT SERVICES</code>, <code>NIFTY HOSPITALS</code>, <code>NIFTY HOUSING FINANCE</code>, <code>NIFTY INSURANCE</code>, <code>NIFTY NBFC</code>, <code>NIFTY POWER</code>, <code>NIFTY RETAIL</code>, <code>NIFTY TELECOMMUNICATIONS</code>, <code>NIFTY TRANSPORTATION &amp; LOGISTICS</code>, <code>NIFTY INDIA DEFENCE</code>, <code>NIFTY INDIA MANUFACTURING</code>, <code>NIFTY SMALLCAP 500</code>, <code>NIFTY MIDSMALLCAP 400</code>, <code>NIFTY MICROCAP 250</code>, <code>NIFTY MIDSMALL HEALTHCARE</code>, <code>NIFTY MIDSMALL FINANCIAL SERVICES</code>, <code>NIFTY MIDSMALL IT &amp; TELECOM</code>, <code>NIFTY MIDSMALL INDIA CONSUMPTION</code>, <code>NIFTY500 HEALTHCARE</code>, <code>NIFTY INDIA CONSUMPTION</code>, <code>NIFTY INFRASTRUCTURE</code>, <code>NIFTY INDIA DIGITAL</code>, <code>NIFTY INDIA TOURISM</code>, <code>NIFTY EV &amp; NEW AGE AUTOMOTIVE</code>, <code>NIFTY MOBILITY</code>, <code>NIFTY HOUSING</code>, <code>NIFTY IPO</code>, <code>NIFTY INDIA INTERNET</code>, <code>NIFTY INDIA INFRASTRUCTURE &amp; LOGISTICS</code>, <code>NIFTY SME EMERGE</code>.
+Angel and yfinance do not carry these, so they are charted from
+<code>../data/sector_rotation/index_ohlc.csv.gz</code>, which <code>../sector_rotation.py</code> keeps
+current (run it once to create the file). Daily / weekly / monthly only; on
+intraday intervals the pane shows a note. NSE publishes Open/High/Low as blank for
+some indices and periods (for example the sector indices launched in June 2026),
+so those bars are drawn close-only (flat). Volume is NSE's index volume.</li>
 </ul>
-<p>To add another index, add its token to <code>INDEX_OVERRIDES</code> in <code>../angel_client.py</code>
-(tokens are the <code>AMXIDX</code> rows in the Angel scrip master) and its name to
-<code>_INDEX_YF_MAP</code> in <code>app.py</code>. Names not in that map, and <code>^</code> tickers not in
-<code>INDEX_OVERRIDES</code>, return no data.</p>
+<p>To add another index with an Angel feed, add its token to <code>INDEX_OVERRIDES</code> in
+<code>../angel_client.py</code> (tokens are the <code>AMXIDX</code> rows in the Angel scrip master) and
+its name to <code>_INDEX_YF_MAP</code> in <code>app.py</code>. To add one that only NSE's daily index file
+has, map its name to <code>&quot;NSEIDX:&lt;NSE index name&gt;&quot;</code>. Names not in that map, and <code>^</code>
+tickers not in <code>INDEX_OVERRIDES</code>, return no data.</p>
 <p>Legacy <code>^</code> tickers saved in old pane state (<code>^NSEI</code>, <code>^NSEMS400</code>, ...) are mapped
 to their index name automatically. Indices have no live ticks or stage analysis.</p>
 <p>If a chart stays empty, check the server log for Angel's <code>Access denied because of exceeding access rate</code>; it is a temporary throttle and the chart loads once
@@ -3324,7 +3347,7 @@ python3<span class="w"> </span>stage_analysis.py<span class="w">       </span><s
 </code></pre>
 <h3 id="standalone-only-not-in-run_allpy">Standalone only (not in <code>run_all.py</code>)</h3>
 <pre><code class="language-bash">python3<span class="w"> </span>fii_stake_tracker.py<span class="w">    </span><span class="o">[</span>-o<span class="w"> </span>PREFIX<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-llm<span class="o">]</span><span class="w">   </span><span class="c1"># quarterly; default prefix: fii_stake_tracker</span>
-python3<span class="w"> </span>sector_rotation.py<span class="w">      </span><span class="o">[</span>--universe<span class="w"> </span>nse<span class="p">|</span>custom<span class="p">|</span>both<span class="o">]</span><span class="w"> </span><span class="o">[</span>--offline<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-llm<span class="o">]</span><span class="w"> </span><span class="o">[</span>--selftest<span class="o">]</span><span class="w"> </span><span class="o">[</span>--start<span class="w"> </span>YYYY-MM-DD<span class="o">]</span><span class="w"> </span><span class="o">[</span>--benchmark<span class="w"> </span>exsector<span class="p">|</span>nifty500<span class="o">]</span>
+python3<span class="w"> </span>sector_rotation.py<span class="w">      </span><span class="o">[</span>--universe<span class="w"> </span>nse<span class="p">|</span>custom<span class="p">|</span>other<span class="p">|</span>both<span class="p">|</span>all<span class="o">]</span><span class="w"> </span><span class="o">[</span>--offline<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-llm<span class="o">]</span><span class="w"> </span><span class="o">[</span>--selftest<span class="o">]</span><span class="w"> </span><span class="o">[</span>--start<span class="w"> </span>YYYY-MM-DD<span class="o">]</span><span class="w"> </span><span class="o">[</span>--benchmark<span class="w"> </span>exsector<span class="p">|</span>nifty500<span class="o">]</span>
 python3<span class="w"> </span>valuation_screen.py<span class="w">     </span><span class="o">[</span>--only<span class="w"> </span>SYM1,SYM2<span class="o">]</span>
 python3<span class="w"> </span>breakout_validation.py<span class="w">  </span><span class="o">[</span>--folds<span class="w"> </span>N<span class="o">]</span><span class="w"> </span><span class="o">[</span>--collapse<span class="o">]</span><span class="w"> </span><span class="o">[</span>--unlock-holdout<span class="o">]</span>
 python3<span class="w"> </span>backfill_history.py<span class="w">     </span><span class="o">[</span>--dry-run<span class="o">]</span><span class="w"> </span><span class="o">[</span>--years<span class="w"> </span><span class="m">20</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--limit<span class="w"> </span>N<span class="o">]</span><span class="w"> </span><span class="o">[</span>-v<span class="o">]</span>

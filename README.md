@@ -718,7 +718,7 @@ python3 custom_sector_index.py -c my_sectors.json -o custom
 |------|--------|
 | `-o` | Output file prefix |
 
-**Output:** `sector_momentum_chart.html` + `.xlsx` with RS Ranking sheet (appended to BulkBlock Excel by run_all.py)
+**Output:** `sector_momentum_chart.html` + `.xlsx` with RS Ranking sheet (appended to BulkBlock Excel by run_all.py). The HTML has one view, each sector's RS vs both Nifty 500 and Nifty MidSmall 400; the separate "RS vs Nifty 500" and "RS vs Nifty MidSmall 400" sub-tabs were removed (the same applies to `nse_sector_rs_chart.html`). If MidSmall 400 data is missing, the single "RS vs Nifty 500" chart is shown instead.
 
 ---
 
@@ -1041,7 +1041,9 @@ python3 valuation_screen.py --only KEI,FEDERALBNK   # chosen symbols
 **Purpose:** Layered, probabilistic sector-rotation model (price, breadth, flows, context, intensity, states) with calibrated 4/13-week probabilities, a backtest and a forward test. One run writes one workbook and one HTML page covering both the NSE and custom sector universes, plus a third tab, **Other NSE indices**
 (29 size/segment, thematic and SME indices such as Nifty 50, Midcap 150, Smallcap 250, Microcap 250, Infrastructure, PSE, MNC, IPO, SME Emerge). That tab has the same layers, composite, states, week-by-week rotation, layer agreement and transitions as the sector tabs, but is scored only among those indices against Nifty 500 total return, with no probabilities or backtests; it is kept out of the sector composite on purpose.
 The NSE tab includes the Defence and Manufacturing indices, whose members come from NSE's index API.
-Constituents come from NSE's index API (current members only, cached 7 days; Excel sheet `OTH Constituents` has free-float weights). Standalone — **not** part of `run_all.py`.
+The composite is **price-led** (`LAYER_W = {"price": 1.0}`: the price layer is the only weight, because breadth, flow and context did not add predictive power in the backtest). Breadth only *demotes* sectors whose breadth is negative; flow and context are display-only. Each tab carries an **edge-health banner** (recency guard) that shows whether the composite's rank IC is still working over the last 52 scored weeks.
+Constituents are **re-downloaded on every online run** (sector lists from niftyindices, other-index lists from NSE's index API; a list under 2 hours old is reused, and the previous list is kept if a download fails). Any added or removed member is logged to `data/sector_rotation/constituent_changes.csv` and listed on the NSE tab. They are current members only: the NSE tab has a **Constituents** section and an Excel sheet `NSE Constituents`; the Excel sheet `OTH Constituents` has free-float weights for the other indices.
+The run also keeps `data/sector_rotation/index_ohlc.csv.gz` (Open/High/Low/Close/Volume of every NSE index, from NSE's daily index files) current. It is backfilled newest-first, retried on later runs, and stops cleanly if NSE throttles (HTTP 403); `tradingcharts` reads it to chart indices that Angel and yfinance do not carry. Standalone — **not** part of `run_all.py`.
 
 **Output:** `Output/sector_rotation.xlsx`, `Output/sector_rotation.html` (same font and colour theme as `market_charts.html`); writes only to `data/sector_rotation/` and `Output/`.
 
@@ -1490,11 +1492,20 @@ them first). Intraday candles were checked on `NIFTY 50` only.
   `NIFTY REALTY`, `NIFTY ENERGY`, `NIFTY INFRA`, `NIFTY MEDIA`, `NIFTY PSE`,
   `NIFTY CPSE`, `NIFTY MNC`, `NIFTY SERVICES SECTOR`, `NIFTY CONSUMPTION`,
   `NIFTY COMMODITIES`
+- NSE sector and thematic indices from the local NSE index file (`NSEIDX:` entries
+  in `_INDEX_YF_MAP`): `NIFTY PRIVATE BANK`, `NIFTY FINANCIAL SERVICES`, `NIFTY HEALTHCARE INDEX`, `NIFTY OIL & GAS`, `NIFTY CONSUMER DURABLES`, `NIFTY CAPITAL GOODS`, `NIFTY CAPITAL MARKETS`, `NIFTY CEMENT`, `NIFTY CHEMICALS`, `NIFTY CONSTRUCTION`, `NIFTY CONSUMER SERVICES`, `NIFTY COMMERCIAL & TRANSPORT SERVICES`, `NIFTY HOSPITALS`, `NIFTY HOUSING FINANCE`, `NIFTY INSURANCE`, `NIFTY NBFC`, `NIFTY POWER`, `NIFTY RETAIL`, `NIFTY TELECOMMUNICATIONS`, `NIFTY TRANSPORTATION & LOGISTICS`, `NIFTY INDIA DEFENCE`, `NIFTY INDIA MANUFACTURING`, `NIFTY SMALLCAP 500`, `NIFTY MIDSMALLCAP 400`, `NIFTY MICROCAP 250`, `NIFTY MIDSMALL HEALTHCARE`, `NIFTY MIDSMALL FINANCIAL SERVICES`, `NIFTY MIDSMALL IT & TELECOM`, `NIFTY MIDSMALL INDIA CONSUMPTION`, `NIFTY500 HEALTHCARE`, `NIFTY INDIA CONSUMPTION`, `NIFTY INFRASTRUCTURE`, `NIFTY INDIA DIGITAL`, `NIFTY INDIA TOURISM`, `NIFTY EV & NEW AGE AUTOMOTIVE`, `NIFTY MOBILITY`, `NIFTY HOUSING`, `NIFTY IPO`, `NIFTY INDIA INTERNET`, `NIFTY INDIA INFRASTRUCTURE & LOGISTICS`, `NIFTY SME EMERGE`.
+  Angel and yfinance do not carry these, so they are charted from
+  `../data/sector_rotation/index_ohlc.csv.gz`, which `../sector_rotation.py` keeps
+  current (run it once to create the file). Daily / weekly / monthly only; on
+  intraday intervals the pane shows a note. NSE publishes Open/High/Low as blank for
+  some indices and periods (for example the sector indices launched in June 2026),
+  so those bars are drawn close-only (flat). Volume is NSE's index volume.
 
-To add another index, add its token to `INDEX_OVERRIDES` in `../angel_client.py`
-(tokens are the `AMXIDX` rows in the Angel scrip master) and its name to
-`_INDEX_YF_MAP` in `app.py`. Names not in that map, and `^` tickers not in
-`INDEX_OVERRIDES`, return no data.
+To add another index with an Angel feed, add its token to `INDEX_OVERRIDES` in
+`../angel_client.py` (tokens are the `AMXIDX` rows in the Angel scrip master) and
+its name to `_INDEX_YF_MAP` in `app.py`. To add one that only NSE's daily index file
+has, map its name to `"NSEIDX:<NSE index name>"`. Names not in that map, and `^`
+tickers not in `INDEX_OVERRIDES`, return no data.
 
 Legacy `^` tickers saved in old pane state (`^NSEI`, `^NSEMS400`, ...) are mapped
 to their index name automatically. Indices have no live ticks or stage analysis.

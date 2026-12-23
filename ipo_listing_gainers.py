@@ -116,6 +116,15 @@ Both digital and SCANNED filings are handled:
   * Images (.png/.jpg/...) — same, at native resolution with psm 6/4/11.
   * OCR text is cached under .cache/ipo_gainers/ocr, keyed on the file's content
     hash, so re-runs cost a file read instead of minutes of rendering.
+  * SPEED (Dec 2026). A new scanned filing used to cost ~5 min a page. Two causes,
+    both fixed without changing a single output byte: (1) the speck-removal step
+    of _enhance_page cleared each of ~15,000 specks with its own full-image mask
+    (up to 95 s a page at 600 dpi) — now one vectorised pass (~0.05 s);
+    (2) all 8 passes x all pages ran one after another on one core — pages and
+    passes now run on OCR_WORKERS threads (default min(6, cores/2); env
+    IPO_OCR_WORKERS=1 restores serial), with one semaphore capping concurrent
+    tesseract/pdftoppm processes and OMP_THREAD_LIMIT=1 per tesseract. Same
+    cache keys, same order of results; verified identical on real filings.
 
 ARITHMETIC VERIFICATION. OCR can silently drop a table row, and a dropped row
 is invisible by eye. So each pass is reconciled against the letter's own stated
@@ -482,6 +491,9 @@ TROUBLESHOOTING
   Fewer anchor names than      tesseract/poppler are not on PATH, so every
   a previous machine           scanned filing was silently skipped. Check with
                                `which pdftoppm tesseract`.
+  New scanned filing slow     check IPO_OCR_WORKERS is not 1; RUN TIMINGS shows
+                               the anchor stage. A filing needing OCR should
+                               now take about a minute, not ~5 min a page.
   Run is slow again (~hours)   OCR_PIPELINE_VERSION was bumped, or .cache/ was
                                deleted. Frozen filings are still skipped.
   Run is slow (30+ min)        read RUN TIMINGS at the end of the log: it names the
@@ -506,6 +518,7 @@ import hashlib
 import html as _html
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -2034,6 +2047,41 @@ def _ocr_available() -> bool:
     return bool(shutil.which("pdftoppm") and shutil.which("tesseract"))
 
 
+# ── parallel OCR (Dec 2026) ────────────────────────────────────────────────
+# A scanned filing is read in OCR_PASSES x {raw, cleaned} = 8 passes, each over
+# every page, and each page is three tesseract calls (OSD, tsv, words). All of
+# that used to run one after another on one core. Pages and passes are
+# independent, so they now run on OCR_WORKERS threads (tesseract and pdftoppm
+# are subprocesses, so threads give real parallelism). A single semaphore caps
+# the number of OCR subprocesses running at once, whichever level started them,
+# and each tesseract is held to one internal thread (OMP_THREAD_LIMIT=1) so the
+# processes do not fight over cores. Results are identical: every page and pass
+# is computed exactly as before, written to the same cache keys, and collected
+# in the original order. Set IPO_OCR_WORKERS=1 to run serially again.
+OCR_WORKERS = max(1, int(os.environ.get("IPO_OCR_WORKERS",
+                                        str(min(6, max(1, (os.cpu_count() or 2) // 2))))))
+_OCR_SLOTS = threading.BoundedSemaphore(OCR_WORKERS)
+_OCR_ENV = {**os.environ, "OMP_THREAD_LIMIT": "1"}
+_RENDER_LOCKS: "dict[str, threading.Lock]" = {}
+_RENDER_LOCKS_GUARD = threading.Lock()
+
+
+def _ocr_run(cmd: list, timeout: int, text: bool = True):
+    """subprocess.run for an OCR binary, counted against OCR_WORKERS."""
+    with _OCR_SLOTS:
+        return subprocess.run(cmd, capture_output=True, text=text,
+                              timeout=timeout, env=_OCR_ENV)
+
+
+def _ocr_map(fn, items: list) -> list:
+    """[fn(x) for x in items], run on OCR_WORKERS threads, order preserved."""
+    items = list(items)
+    if OCR_WORKERS <= 1 or len(items) <= 1:
+        return [fn(x) for x in items]
+    with ThreadPoolExecutor(max_workers=min(OCR_WORKERS, len(items))) as ex:
+        return list(ex.map(fn, items))
+
+
 OCR_CACHE_DIR = CACHE_DIR / "ocr"
 RENDER_CACHE_DIR = CACHE_DIR / "render"
 ANCHOR_RESULT_DIR = CACHE_DIR / "anchors"
@@ -2049,12 +2097,23 @@ _RENDER_CACHE: dict[str, list[Path]] = {}
 def _render_pages(path: Path, dpi: int, enhance: bool) -> list[Path]:
     """Render a PDF to page images via pdftoppm, caching across readers.
 
+    Safe to call from parallel OCR passes: a per-rendering lock means two passes
+    that share one rendering (same file, dpi and cleaning) build it once, and the
+    pages are deskewed/cleaned on OCR_WORKERS threads, order preserved.
+
     The images are kept on disk BETWEEN runs. Rendering is the most expensive
     step in the pipeline and its result depends only on the file and the render
     settings, so a change to how a page is read reuses them instead of paying
     pdftoppm again for the same picture."""
     sha = _file_sha(path)
     rkey = f"{sha}-{dpi}-{'enh' if enhance else 'raw'}-{OCR_RENDER_VERSION}"
+    with _RENDER_LOCKS_GUARD:
+        lock = _RENDER_LOCKS.setdefault(rkey, threading.Lock())
+    with lock:           # two passes sharing a rendering must not both build it
+        return _render_pages_locked(path, dpi, enhance, rkey)
+
+
+def _render_pages_locked(path: Path, dpi: int, enhance: bool, rkey: str) -> list[Path]:
     if rkey in _RENDER_CACHE:
         return _RENDER_CACHE[rkey]
     final = RENDER_CACHE_DIR / rkey
@@ -2070,9 +2129,9 @@ def _render_pages(path: Path, dpi: int, enhance: bool) -> list[Path]:
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True, exist_ok=True)
     try:
-        subprocess.run(["pdftoppm", "-r", str(dpi), "-png", str(path),
-                         str(staging / "raw")],
-                       capture_output=True, timeout=900, check=True)
+        r = _ocr_run(["pdftoppm", "-r", str(dpi), "-png", str(path),
+                      str(staging / "raw")], 900, text=False)
+        r.check_returncode()
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
         _RENDER_CACHE[rkey] = []
@@ -2080,8 +2139,9 @@ def _render_pages(path: Path, dpi: int, enhance: bool) -> list[Path]:
     # Materialised before _ocr_ready runs: it writes its rotated and enhanced
     # output beside the source, which would otherwise be swept into the glob.
     raw_pages = sorted(staging.glob("raw-*.png"))
-    for n, src in enumerate(raw_pages, 1):
-        _ocr_ready(src, enhance, dpi).replace(staging / f"pg-{n:04d}.png")
+    ready = _ocr_map(lambda src: _ocr_ready(src, enhance, dpi), raw_pages)
+    for n, done in enumerate(ready, 1):
+        done.replace(staging / f"pg-{n:04d}.png")
     for leftover in staging.glob("raw-*.png"):
         leftover.unlink()
     shutil.rmtree(final, ignore_errors=True)
@@ -2247,8 +2307,7 @@ def _ocr_key(path: Path, dpi: int, psm: str, enhance: bool) -> str:
 
 def _tesseract(img: Path, psm: str) -> str:
     try:
-        r = subprocess.run(["tesseract", str(img), "-", "--oem", "1", "--psm", psm],
-                           capture_output=True, text=True, timeout=300)
+        r = _ocr_run(["tesseract", str(img), "-", "--oem", "1", "--psm", psm], 300)
         return r.stdout or ""
     except Exception:
         return ""
@@ -2275,8 +2334,7 @@ def _deskew_page(img: Path) -> Path:
     and rejects the coin-flips. A page left the wrong way up is recoverable
     from the other passes; a page turned the wrong way up by us is not."""
     try:
-        r = subprocess.run(["tesseract", str(img), "-", "--psm", "0"],
-                           capture_output=True, text=True, timeout=120)
+        r = _ocr_run(["tesseract", str(img), "-", "--psm", "0"], 120)
         out = r.stdout or ""
         m = re.search(r"^Rotate:\s*(\d+)", out, re.M)
         deg = int(m.group(1)) if m else 0
@@ -2392,9 +2450,13 @@ def _enhance_page(img: Path, dpi: int = 300) -> Path:
             speck_area = int(36 * scale * scale)
             n, labels, stats, _ = cv2.connectedComponentsWithStats(
                 255 - binarised, connectivity=8)
-            for i in range(1, n):
-                if stats[i, cv2.CC_STAT_AREA] < speck_area:
-                    binarised[labels == i] = 255
+            # One vectorised pass instead of one full-image mask per component:
+            # a dense scan has ~15,000 components and the loop cost up to 95s a
+            # page; this is ~0.05s and the output is byte-identical (verified
+            # on SCODATUBES, CRIZAC and ANYA at 300/450/600 dpi).
+            small = np.zeros(n, dtype=bool)
+            small[1:] = stats[1:, cv2.CC_STAT_AREA] < speck_area
+            binarised[small[labels]] = 255
         except ImportError:
             # Fallback: Otsu binarisation (identical to previous behaviour).
             hist = np.bincount(a.ravel(), minlength=256).astype(np.float64)
@@ -2453,7 +2515,7 @@ def _ocr_pdf(path: Path, dpi: int, psm: str, enhance: bool = False) -> str:
     pages = _render_pages(path, dpi, enhance)
     if not pages:
         return ""
-    text = "\n".join(_tesseract(p, psm) for p in pages)
+    text = "\n".join(_ocr_map(lambda p: _tesseract(p, psm), pages))
     try:
         OCR_CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cached.write_text(text, encoding="utf-8")
@@ -2472,8 +2534,7 @@ def _tesseract_tsv(img: Path, psm: str) -> list[dict]:
     not a nicety but the only reliable way to attach a wrapped name to its own
     row."""
     try:
-        r = subprocess.run(["tesseract", str(img), "stdout", "--oem", "1", "--psm", psm, "tsv"],
-                           capture_output=True, text=True, timeout=300)
+        r = _ocr_run(["tesseract", str(img), "stdout", "--oem", "1", "--psm", psm, "tsv"], 300)
         out = r.stdout or ""
     except Exception:
         return []
@@ -2538,7 +2599,7 @@ def _ocr_pdf_boxes(path: Path, dpi: int, psm: str,
     rendered = _render_pages(path, dpi, enhance)
     if not rendered:
         return []
-    pages = [_tesseract_tsv(p, psm) for p in rendered]
+    pages = _ocr_map(lambda p: _tesseract_tsv(p, psm), rendered)
     try:
         OCR_CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cached.write_text(json.dumps(pages), encoding="utf-8")
@@ -2696,8 +2757,7 @@ def _grid_lines(arr) -> tuple[list[int], list[int]]:
 def _tesseract_words(img: Path, psm: str) -> list[dict]:
     """Every word on a page with its bounding box, for assigning to table cells."""
     try:
-        r = subprocess.run(["tesseract", str(img), "stdout", "--oem", "1", "--psm", psm, "tsv"],
-                           capture_output=True, text=True, timeout=300)
+        r = _ocr_run(["tesseract", str(img), "stdout", "--oem", "1", "--psm", psm, "tsv"], 300)
         out = r.stdout or ""
     except Exception:
         return []
@@ -2784,7 +2844,13 @@ def _page_grid_cells(img: Path, psm: str) -> list[list[str]]:
             rot = Image.open(img).convert("L").rotate(
                 deg, resample=Image.BICUBIC, fillcolor=255)
             use = img.with_name(img.stem + "-fine.png")
-            rot.save(use)
+            # Written under a private name and moved into place atomically: two
+            # parallel passes over the same rendering (450dpi psm4 and psm6)
+            # produce this same file, and one must never read the other's
+            # half-written PNG. The content is identical either way.
+            tmp_fine = img.with_name(f"{img.stem}-fine.{threading.get_ident()}.png")
+            rot.save(tmp_fine)
+            os.replace(tmp_fine, use)
             arr = np.asarray(rot)
         except Exception:
             use = img
@@ -2833,7 +2899,7 @@ def _ocr_pdf_grid(path: Path, dpi: int, psm: str,
     rendered = _render_pages(path, dpi, enhance)
     if not rendered:
         return []
-    pages = [_page_grid_cells(p, psm) for p in rendered]
+    pages = _ocr_map(lambda p: _page_grid_cells(p, psm), rendered)
     try:
         OCR_CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cached.write_text(json.dumps(pages), encoding="utf-8")
@@ -3761,7 +3827,11 @@ def _repair_row_from_percent(rows, stated, price):
 
 def extract_anchors_via_ocr(path: Path) -> list[Anchor]:
     """OCR a scanned filing and return its anchor rows, reconciled against the
-    letter's stated total wherever that total is readable."""
+    letter's stated total wherever that total is readable.
+
+    For a PDF with only tesseract available, every pass is computed up front in
+    parallel into the OCR caches (every pass is read anyway); the selection loop
+    then reads them in the original order, so the chosen reading is unchanged."""
     is_pdf = path.suffix.lower() == ".pdf"
     if is_pdf and not _ocr_available():
         print(f"  [anchor] {path.name} is a scan needing OCR, but pdftoppm/"
@@ -3798,6 +3868,17 @@ def extract_anchors_via_ocr(path: Path) -> list[Anchor]:
         passes = (("surya", "doc", False), *passes)
     if is_pdf and _paddle_available():
         passes = (("paddle", "doc", False), *passes)
+    # Without Surya/Paddle every tesseract pass below is read regardless of the
+    # others, so all of them are computed up front, concurrently, into the same
+    # on-disk caches; the loop then reads them back in its original order. With
+    # Surya/Paddle present the loop may stop early, so nothing is prefetched.
+    if (is_pdf and OCR_WORKERS > 1
+            and not any(d in ("surya", "paddle") for d, _, _ in passes)):
+        def _prefetch(spec):
+            d, ps, en = spec
+            _ocr_pdf_boxes(path, d, ps, en)
+            _ocr_pdf_grid(path, d, ps, en)
+        _ocr_map(_prefetch, list(passes))
     _surya_did_reconcile = False
     for dpi, psm, enhance in passes:
         cands = []
