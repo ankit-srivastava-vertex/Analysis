@@ -54,12 +54,14 @@ DATA
   Local read-only: .ohlcv_cache (split-adjusted stock bars),
     portfolio/.cache/ind_nifty500list.csv, index_constituents.json,
     .cache/tickertape_pe.csv, .cache/fii_stake_history.csv.
+  NSE index API (equity-stock-Indices): current members of the Defence and Manufacturing sectors (no niftyindices
+    file exists for them) and of every index on the Other-indices tab, cached 7 days in data/sector_rotation/.
   This module writes only to data/sector_rotation/ and Output/.
 
 USAGE
 -----
-    python sector_rotation.py                    # both universes, everything
-    python sector_rotation.py --universe nse
+    python sector_rotation.py                    # all three tabs: nse, custom, other
+    python sector_rotation.py --universe nse      # nse | custom | other | both (nse+custom) | all
     python sector_rotation.py --offline          # caches only
     python sector_rotation.py --no-llm           # fully deterministic
     python sector_rotation.py --selftest
@@ -67,9 +69,15 @@ USAGE
 
 OUTPUT
 ------
-    Output/sector_rotation.xlsx   (sheets prefixed NSE / CUS + shared sheets)
-    Output/sector_rotation.html   (one page, both universes, plain-language guides;
-                                   each tab has a "Week-by-week rotation" section before the
+    Output/sector_rotation.xlsx   (sheets prefixed NSE / CUS / OTH + shared sheets; OTH = other NSE indices:
+                                   summary, detail, layers, transitions, state history, constituents with
+                                   free-float weights, RS history)
+    Output/sector_rotation.html   (one page, plain-language guides; a third tab 'Other NSE indices' covers
+                                   size/segment, thematic and SME indices: same layers, composite, states,
+                                   week-by-week rotation, layer agreement and transitions as the sector tabs, but
+                                   scored only among themselves against Nifty 500 total return, with no
+                                   probabilities or backtests;
+                                   the NSE and custom tabs each have a "Week-by-week rotation" section before the
                                    RRG: a 13-week sector-rank heatmap and a click-to-fade
                                    rank-path line chart with 4-week / 6-week / 13-week view buttons, built from the
                                    point-in-time composite;
@@ -139,7 +147,12 @@ DATA_ERR_RET = 0.60    # |1-day return| above this is a data error (cache is spl
 TOP_N = 5
 GROUP_CAP = 2          # max sectors per group in the diversified strategy
 HORIZONS = (4, 13)
-LAYER_W = {"price": 0.40, "breadth": 0.25, "flow": 0.20, "context": 0.15}
+# Evidence-based weighting (see the Layer-by-layer IC table): price/relative strength is the only layer with a reliable
+# signal, so it IS the composite.  Breadth is a confirmation filter (not a weight); flow and context are display-only.
+LAYER_W = {"price": 1.0}
+LEGACY_W = {"price": 0.40, "breadth": 0.25, "flow": 0.20, "context": 0.15}   # previous blend, kept for comparison only
+BREADTH_PENALTY = 10.0   # unconfirmed sectors are pushed to the bottom of the ranking in the breadth-filtered strategy
+EDGE_WINDOW = 52         # matured weeks used by the recency guard
 PRICE_W = {"level": 0.25, "mom": 0.25, "relmom": 0.30, "alpha": 0.20}
 FPI_LAG_DAYS = 10      # conservative publication lag assumption for NSDL fortnightly data
 OWNERSHIP_LAG_DAYS = 45
@@ -148,8 +161,8 @@ BASKET_COST_BPS = 30   # one-way, per unit of turnover, for stock baskets
 BASKET_K = 10          # liquid constituents per sector basket
 N_PERM = 500
 STATE_ACTION = {
-    "Early Improving": "Accumulate - rotation-in forming, confirmed by breadth/flow",
-    "Improving (unconfirmed)": "Watchlist - RS turning but breadth/flow not confirming",
+    "Early Improving": "Accumulate - rotation-in forming, confirmed by breadth",
+    "Improving (unconfirmed)": "Watchlist - RS turning but breadth not confirming",
     "Confirmed Leading": "Overweight / hold - leadership is broad",
     "Leading (narrow)": "Hold, tighten risk - leadership narrow or composite fading",
     "Exhausting": "Reduce / book profits - momentum and breadth rolling over",
@@ -179,10 +192,50 @@ NSE_SECTORS = [
     ("Power", "Nifty Power", "NIFTY POWER"), ("Retail", "Nifty Retail", "NIFTY RETAIL"),
     ("Telecommunications", "Nifty Telecommunications", "NIFTY TELECOMMUNICATIONS"),
     ("Transportation & Logistics", "Nifty Transportation & Logistics", "NIFTY TRANSPORTATION & LOGISTICS"),
+    # No niftyindices constituent file is published for these two; their members come from the NSE index API (NSE_API_SYMBOL).
+    ("Defence", "Nifty India Defence", "NIFTY IND DEFENCE"), ("Manufacturing", "Nifty India Manufacturing", "NIFTY INDIA MFG"),
 ]
+NSE_API_SYMBOL = {"Defence": "NIFTY IND DEFENCE", "Manufacturing": "NIFTY INDIA MFG"}
 BENCH_NAME = "Nifty 500"
 NO_OFFICIAL = pd.Timestamp("2100-01-01")     # marker: sector has no official index series
 SIZE_INDICES = ("Nifty Midcap 150", "Nifty 100")      # size factor = Midcap150 / Nifty100
+
+# Other NSE indices shown on their own tab (scored among themselves); they never enter the sector composite.
+# display, daily-file names (newest first; older spellings are chain-linked in), NSE API symbol, type
+OTHER_INDICES = [
+    ("Nifty 50", ("Nifty 50",), "NIFTY 50", "Size & segment"),
+    ("Nifty Next 50", ("Nifty Next 50",), "NIFTY NEXT 50", "Size & segment"),
+    ("Nifty 100", ("Nifty 100",), "NIFTY 100", "Size & segment"),
+    ("Nifty Midcap 100", ("NIFTY Midcap 100", "Nifty Free Float Midcap 100", "Nifty Midcap 100"), "NIFTY MIDCAP 100", "Size & segment"),
+    ("Nifty Midcap 150", ("Nifty Midcap 150",), "NIFTY MIDCAP 150", "Size & segment"),
+    ("Nifty Smallcap 100", ("NIFTY Smallcap 100", "Nifty Free Float Smallcap 100", "Nifty Smallcap 100"), "NIFTY SMLCAP 100", "Size & segment"),
+    ("Nifty Smallcap 250", ("Nifty Smallcap 250",), "NIFTY SMLCAP 250", "Size & segment"),
+    ("Nifty Smallcap 500", ("Nifty Smallcap 500",), "NIFTY SMALLCAP 500", "Size & segment"),
+    ("Nifty MidSmallcap 400", ("Nifty MidSmallcap 400",), "NIFTY MIDSML 400", "Size & segment"),
+    ("Nifty Microcap 250", ("Nifty Microcap 250",), "NIFTY MICROCAP250", "Size & segment"),
+    ("Nifty MidSmall Healthcare", ("Nifty MidSmall Healthcare",), "NIFTY MIDSML HLTH", "Thematic"),
+    ("Nifty MidSmall Financial Services", ("Nifty MidSmall Financial Services",), "NIFTY MS FIN SERV", "Thematic"),
+    ("Nifty MidSmall IT & Telecom", ("Nifty MidSmall IT & Telecom",), "NIFTY MS IT TELCM", "Thematic"),
+    ("Nifty MidSmall India Consumption", ("Nifty MidSmall India Consumption",), "NIFTY MS IND CONS", "Thematic"),
+    ("Nifty500 Healthcare", ("Nifty500 Healthcare",), "NIFTY500 HEALTH", "Thematic"),
+    ("Nifty India Consumption", ("Nifty India Consumption",), "NIFTY CONSUMPTION", "Thematic"),
+    ("Nifty Infrastructure", ("Nifty Infrastructure",), "NIFTY INFRA", "Thematic"),
+    ("Nifty MNC", ("Nifty MNC",), "NIFTY MNC", "Thematic"),
+    ("Nifty PSE", ("Nifty PSE",), "NIFTY PSE", "Thematic"),
+    ("Nifty Services Sector", ("Nifty Services Sector",), "NIFTY SERV SECTOR", "Thematic"),
+    ("Nifty India Digital", ("Nifty India Digital",), "NIFTY IND DIGITAL", "Thematic"),
+    ("Nifty India Tourism", ("Nifty India Tourism",), "NIFTY IND TOURISM", "Thematic"),
+    ("Nifty EV & New Age Automotive", ("Nifty EV & New Age Automotive",), "NIFTY EV", "Thematic"),
+    ("Nifty Mobility", ("Nifty Mobility",), "NIFTY MOBILITY", "Thematic"),
+    ("Nifty Housing", ("Nifty Housing",), "NIFTY HOUSING", "Thematic"),
+    ("Nifty IPO", ("Nifty IPO",), "NIFTY IPO", "Thematic"),
+    ("Nifty India Internet", ("Nifty India Internet",), "NIFTY INTERNET", "Thematic"),
+    ("Nifty India Infrastructure & Logistics", ("Nifty India Infrastructure & Logistics",), "NIFTY INFRALOG", "Thematic"),
+    ("Nifty SME Emerge", ("NIFTY SME EMERGE",), "NIFTY SME EMERGE", "SME"),
+]
+# The benchmark itself: shown for reference (returns, valuation, constituents) but has no relative strength.
+OTHER_BENCH = ("Nifty 500 (benchmark)", ("Nifty 500",), "NIFTY 500", "Benchmark")
+OTHER_GROUP = {d: k for d, _, _, k in OTHER_INDICES}      # comparison family inside the Other-indices universe
 
 _PSU_BANK_RE = (r"state bank of india|bank of baroda|punjab national|canara bank|"
                 r"union bank|bank of india|indian bank|indian overseas|uco bank|"
@@ -239,6 +292,7 @@ FPI_MAP = {
     "Commercial & Transport Svcs": ["Services"], "Hospitals": ["Healthcare"], "Housing Finance": ["Financial Services"],
     "Insurance": ["Financial Services"], "NBFC": ["Financial Services"], "Power": ["Power"],
     "Retail": ["Consumer Services"], "Telecommunications": ["Telecommunication"], "Transportation & Logistics": ["Services"],
+    "Defence": ["Capital Goods"],
     # custom universe
     "PrivateBanks": ["Financial Services"], "SmallFinanceBanks": ["Financial Services"], "Microfinance": ["Financial Services"],
     "Exchange&Brokers": ["Financial Services"], "WealthManagement": ["Financial Services"], "AssetManagement": ["Financial Services"],
@@ -263,6 +317,7 @@ NSE_GROUP = {
     "Energy": "Energy & Power", "Oil & Gas": "Energy & Power", "Power": "Energy & Power",
     "Capital Goods": "Industrials & Infra", "Construction": "Industrials & Infra",
     "Commercial & Transport Svcs": "Industrials & Infra", "Transportation & Logistics": "Industrials & Infra",
+    "Defence": "Industrials & Infra", "Manufacturing": "Industrials & Infra",
     "Realty": "Realty", "Telecommunications": "Telecom & Media", "Media": "Telecom & Media",
 }
 CUSTOM_GROUP = {
@@ -287,6 +342,7 @@ GLOBAL_PEER = {
     "Consumer Durables": "XLY", "Consumer Services": "XLY", "Retail": "XLY", "FMCG": "XLP", "Power": "XLU",
     "Realty": "XLRE", "Telecommunications": "XLC", "Capital Goods": "XLI", "Construction": "XLI",
     "Commercial & Transport Svcs": "XLI", "Transportation & Logistics": "XLI", "Chemicals": "XLB", "Cement": "XLB",
+    "Defence": "XLI", "Manufacturing": "XLI",
     "Media": "XLC",
     "PrivateBanks": "XLF", "SmallFinanceBanks": "XLF", "Exchange&Brokers": "XLF", "WealthManagement": "XLF",
     "AssetManagement": "XLF", "HealthcareServiceProvider": "XLV", "MedicalEquipment": "XLV", "Chemical": "XLB",
@@ -587,6 +643,10 @@ def build_nse_baskets(n500: pd.DataFrame, custom: dict) -> dict:
 
 
 CONST_DIR = OWN_DIR / "constituents"
+OTHER_CONST_JSON = OWN_DIR / "other_constituents.json"
+NSE_MEMBERS_JSON = OWN_DIR / "nse_sector_members.json"
+OTHER_CONST_TTL = 7 * 86400
+_EMERGE_URL = "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv"
 _SLUG_KNOWN = {
     "Auto": ["ind_niftyautolist"], "Bank": ["ind_niftybanklist"], "Private Bank": ["ind_nifty_privatebanklist"],
     "PSU Bank": ["ind_niftypsubanklist"], "Financial Services": ["ind_niftyfinancelist"], "IT": ["ind_niftyitlist"],
@@ -660,6 +720,122 @@ def load_official_constituents(online: bool = True, log=print) -> dict:
         slug_file.write_text(json.dumps(slugs, indent=1))
     if out:
         log("      official constituent lists: %d of %d sectors (rest use approximate baskets)" % (len(out), len(NSE_SECTORS)))
+    return out
+
+
+def _panel_series_multi(panel: pd.DataFrame, names: tuple, field: str = "Close") -> pd.Series:
+    """Series for an index under its current name plus older spellings (NSE renamed some indices).
+
+    Dates missing under the newer name are filled from the older ones.  Each older Close segment is rescaled
+    so that its closest date to the newer series lines up with it (same day when they overlap), which makes
+    the seam show no jump; segments more than 5 days from the newer series are not joined.
+    """
+    out = pd.Series(dtype=float)
+    for nm in names:
+        s = panel_series(panel, nm, field)
+        if s.empty:
+            continue
+        if out.empty:
+            out = s
+            continue
+        new = s[~s.index.isin(out.index)]
+        if new.empty:
+            continue
+        if field == "Close":
+            pos = out.index.get_indexer(s.index, method="nearest")
+            gap = np.abs((out.index[pos] - s.index).days)
+            k = int(np.argmin(gap))
+            if gap[k] > 5:
+                continue
+            new = new * (out.iloc[pos[k]] / s.iloc[k])
+        out = pd.concat([out, new]).sort_index()
+    return out
+
+
+def load_other_constituents(online: bool, names: dict, log=print) -> dict:
+    """display -> DataFrame(Symbol, Company, FFMcap_Cr, FF_Weight_%, Source) for the other NSE indices.
+
+    Current members only (NSE publishes no membership history). Cached 7 days; a stale cache is used when
+    offline or when NSE refuses. The SME index has no member list on the NSE API, so the Emerge master list is used.
+    """
+    OWN_DIR.mkdir(parents=True, exist_ok=True)
+    cache = {}
+    try:
+        cache = json.loads(OTHER_CONST_JSON.read_text())
+    except Exception:
+        pass
+    sess, changed, todo = None, False, OTHER_INDICES + [OTHER_BENCH] + [(d, (), s, "NSE sector") for d, s in NSE_API_SYMBOL.items()]
+    for disp, _, sym, kind in todo:
+        ent = cache.get(sym)
+        if not online or (ent and time.time() - ent.get("t", 0) < OTHER_CONST_TTL):
+            continue
+        if sess is None:
+            import nse_ready_sectors as _nrs
+            sess = _nrs.create_session()
+        rows, src = [], "NSE index API (current members)"
+        try:
+            r = sess.get("https://www.nseindia.com/api/equity-stock-Indices", params={"index": sym}, timeout=25)
+            data = r.json().get("data", []) if r.status_code == 200 else []
+            rows = [[x["symbol"], x.get("ffmc"), ""] for x in data if x.get("priority", 0) == 0 and x.get("symbol")]
+        except Exception:
+            rows = []
+        if not rows and kind == "SME":
+            try:
+                r = sess.get(_EMERGE_URL, timeout=25)
+                d = pd.read_csv(io.StringIO(r.text))
+                d.columns = [c.strip() for c in d.columns]
+                if r.status_code == 200 and len(d) > 200:
+                    rows = [[str(a).strip(), None, str(b).strip()] for a, b in zip(d["SYMBOL"], d["NAME_OF_COMPANY"])]
+                    src = "NSE Emerge master list (all listed Emerge companies; not necessarily the index's exact members)"
+            except Exception:
+                rows = []
+        if rows:
+            cache[sym] = dict(t=time.time(), rows=rows, src=src)
+            changed = True
+        time.sleep(0.5)
+    if changed:
+        OTHER_CONST_JSON.write_text(json.dumps(cache))
+    out = {}
+    for disp, _, sym, kind in todo:
+        ent = cache.get(sym)
+        if not ent:
+            continue
+        d = pd.DataFrame(ent["rows"], columns=["Symbol", "ffmc", "Company"])
+        d["Company"] = [c or names.get(s, "") for s, c in zip(d["Symbol"], d["Company"])]
+        d["FFMcap_Cr"] = pd.to_numeric(d["ffmc"], errors="coerce") / 1e7
+        tot = d["FFMcap_Cr"].sum()
+        d["FF_Weight_%"] = 100 * d["FFMcap_Cr"] / tot if tot > 0 else np.nan
+        d["Source"] = ent.get("src", "")
+        out[disp] = d.drop(columns=["ffmc"]).sort_values(["FF_Weight_%", "Symbol"], ascending=[False, True]).reset_index(drop=True)
+    if out:
+        log("      other-index constituent lists: %d of %d indices" % (len(out), len(todo)))
+    return out
+
+
+def export_nse_sector_members(baskets: dict | None = None, online: bool = False, log=print) -> dict:
+    """Write the member stocks of every NSE sector index to data/sector_rotation/nse_sector_members.json.
+
+    Read by the Breadth and Stage Analysis scenarios (through premarket_dashboard) so every tab uses the same
+    sector membership.  A full run passes its final baskets (official, approximate or LLM-classified); with no
+    baskets the official lists are rebuilt from the caches, without LLM, so a sector that needs an LLM basket is
+    simply left out.
+    """
+    if baskets is None:
+        official = load_official_constituents(online, log)
+        ocons = load_other_constituents(online, {}, log)
+        for sec in NSE_API_SYMBOL:
+            if sec in ocons:
+                official[sec] = list(ocons[sec]["Symbol"])
+        baskets = {s: dict(symbols=v, source="official") for s, v in official.items()}
+    out = {}
+    for disp, _, _ in NSE_SECTORS:
+        b = baskets.get(disp) or {}
+        syms = sorted({str(s).strip().upper() for s in b.get("symbols", []) if s})
+        if len(syms) >= 5:
+            out[disp] = dict(symbols=syms, source=b.get("source", ""))
+    OWN_DIR.mkdir(parents=True, exist_ok=True)
+    NSE_MEMBERS_JSON.write_text(json.dumps(dict(asof=str(dt.date.today()), sectors=out), indent=1))
+    log("      NSE sector members exported: %d of %d sectors" % (len(out), len(NSE_SECTORS)))
     return out
 
 
@@ -1133,21 +1309,22 @@ def llm_macro_prior(llm, sectors: list, facts: str, as_of) -> dict | None:
                 scores=pd.Series(sc), reasons={k: str(v) for k, v in (res.get("reasons") or {}).items()})
 
 
-def llm_narrative(llm, summary: pd.DataFrame, regime: str, as_of, label: str) -> str | None:
+def llm_narrative(llm, summary: pd.DataFrame, regime: str, as_of, label: str, edge_text: str = "") -> str | None:
     """Plain-English reading of the computed table; may use only numbers in the table."""
     if llm is None:
         return None
-    cols = ["Sector", "State", "Conviction", "P_4w", "P_13w", "Composite(0-100)", "RS_Ratio", "RS_Momentum", "BreadthZ", "FlowZ",
+    cols = ["Sector", "State", "Conviction", "BreadthConfirm", "P_Check", "P_4w", "P_13w", "Composite(0-100)", "RS_Ratio", "RS_Momentum", "BreadthZ", "FlowZ",
             "RelRet_13w", "Pct>50EMA", "PctOutperf", "t_stat_8w", "NewsScore", "Group"]
     tab = summary[[c for c in cols if c in summary.columns]].round(2).to_csv(index=False)
     system = ("You explain quantitative sector-rotation output to an Indian equity investor. Use ONLY the numbers in the "
-              "table. Do not mention news, events or any figure not in the table. P_4w / P_13w are model probabilities that "
-              "the sector beats the rest of the market over 4 / 13 weeks. Be specific, concise and sceptical: flag where "
+              "table and the edge-health line. Do not mention news, events or any figure not in the table. P_4w / P_13w are model probabilities that "
+              "the sector beats the rest of the market over 4 / 13 weeks (a cross-check, not the driver); BreadthConfirm says whether breadth agrees with the composite. "
+              "Also use the model edge-health line you are given and say plainly if the model has recently been unreliable. Be specific, concise and sceptical: flag where "
               "layers disagree or data is thin. Not investment advice.")
-    user = ("As of %s (%s). Market rotation regime: %s.\n\nTable (CSV):\n%s\n\nWrite: (1) a 3-4 sentence market-level read; "
+    user = ("As of %s (%s). Market rotation regime: %s. Model edge health: %s\n\nTable (CSV):\n%s\n\nWrite: (1) a 3-4 sentence market-level read; "
             "(2) bullets for sectors being rotated INTO (Early Improving / Confirmed Leading with high conviction and P above 0.55); "
             "(3) bullets for sectors being rotated OUT OF (Exhausting / Weakening); (4) one line on what would invalidate "
-            "the read. Max 280 words." % (as_of.date(), label, regime, tab))
+            "the read. Max 280 words." % (as_of.date(), label, regime, edge_text or "n/a", tab))
     k = hashlib.sha1((system + user).encode()).hexdigest()
     cache = _cache_load()
     if k in cache:
@@ -1463,7 +1640,7 @@ def quad_name(x_pos: bool, y_pos: bool) -> str:
             (False, False): "Lagging", (False, True): "Improving"}[(x_pos, y_pos)]
 
 
-def classify(rs_ratio, rs_mom, breadth, flow, comp, d_breadth):
+def classify(rs_ratio, rs_mom, breadth, comp, d_breadth):
     """Quadrant with hysteresis + confirmation, then an evidence overlay."""
     quads = pd.DataFrame(index=rs_ratio.index, columns=rs_ratio.columns, dtype=object)
     states = quads.copy()
@@ -1499,12 +1676,11 @@ def classify(rs_ratio, rs_mom, breadth, flow, comp, d_breadth):
             else:
                 pending, npend = None, 0
             quads.at[t, sec] = quad
-            b, f, c, db = breadth.at[t, sec], flow.at[t, sec], comp.at[t, sec], d_breadth.at[t, sec]
+            b, c, db = breadth.at[t, sec], comp.at[t, sec], d_breadth.at[t, sec]
             b = 0.0 if pd.isna(b) else b
             c = 0.0 if pd.isna(c) else c
-            fl_ok = True if pd.isna(f) else f > 0
             if quad == "Improving":
-                st = "Early Improving" if (b > 0 and fl_ok and c > -0.25) else "Improving (unconfirmed)"
+                st = "Early Improving" if (b > 0 and c > -0.25) else "Improving (unconfirmed)"
             elif quad == "Leading":
                 st = "Confirmed Leading" if (b >= -0.25 and c > 0) else "Leading (narrow)"
             elif quad == "Weakening":
@@ -1616,16 +1792,15 @@ def prob_model(feats: dict, fwd: pd.DataFrame, h: int, min_train: int = 156, ste
 
 
 def conviction_scores(sectors, last, P, S, ctx, comp_now, quads, tstat) -> pd.Series:
-    """0-100 heuristic: layer agreement (50%), quadrant persistence (25%), statistical significance (25%)."""
+    """0-100 heuristic: price/breadth agreement (50%), quadrant persistence (25%), statistical significance (25%)."""
     out = {}
     for sec in sectors:
         d = np.sign(comp_now.get(sec, np.nan))
         if not d:
             out[sec] = np.nan
             continue
-        core = [P["score"].at[last, sec], S["breadth"].at[last, sec], S["flow"].at[last, sec]]
-        extra = [ctx.at[last, sec] if ctx is not None and sec in ctx.columns else np.nan]
-        vals = [v for v in core + extra if pd.notna(v) and v != 0]
+        core = [P["score"].at[last, sec], S["breadth"].at[last, sec]]
+        vals = [v for v in core if pd.notna(v) and v != 0]
         if not vals:
             out[sec] = np.nan
             continue
@@ -1635,8 +1810,49 @@ def conviction_scores(sectors, last, P, S, ctx, comp_now, quads, tstat) -> pd.Se
         t = tstat.at[last, sec]
         sig = min(abs(t) / 2.0, 1.0) if pd.notna(t) and np.sign(t) == d else 0.0
         n_core = sum(pd.notna(v) for v in core)
-        out[sec] = 100 * (0.5 * agree + 0.25 * min(run_len / 8.0, 1.0) + 0.25 * sig) * np.sqrt(max(n_core, 1) / 3.0)
+        out[sec] = 100 * (0.5 * agree + 0.25 * min(run_len / 8.0, 1.0) + 0.25 * sig) * np.sqrt(max(n_core, 1) / 2.0)
     return pd.Series(out).clip(0, 100)
+
+
+# ─── Recency guard and breadth filter ────────────────────────────────────────
+
+
+def edge_health(comp_pit: pd.DataFrame, fwds: dict, window: int = EDGE_WINDOW) -> dict:
+    """Is the composite still ranking sectors usefully?  Mean rank IC over the last `window` MATURED weeks.
+
+    Only weeks whose 4/13-week outcome is already known can be scored, so the newest signals are not included.
+    """
+    stats, series = {}, {}
+    for h in HORIZONS:
+        ic = row_spearman(comp_pit, fwds[h]).dropna()
+        if len(ic) < window // 2:
+            continue
+        rec = ic.tail(window)
+        n_eff = max(len(rec) / h, 2)
+        stats[h] = dict(recent=float(rec.mean()), long=float(ic.mean()), weeks=len(rec), last_scored=rec.index[-1],
+                        t=float(rec.mean() / (rec.std() / np.sqrt(n_eff))) if rec.std() else np.nan)
+        series["IC_%dw (rolling %dw mean)" % (h, window)] = ic.rolling(window, min_periods=window // 2).mean()
+    if not stats:
+        return dict(status="Unknown", stats={}, series=pd.DataFrame(), text="Not enough matured history to judge.")
+    m = float(np.mean([v["recent"] for v in stats.values()]))
+    status = "Working" if m >= 0.04 else ("Weak" if m >= 0 else "Not working")
+    bits = "; ".join("%d-week IC %+.3f over the last %d scored weeks (long-run %+.3f)" % (h, v["recent"], v["weeks"], v["long"]) for h, v in stats.items())
+    msg = {"Working": "The composite's sector ranking has kept a useful link with what sectors did next.",
+           "Weak": "The link between the composite's ranking and what sectors did next is weak: treat sector calls as low-confidence.",
+           "Not working": "The composite's ranking has shown NO positive link (or a negative one) with what sectors did next recently: treat today's calls with strong caution until the forward record improves."}[status]
+    return dict(status=status, stats=stats, series=pd.DataFrame(series), text="%s (%s)" % (msg, bits))
+
+
+def breadth_filtered(score: pd.DataFrame, breadth: pd.DataFrame, pen: float = BREADTH_PENALTY) -> pd.DataFrame:
+    """Rank unchanged, except sectors whose breadth is negative are pushed to the bottom (breadth as a confirmation filter)."""
+    b = breadth.reindex_like(score)
+    return score.where(b.ge(0) | b.isna(), score - pen)
+
+
+def confirm_label(c, b) -> str:
+    if pd.isna(c) or pd.isna(b):
+        return "n/a"
+    return "Confirmed" if ((c > 0 and b >= 0) or (c <= 0 and b <= 0)) else "Not confirmed"
 
 
 # ─── Stock baskets (the tradable instrument) ─────────────────────────────────
@@ -2008,16 +2224,29 @@ def build_shared(args, log=print) -> dict:
     n500, custom = load_nifty500_frame(), load_custom_sectors()
     log("[data] constituents ...")
     official = load_official_constituents(online, log)
+    ocons = load_other_constituents(online, dict(zip(n500["Symbol"], n500["Company Name"])) if not n500.empty else {}, log)
+    for sec in NSE_API_SYMBOL:
+        if sec in ocons:
+            official[sec] = list(ocons[sec]["Symbol"])
     baskets = build_nse_baskets(n500, custom)
     for sec, syms in official.items():
         baskets[sec] = dict(symbols=syms, source="official")
     llm_filled = llm_complete_baskets(llm, baskets, n500, log=log)
+    try:
+        export_nse_sector_members(baskets, log=log)
+    except Exception as e:
+        log("      (could not export NSE sector members: %s)" % e)
     cbaskets = {k: dict(symbols=v, source="exact") for k, v in custom.items() if len(v) >= 5}
     symbols_all = sorted({s for b in list(baskets.values()) + list(cbaskets.values()) for s in b["symbols"]} | set(n500["Symbol"]))
 
     log("[data] %d stock price series (read-only cache) ..." % len(symbols_all))
     adj, value, ret = load_stock_panel(symbols_all, pd.Timestamp(dates[0]) - pd.Timedelta(days=400), dates)
     log("       loaded %d stocks; %d bad prints neutralised" % (adj.shape[1], adj.attrs.get("data_errors", 0)))
+    # Other-indices universe: its own, wider stock panel, so traded-value shares in the NSE/custom tabs are unaffected.
+    obaskets = {d: dict(symbols=list(ocons[d]["Symbol"]), source="official") for d, _, _, _ in OTHER_INDICES if d in ocons}
+    other_syms = sorted({s for b in obaskets.values() for s in b["symbols"]} | set(symbols_all))
+    log("[data] %d stock price series for the other-indices universe ..." % len(other_syms))
+    oadj, ovalue, oret = load_stock_panel(other_syms, pd.Timestamp(dates[0]) - pd.Timedelta(days=400), dates)
 
     log("[data] flows, ownership, macro, news, earnings ...")
     fpi = load_fpi_flows(online, log)
@@ -2032,7 +2261,8 @@ def build_shared(args, log=print) -> dict:
     return dict(online=online, start=start, llm=llm, panel=panel, bench_close=bench_close, bench_tr=bench_tr, dates=dates, n500=n500,
                 custom=custom, official=official, baskets=baskets, cbaskets=cbaskets, llm_filled=llm_filled, adj=adj, value=value,
                 ret=ret, mcap=load_mcap(), fpi=fpi, own=own, macro=macro, news=news, earn=earn, last_data=last_data,
-                stale_days=lag, names=dict(zip(n500["Symbol"], n500["Company Name"])) if not n500.empty else {})
+                stale_days=lag, names=dict(zip(n500["Symbol"], n500["Company Name"])) if not n500.empty else {},
+                ocons=ocons, obaskets=obaskets, oadj=oadj, ovalue=ovalue, oret=oret)
 
 
 def _components_latest(*frames_names, last, sec) -> str:
@@ -2041,36 +2271,38 @@ def _components_latest(*frames_names, last, sec) -> str:
 
 def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | None = None, light: bool = False) -> dict:
     llm = S["llm"]
-    label = "NSE sector indices" if universe == "nse" else "Custom sector baskets"
+    label = {"nse": "NSE sector indices", "custom": "Custom sector baskets", "other": "Other NSE indices"}[universe]
     log("\n=== %s ===" % label)
     dates = S["dates"] if end is None else S["dates"][S["dates"] <= end]
     panel = S["panel"] if end is None else S["panel"][S["panel"]["Date"] <= end]
-    adj, value, ret = (S["adj"], S["value"], S["ret"]) if end is None else (S["adj"].loc[:end], S["value"].loc[:end], S["ret"].loc[:end])
+    pa, pv, pr = (S["oadj"], S["ovalue"], S["oret"]) if universe == "other" else (S["adj"], S["value"], S["ret"])
+    adj, value, ret = (pa, pv, pr) if end is None else (pa.loc[:end], pv.loc[:end], pr.loc[:end])
     macro = S["macro"] if end is None else S["macro"].loc[:end]
     bench_tr = S["bench_tr"].loc[dates]
-    baskets = S["baskets"] if universe == "nse" else S["cbaskets"]
+    baskets = {"nse": S["baskets"], "custom": S["cbaskets"], "other": S["obaskets"]}[universe]
     members = {}
     for sec, b in baskets.items():
-        cols = [c for c in b["symbols"] if c in adj.columns and S["adj"][c].notna().sum() > 60]
+        cols = [c for c in b["symbols"] if c in adj.columns and pa[c].notna().sum() > 60]
         if len(cols) >= 5:
             members[sec] = cols
 
     spliced, idx = {}, {}
-    if universe == "nse":
-        for disp, bhav, nname in NSE_SECTORS:
-            close = panel_series(panel, bhav)
-            dy = panel_series(panel, bhav, "DY") if not close.empty else None
-            if close.empty:
+    if universe in ("nse", "other"):
+        specs = [(d, (b,), n) for d, b, n in NSE_SECTORS] if universe == "nse" else [(d, names, None) for d, names, _, _ in OTHER_INDICES]
+        for disp, names, nname in specs:
+            close = _panel_series_multi(panel, names)
+            dy = _panel_series_multi(panel, names, "DY") if not close.empty else None
+            if close.empty and nname:
                 close = local_close(nname)
                 close = close[close.index <= dates[-1]]
             if len(close) < 5:
-                if disp in members:       # no official series (yet): equal-weight proxy of the constituents
+                if universe == "nse" and disp in members:       # no official series (yet): equal-weight proxy of the constituents
                     idx[disp] = (1 + ret[members[disp]].mean(axis=1).fillna(0)).cumprod()
                     spliced[disp] = NO_OFFICIAL
                 continue
             level = total_return_level(close, dy).reindex(dates).ffill(limit=3)
             first = level.first_valid_index()
-            if first is not None and first > dates[0] + pd.Timedelta(days=45) and disp in members:
+            if universe == "nse" and first is not None and first > dates[0] + pd.Timedelta(days=45) and disp in members:
                 proxy = (1 + ret[members[disp]].mean(axis=1).fillna(0)).cumprod()
                 level = splice_proxy(level.dropna(), proxy).reindex(dates)
                 spliced[disp] = first
@@ -2086,7 +2318,7 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
     sectors = list(idx_df.columns)
 
     w = sector_weights({s: members[s] for s in sectors if s in members}, S["mcap"], S["n500"]["Symbol"])
-    bench_df = exsector_bench(idx_df, bench_tr, w) if args.benchmark == "exsector" else pd.DataFrame(
+    bench_df = exsector_bench(idx_df, bench_tr, w) if (args.benchmark == "exsector" and universe != "other") else pd.DataFrame(
         {c: bench_tr for c in sectors}, index=dates)
     px_w = _weekly(idx_df, "last")
     bench_w = _weekly(bench_df, "last").reindex(px_w.index)
@@ -2094,7 +2326,7 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
     wk = px_w.index
     log("      %d sectors, %d weekly bars (%s -> %s); benchmark: %s" % (
         len(sectors), len(px_w), wk[0].date(), wk[-1].date(),
-        "market excluding the sector (total return)" if args.benchmark == "exsector" else "Nifty 500 total return"))
+        "market excluding the sector (total return)" if (args.benchmark == "exsector" and universe != "other") else "Nifty 500 total return"))
 
     log("[1] price layer ...")
     P = price_layer(px_w, bench_w)
@@ -2102,11 +2334,12 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
     fpi_names = {s: FPI_MAP[s] for s in sectors if s in FPI_MAP}
     fpi_z = fpi_flow_z(S["fpi"], fpi_names, wk)
     members_used = {s: members[s] for s in sectors if s in members}
-    SL = stock_layers(adj, value, ret, n500_w, members_used, px_w if universe == "nse" else None, wk, fpi_z,
+    SL = stock_layers(adj, value, ret, n500_w, members_used, px_w if universe in ("nse", "other") else None, wk, fpi_z,
                       ewcw_valid_from={k: v + pd.Timedelta(weeks=13) for k, v in spliced.items()})
     SL = {k: (v.reindex(columns=sectors) if isinstance(v, pd.DataFrame) else v) for k, v in SL.items()}
     log("[4] point-in-time context (valuation history, estimated macro sensitivities, global peers, FII stake) ...")
-    official_names = {d: b for d, b, _ in NSE_SECTORS} if universe == "nse" else {}
+    official_names = ({d: b for d, b, _ in NSE_SECTORS} if universe == "nse"
+                      else {d: names[0] for d, names, _, _ in OTHER_INDICES} if universe == "other" else {})
     val_z = valuation_layer(panel, official_names, wk, sectors)
     macro_t = macro_tilt(P["lnrs"], macro, wk)
     glob_z = global_layer(macro, sectors, wk)
@@ -2119,13 +2352,24 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
     log("[5-6] intensity, composite, states ...")
     intensity = rotation_intensity(px_w, P["score"])
     tstat, alarms = change_points(P["lnrs"])
-    comp_pit = wmean({"price": P["score"], "breadth": SL["breadth"], "flow": SL["flow"], "context": ctx}, LAYER_W)
-    comp_pit = comp_pit.reindex(columns=sectors).where(P["score"].notna())
-    quads, states, events = classify(P["rs_ratio"], P["rs_mom"], SL["breadth"], SL["flow"], comp_pit, SL["pct50"].diff(4))
+    layer_frames = {"price": P["score"], "breadth": SL["breadth"], "flow": SL["flow"], "context": ctx}
+    comp_pit = wmean(layer_frames, LAYER_W).reindex(columns=sectors).where(P["score"].notna())
+    legacy_pit = wmean(layer_frames, LEGACY_W).reindex(columns=sectors).where(P["score"].notna())
+    quads, states, events = classify(P["rs_ratio"], P["rs_mom"], SL["breadth"], comp_pit, SL["pct50"].diff(4))
     last = wk[-1]
-    core = dict(universe=universe, label=label, P=P, S=SL, ctx=ctx, val_z=val_z, macro_t=macro_t, glob_z=glob_z, own_z=own_z,
+    core = dict(universe=universe, label=label, P=P, S=SL, ctx=ctx, legacy_pit=legacy_pit, val_z=val_z, macro_t=macro_t, glob_z=glob_z, own_z=own_z,
                 comp_pit=comp_pit, quads=quads, states=states, events=events, intensity=intensity, px_w=px_w, bench_w=bench_w,
                 last=last, sectors=sectors)
+    if universe == "other":
+        # Scored on its own, with the same layers as the sector tabs, but without probabilities, backtests or forward log.
+        ratio_d = idx_df / bench_df
+        rel5 = ratio_d.iloc[-1] / ratio_d.iloc[-6] - 1
+        rel20 = ratio_d.iloc[-1] / ratio_d.iloc[-21] - 1
+        summary = build_summary(sectors, last, P, SL, ctx, val_z, macro_t, glob_z, own_z, comp_pit.loc[last], quads, states, tstat, alarms,
+                                members_used, baskets, universe, spliced, OTHER_GROUP, {h: {"now": {}} for h in HORIZONS}, pd.DataFrame(),
+                                pd.DataFrame(), None, None, rel5, rel20, panel, official_names, pd.DataFrame())
+        core.update(summary=summary, members=members_used, tstat=tstat)
+        return core
     if light:
         return core
 
@@ -2138,6 +2382,7 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
              "context": ctx if ctx is not None else pd.DataFrame(np.nan, index=wk, columns=sectors)}
     fwds = {h: fwd_rel(P["lnrs"], h) for h in (4, 8, 13)}
     pm = {h: prob_model(feats, fwds[h], h) for h in HORIZONS}
+    edge = edge_health(comp_pit, fwds)
 
     log("[8] overlays: earnings, news, LLM prior ...")
     earn_df = earnings_by_sector(S["earn"], members_used) if len(S["earn"]) else pd.DataFrame()
@@ -2154,7 +2399,7 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
     hold_idx = px_w.pct_change()
     bret_d = basket_returns(ret, value, members_used)
     hold_bsk = _weekly((1 + bret_d.fillna(0)).cumprod(), "last").pct_change().reindex(index=wk, columns=sectors)
-    signals = {"Composite (PIT)": comp_pit, "Price layer": P["score"], "Breadth layer": SL["breadth"], "Flow layer": SL["flow"],
+    signals = {"Composite (PIT)": comp_pit, "Legacy blend 40/25/20/15 (replaced)": legacy_pit, "Price layer": P["score"], "Breadth layer": SL["breadth"], "Flow layer": SL["flow"],
                "Context layer": ctx, "Probability model 4w (OOS)": pm[4]["oos"], "Probability model 13w (OOS)": pm[13]["oos"],
                "Baseline: 26w rel. momentum": P["rel26"], "RS-Ratio level": P["rs_ratio"], "RS-Momentum": P["rs_mom"]}
     ic_df = ic_rows(signals, fwds)
@@ -2165,7 +2410,10 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
         ("Composite top-5, 4w rebalance", comp_pit, hold_idx, 4, INDEX_COST_BPS, None, "sector index"),
         ("Composite top-5, 13w rebalance", comp_pit, hold_idx, 13, INDEX_COST_BPS, None, "sector index"),
         ("Composite top-5, max 2 per group, 4w", comp_pit, hold_idx, 4, INDEX_COST_BPS, cap_g, "sector index"),
-        ("Price-only top-5, 4w", P["score"], hold_idx, 4, INDEX_COST_BPS, None, "sector index"),
+        ("Composite + breadth filter top-5, 4w", breadth_filtered(comp_pit, SL["breadth"]), hold_idx, 4, INDEX_COST_BPS, None, "sector index"),
+        ("Composite + breadth filter top-5, 13w", breadth_filtered(comp_pit, SL["breadth"]), hold_idx, 13, INDEX_COST_BPS, None, "sector index"),
+        ("Legacy blend 40/25/20/15 top-5, 4w (replaced)", legacy_pit, hold_idx, 4, INDEX_COST_BPS, None, "sector index"),
+        ("Legacy blend 40/25/20/15 top-5, 13w (replaced)", legacy_pit, hold_idx, 13, INDEX_COST_BPS, None, "sector index"),
         ("Probability model P(4w) top-5, 4w", pm[4]["oos"], hold_idx, 4, INDEX_COST_BPS, None, "sector index"),
         ("Probability model P(13w) top-5, 13w", pm[13]["oos"], hold_idx, 13, INDEX_COST_BPS, None, "sector index"),
         ("Baseline 26w rel-mom top-5, 4w", P["rel26"], hold_idx, 4, INDEX_COST_BPS, None, "sector index"),
@@ -2195,18 +2443,61 @@ def run_universe(universe: str, S: dict, args, log=print, end: pd.Timestamp | No
     summary = build_summary(sectors, last, P, SL, ctx, val_z, macro_t, glob_z, own_z, comp_now, quads, states, tstat, alarms, members_used,
                             baskets, universe, spliced, groups, pm, earn_df, news_df, prior, size_adj, rel5, rel20, panel, official_names, val_snap)
     reg_s = intensity["Regime"].dropna()
-    narrative = llm_narrative(llm, summary, reg_s.iloc[-1] if len(reg_s) else "n/a", last, label) if llm else None
+    narrative = llm_narrative(llm, summary, reg_s.iloc[-1] if len(reg_s) else "n/a", last, label, "%s: %s" % (edge["status"], edge["text"])) if llm else None
     bsk = current_baskets(adj, value, ret, members_used, S["names"])
     log_forward(universe, last, summary)
     fwd_df, fwd_note = evaluate_forward(universe, P["lnrs"])
 
-    core.update(dict(summary=summary, pm=pm, prior=prior, narrative=narrative, news_df=news_df, earn_df=earn_df, baskets_now=bsk,
+    core.update(dict(summary=summary, pm=pm, edge=edge, prior=prior, narrative=narrative, news_df=news_df, earn_df=earn_df, baskets_now=bsk,
                      backtest=dict(ic=ic_df, state=state_df, precision=prec_df, events=ev_df, event_summary=ev_sum, strategies=strat_df,
                                    curves=curves, by_year=year_df, by_regime=regime_df, robustness=rob_df, rob_note=rob_note),
                      regime_now=regime.dropna().iloc[-1] if regime.notna().any() else "n/a", forward=fwd_df, forward_note=fwd_note,
                      spliced=spliced, members=members_used, baskets_src={s: baskets.get(s, {}).get("source", "") for s in sectors},
                      fpi_used=fpi_z is not None))
     return core
+
+
+def run_other(S: dict, args, log=print) -> dict:
+    """Other NSE indices (size/segment, thematic, SME) as a third, self-contained universe.
+
+    Same layers as the sector tabs (price, breadth, flow, valuation/macro/FII-stake context), composite, states and
+    transitions, but scored only against each other and against Nifty 500 total return (no ex-sector benchmark, which
+    breaks for indices that are slices of the benchmark).  Kept out of the NSE tab's composite on purpose.  No
+    probability model, backtests or forward log: overlapping size indices would make those misleading.
+    """
+    res = run_universe("other", S, args, log=log)
+    panel, cons, px, last = S["panel"], S["ocons"], res["px_w"], res["last"]
+    kind = {d: k for d, _, _, k in OTHER_INDICES}
+    names = {d: n for d, n, _, _ in OTHER_INDICES}
+    wk_ret = lambda s, n: 100 * (s.dropna().iloc[-1] / s.dropna().iloc[-1 - n] - 1) if s.notna().sum() > n else np.nan   # noqa: E731
+
+    def valuation(nm):
+        out = {}
+        for fld, col in (("PE", "PE"), ("PB", "PB"), ("DY", "DivYield")):
+            s = _panel_series_multi(panel, nm, fld)
+            s = s[s > 0] if fld == "PE" else s
+            out[col] = float(s.iloc[-1]) if len(s) and (S["dates"][-1] - s.index[-1]).days <= 10 else np.nan
+            if fld == "PE":
+                out["PE_pctile"] = float(100 * (s <= out["PE"]).mean()) if len(s) >= 250 and pd.notna(out["PE"]) else np.nan
+        return out
+    rows = []
+    for _, r in res["summary"].iterrows():
+        s = r["Sector"]
+        v = valuation(names[s])
+        rows.append(dict(Index=s, Type=kind[s], State=r["State"], Conviction=r["Conviction"], **{"Composite(0-100)": r["Composite(0-100)"]},
+                         Quadrant=r["Quadrant"], RS_Ratio=r["RS_Ratio"], RS_Mom=r["RS_Momentum"], PriceZ=r["PriceZ"], BreadthZ=r["BreadthZ"],
+                         FlowZ=r["FlowZ"], ContextZ=r["ContextZ"], **{"RelRet_4w_%": 100 * r["RelRet_4w"], "RelRet_13w_%": 100 * r["RelRet_13w"],
+                                                                      "RelRet_26w_%": 100 * r["RelRet_26w"]},
+                         **{"Ret_1m_%": wk_ret(px[s], 4), "Ret_3m_%": wk_ret(px[s], 13), "Ret_1y_%": wk_ret(px[s], 52)}, **v,
+                         HistoryFrom=str(_panel_series_multi(panel, names[s]).index[0].date()), Stocks=len(cons[s]) if s in cons else np.nan))
+    b_disp, b_names, _, b_kind = OTHER_BENCH
+    bw = _weekly(S["bench_tr"], "last")
+    rows.append(dict(Index=b_disp, Type=b_kind, State="Benchmark", **{"Ret_1m_%": wk_ret(bw, 4), "Ret_3m_%": wk_ret(bw, 13), "Ret_1y_%": wk_ret(bw, 52)},
+                     **valuation(b_names), HistoryFrom=str(_panel_series_multi(panel, b_names).index[0].date()),
+                     Stocks=len(cons[b_disp]) if b_disp in cons else np.nan))
+    res.update(table=pd.DataFrame(rows), cons=cons)
+    log("      %d indices scored against each other (benchmark Nifty 500 total return)" % len(res["sectors"]))
+    return res
 
 
 def official_only_variants(comp_pit, rel26, spliced: dict, hold_idx) -> list:
@@ -2248,12 +2539,15 @@ def build_summary(sectors, last, P, SL, ctx, val_z, macro_t, glob_z, own_z, comp
                                            (glob_z, "G"), last=last, sec=sec)
         layers += ("E" if e is not None and pd.notna(e["EarnPatYoY"]) else "") + ("N" if n is not None and n["NewsItems"] > 0 else "") \
             + ("L" if prior is not None else "")
-        src = baskets.get(sec, {}).get("source", "none") if universe == "nse" else "exact"
+        src = baskets.get(sec, {}).get("source", "none") if universe != "custom" else "exact"
         basket_txt = {"official": "official constituents", "approx": "approx. proxy", "llm": "LLM-classified basket",
                       "exact": "exact (equal-weight of constituents)"}.get(src, "price only") if sec in members else "none - price only"
         rows.append({
             "Sector": sec, "State": states.at[last, sec], "Group": grp[sec], "Quadrant": quads.at[last, sec],
-            "Conviction": np.nan, "P_4w": pm[4]["now"].get(sec, np.nan), "P_13w": pm[13]["now"].get(sec, np.nan),
+            "Conviction": np.nan, "BreadthConfirm": confirm_label(comp_now.get(sec, np.nan), at(SL["breadth"])),
+            "P_4w": pm[4]["now"].get(sec, np.nan), "P_13w": pm[13]["now"].get(sec, np.nan),
+            "P_Check": ("n/a" if pd.isna(pm[13]["now"].get(sec, np.nan)) or pd.isna(comp_now.get(sec, np.nan)) else
+                        ("Agrees" if (pm[13]["now"].get(sec) > 0.5) == (comp_now.get(sec) > 0) else "Disagrees")),
             "Stance": STATE_ACTION.get(states.at[last, sec], ""),
             "Composite(0-100)": rank_pct.get(sec), "CompositeZ": comp_now.get(sec),
             "WithinGroupRank": "%d of %d" % (in_group.get(sec, np.nan), n_group.get(sec, np.nan)) if pd.notna(in_group.get(sec, np.nan)) else "",
@@ -2299,6 +2593,10 @@ def data_status(S: dict, results: dict) -> pd.DataFrame:
              "classified by LLM: %d" % (S["news"]["scores"].notna().sum() if len(S["news"]) and "scores" in S["news"] else 0)),
             ("Earnings (Tickertape)", "%d stocks with a recent quarter" % len(S["earn"]), "latest quarter only (history too short for point-in-time use)"),
             ("LLM", "on" if S["llm"] else "off", "")]
+    if "other" in results:
+        o = results["other"]
+        rows.append(("Other-index constituents", "%d of %d indices" % (len(o["cons"]), len(OTHER_INDICES) + 1),
+                     "NSE index API, current members only, cached %d days" % (OTHER_CONST_TTL // 86400)))
     return pd.DataFrame(rows, columns=["Item", "Value", "Note"])
 
 
@@ -2313,8 +2611,8 @@ STATE_COLOR = {"Early Improving": "#00897B", "Improving (unconfirmed)": "#80CBC4
                "Lagging": "#C62828"}
 
 STATE_GUIDE = {
-    "Early Improving": "A sector that was weak is turning up, AND the stocks inside it and the money flow agree. The earliest and best-supported rotation-IN signal.",
-    "Improving (unconfirmed)": "The relative strength is turning up, but breadth or money flow does not agree yet. Put it on a watch-list, do not act yet.",
+    "Early Improving": "A sector that was weak is turning up, AND the stocks inside it agree (breadth is positive). The earliest and best-supported rotation-IN signal.",
+    "Improving (unconfirmed)": "The relative strength is turning up, but breadth does not agree yet. Put it on a watch-list, do not act yet.",
     "Confirmed Leading": "The sector is beating the market, the move is broad (many stocks taking part) and the overall score is positive. Healthy leadership.",
     "Leading (narrow)": "The sector is beating the market, but only a few stocks (or heavyweights) are doing the work, or the overall score is fading. Leadership is fragile.",
     "Exhausting": "The sector has led, but its momentum is rolling over and breadth is weakening. Typical late-stage / rotation-OUT warning.",
@@ -2326,20 +2624,22 @@ COL_GUIDE_SUMMARY = {
     "Sector": "The sector being tracked (an official NSE sector index, or an equal-weight basket of its stocks in the custom universe).",
     "State": "The model's final verdict for the sector today. It combines where the sector sits on the rotation graph with breadth and money-flow checks. See the state guide below.",
     "Group": "The broad family the sector belongs to (e.g. Financials). Used to avoid holding several near-identical sectors at once, and to compare a sector with its own family.",
-    "Quadrant": "The sector's box on the rotation graph: Leading, Weakening, Lagging or Improving. Based only on price strength vs the rest of the market (State adds breadth and flow on top).",
-    "Conviction": "0-100: how sure the model is about the sector's direction. High when the layers agree, the sector has stayed in its box for several weeks, and the last 8 weeks are statistically strong. For a Lagging sector, high conviction means 'confidently weak'.",
+    "Quadrant": "The sector's box on the rotation graph: Leading, Weakening, Lagging or Improving. Based only on price strength vs the rest of the market (State adds a breadth check on top).",
+    "Conviction": "0-100: how sure the model is about the sector's direction. High when price and breadth agree, the sector has stayed in its box for several weeks, and the last 8 weeks are statistically strong. For a Lagging sector, high conviction means 'confidently weak'.",
+    "BreadthConfirm": "Does breadth agree with the composite? 'Confirmed' = the composite and the share of stocks taking part point the same way (a strong sector with broad participation, or a weak one with weak participation). 'Not confirmed' = they disagree, e.g. a strong sector carried by only a few stocks: treat that call as fragile.",
+    "P_Check": "Cross-check from the probability model: 'Agrees' if its chance of beating the market (13 weeks) is on the same side of 50% as the composite, 'Disagrees' otherwise. The probability model does NOT drive the ranking; it is an independent second opinion.",
     "P_4w": "The model's estimated chance (0 to 1) that the sector beats the rest of the market over the NEXT 4 weeks. 0.50 = coin flip; above 0.55 leans in favour, below 0.45 leans against. It comes from a statistical model retrained over time and has only a modest edge: treat it as a tilt, not a promise.",
     "P_13w": "Same, for the next 13 weeks (about a quarter).",
     "Stance": "A plain suggested posture for the State (e.g. accumulate, hold, avoid). A research label, not investment advice.",
-    "Composite(0-100)": "Where the sector ranks today on the overall score among all sectors. 100 = strongest, 0 = weakest. Mixes price (40%), breadth (25%), money flow (20%) and background context (15%).",
+    "Composite(0-100)": "Where the sector ranks today on the overall score among all sectors. 100 = strongest, 0 = weakest. It is built from price / relative strength only (that was the only layer that proved reliable in testing); breadth is used as a confirmation check, and flow and context are shown for information.",
     "CompositeZ": "The same overall score in 'standard deviations': 0 = an average sector, +1 = clearly above average, -1 = clearly below. This is what the bar chart plots.",
     "WithinGroupRank": "Rank of this sector inside its group by composite score (1 = strongest of its family). Shows which sub-sector is leading within, say, Financials.",
     "RS_Ratio": "Relative strength vs the rest of the market (Nifty 500 excluding this sector), compared with the sector's own last year. Above 100 = doing better than usual against the market; below 100 = worse than usual.",
     "RS_Momentum": "Is that relative strength speeding up or slowing down? Above 100 = gaining speed; below 100 = losing speed. It tends to turn before RS_Ratio does, so it gives early warnings.",
     "PriceZ": "Price-layer score vs other sectors today (blend of RS level, RS momentum, 4/13/26-week relative returns and market-adjusted return). Above 0 = better than the average sector.",
     "BreadthZ": "Breadth-layer score vs other sectors: are many stocks inside the sector participating (above their averages, outperforming, making new highs)? Above 0 = broader than average.",
-    "FlowZ": "Money-flow-layer score vs other sectors: is the sector's share of market trading rising, is more traded value going into up-days than down-days, and are foreign investors (FPI) buying the sector? Above 0 = money is leaning in.",
-    "ContextZ": "Background layer: average of valuation (cheap counts as positive), macro tilt, foreign-ownership change and global-peer momentum. 0 = neutral.",
+    "FlowZ": "(Display only: not in the composite.) Money-flow-layer score vs other sectors: is the sector's share of market trading rising, is more traded value going into up-days than down-days, and are foreign investors (FPI) buying the sector? Above 0 = money is leaning in.",
+    "ContextZ": "(Display only: not in the composite.) Background layer: average of valuation (cheap counts as positive), macro tilt, foreign-ownership change and global-peer momentum. 0 = neutral.",
     "ValuationZ": "How expensive the sector index is versus ITS OWN last 5 years (P/E z-score). Positive = expensive, negative = cheap. Expensive with fading momentum is a warning sign.",
     "PE": "Latest price-to-earnings ratio of the sector index (for custom sectors: the median P/E of its stocks).",
     "MacroTilt": "What the sector's own history says the recent currency / crude / copper / dollar / US-yield / volatility / gold moves are worth to its relative return. Positive = tailwind. The sensitivities are estimated from data, not assumed.",
@@ -2376,7 +2676,8 @@ COL_GUIDE_TRANSITIONS = {
 }
 
 SIGNAL_GUIDE = {
-    "Composite (PIT)": "The model's overall score from price, breadth, flow and context. (PIT = 'point in time': only information known on that date.)",
+    "Composite (PIT)": "The model's overall score. It is now price / relative strength only. (PIT = 'point in time': only information known on that date.)",
+    "Legacy blend 40/25/20/15 (replaced)": "The previous composite (price 40%, breadth 25%, flow 20%, context 15%), kept only so you can compare it with the new one.",
     "Price layer": "Just the price/relative-strength score.", "Breadth layer": "Just the breadth score.", "Flow layer": "Just the money-flow score.",
     "Context layer": "Just the background score (valuation history, macro tilt, foreign ownership, global peers).",
     "Probability model 4w (OOS)": "The model's out-of-sample probability of beating the market over 4 weeks, used as a ranking score.",
@@ -2475,6 +2776,12 @@ COL_GUIDE_BASKET = {
     "Weight": "Equal weight inside the basket.",
 }
 
+COL_GUIDE_EDGE = {
+    "Horizon": "4w or 13w look-ahead.", "Recent IC": "Average rank IC over the last 52 scored weeks (the recent form of the method).",
+    "Long-run IC": "Average rank IC over the whole history.", "t-stat (recent)": "Is the recent IC distinguishable from luck? Beyond +2 is convincing.",
+    "Weeks scored": "How many recent weeks are in the average.", "Last scored week": "The newest signal date whose outcome is already known.",
+}
+
 COL_GUIDE_FWD = {
     "Horizon": "4w or 13w window.", "Group": "All logged calls, or the calls made in a particular State.", "Calls": "Number of matured calls.",
     "MeanRelReturn": "Average performance of those sectors versus the rest of the market AFTER the call date.", "HitRate": "% of calls where the sector beat the market.",
@@ -2489,7 +2796,14 @@ RRG_HELP = """
 Sectors normally travel <b>clockwise</b>: Improving &rarr; Leading &rarr; Weakening &rarr; Lagging &rarr; Improving.
 The thin line behind each dot is its path over the last 6 weeks, and the dot is where it is now. The ring colour is the model's overall State (key below).
 <b>To tidy the view:</b> use the buttons to show one box at a time, click a name in the legend to hide/show that sector, or double-click a name to show only that sector.
-Hover over a dot for its numbers. Position in the box is price-only; the final verdict (State) also uses breadth and money flow.
+Hover over a dot for its numbers. Position in the box is price-only; the final verdict (State) also uses a breadth check.
+"""
+
+EDGE_HELP = """
+<b>What it is.</b> A recency guard. Every week the composite ranks the sectors; once 4 or 13 weeks have passed we can check whether the sectors it ranked high really did better than the rest of the market. The 'IC' is that check
+(+1 = perfect, 0 = no link, negative = backwards). This section averages it over the <b>last 52 weeks that can already be scored</b>, so it tells you whether the method is working <i>lately</i>, not just on average over 10 years.
+<b>Working</b> = recent IC of 0.04 or more; <b>Weak</b> = between 0 and 0.04; <b>Not working</b> = below 0. Because a 13-week outcome takes 13 weeks to arrive, the newest 13 weeks of calls are not included yet.
+<b>Why it matters:</b> a method can look good over a decade and still be in a bad patch. When this says Weak or Not working, treat all sector calls with extra caution, whatever the State table says.
 """
 
 WEEKLY_HELP = """
@@ -2501,22 +2815,22 @@ so you can see <i>how</i> a sector got where it is: a steady climb, a sudden jum
 The bars on the right give the net change over the 13 weeks (green = gained 5+ ranks, red = lost 5+).</p>
 <p><b>Chart 2: rank paths.</b> The same numbers as lines; higher on the page = stronger. Every sector has its own colour. Left numbers = rank at the start of the view, right numbers = rank now.
 <b>The second row of buttons changes the time window:</b> <i>Last 4 weeks</i> and <i>Last 6 weeks</i> zoom to the most recent weeks, <i>All 13 weeks</i> goes back to the full view. Fading and zooming can be combined; the climber/faller buttons always use the full 13 weeks.
-<b>Click any line, or a sector's name at either end, to fade that sector out; click it again to bring it back</b> (a faded sector stays on the chart so it can always be restored). The buttons above the chart jump straight to useful views (all sectors, top 5 today, bottom 5 today, 4 biggest climbers, 4 biggest fallers, fade all). Hover any line for the week and rank. A line that rises steadily is a persistent rotation in;
+<b>Click any line, or a sector's name at either end, to fade that sector out; click it again to bring it back</b> (a faded sector stays on the chart so it can always be restored). The buttons above the chart jump straight to useful views (all sectors, top 5 / top 10 today, bottom 5 / bottom 10 today, 4 biggest climbers, 4 biggest fallers, fade all). Hover any line for the week and rank. A line that rises steadily is a persistent rotation in;
 a line that spikes and comes back is a bounce; two lines crossing are two sectors swapping places.</p>
 <p><b>What to look for.</b> (1) A <b>steady slope</b> over many weeks is a more trustworthy rotation than a one-week jump. (2) <b>Flattening after a long climb</b> may mean the rotation is maturing. (3) A <b>sharp last-week reversal</b> is an early warning, but one week can be noise.
 <b>Limits.</b> Rank hides the size of a move and is relative to the other sectors, so a sector can slide in rank while still beating the market. Colours show what has happened, not what will happen next; combine with State, conviction and probabilities.</p>
 """
 
 COMPOSITE_HELP = """
-<b>What it is.</b> One number per sector summarising the evidence: price strength (40%), how many stocks take part (25%), money flow (20%) and background context (15%).
-Missing layers are skipped and the rest re-weighted. <b>How to read it.</b> The bar is in standard deviations: 0 = an average sector, a long bar to the right (+1 or more) = clearly stronger than the rest,
+<b>What it is.</b> One number per sector built from <b>price / relative strength only</b> (rank history, momentum, 4/13/26-week relative returns and market-adjusted return). Testing over about 10 years showed this was the only layer with a reliable link to what sectors do next;
+adding breadth, flow or context lowered accuracy, so they no longer carry weight: <b>breadth</b> is a confirmation check (see BreadthConfirm), and <b>flow and context</b> are shown for information. <b>How to read it.</b> The bar is in standard deviations: 0 = an average sector, a long bar to the right (+1 or more) = clearly stronger than the rest,
 a long bar to the left = clearly weaker. Bar colour = the sector's State. Use it to rank sectors, then check Conviction, the probabilities (P_4w, P_13w) and the State before acting.
 """
 
 LAYER_HELP = """
 <b>What it is.</b> A scorecard showing, for each sector, whether each piece of evidence supports it. <b>Green = supports the sector doing well, red = argues against, white = no data.</b>
 Valuation is flipped so that green means <i>cheap</i>. <b>How to read it.</b> The best rotation-in candidates are rows that are green across most columns (the evidence agrees).
-A row green in Price but red in Breadth/Flow is a weaker, more fragile move &mdash; this is what 'Conviction' measures. Columns: Price = relative strength; Breadth = how many stocks take part; Flow = trading share, up/down money flow, foreign flows;
+A row green in Price but red in Breadth/Flow is a weaker, more fragile move &mdash; this is what 'Conviction' measures. Only Price drives the composite; Breadth is a confirmation check; the rest are information. Columns: Price = relative strength; Breadth = how many stocks take part; Flow = trading share, up/down money flow, foreign flows (display only);
 Valuation = cheapness vs own history; Macro = tailwind from currency/commodity/rate moves; FII stake = foreigners adding or selling; Global peers = strength of the matching global sector;
 Earnings growth, News and AI prior are <b>overlays</b>: shown for context, not part of the composite (their history is too short to test).
 """
@@ -2600,6 +2914,44 @@ ROBUST_HELP = """
 The note below the table adjusts the best p-value for having tried 15 variants (a standard guard against fooling ourselves).
 """
 
+OTHER_HELP = """
+<b>What this tab is.</b> NSE indices that are <i>not</i> in the sector list: market-size slices (Nifty 50, Midcap, Smallcap, Microcap and so on), thematic indices (Infrastructure, PSE, MNC, Defence, IPO and so on) and the SME Emerge index.
+They are kept out of the sector ranking on purpose: a size index is a slice of the benchmark itself, and thematic indices overlap several sectors, so mixing them in would double-count and blur the sector signals.
+<p><b>What is measured.</b> Each index against <b>Nifty 500 total return</b> (Nifty 500 is the benchmark, so it has no relative strength and appears only as a reference row at the bottom).
+The tab uses the same layers as the sector tabs: price (RS-Ratio / RS-Momentum and relative returns), breadth and money flow from the index's current stocks, and context (P/E against its own history, macro sensitivity, FII stake change).
+They are combined into a composite, a box and a state, and a log of box changes, exactly as on the sector tabs. <b>The scores here are measured only against the other indices on this tab</b>, so they are not comparable with the sector tab's scores.
+No FII-flow or global-peer data exists for these indices, so those inputs are left out. There are no probabilities, backtests or forward tests on this tab: overlapping size indices would make them misleading.</p>
+<p><b>Limits.</b> History is short for several indices (see HistoryFrom; the relative-strength columns need about 26 weeks). Constituents are today's members only, so they say nothing about past membership.
+Compare an index with others of the same Type: a Midcap index and a thematic index are different kinds of bet.</p>
+"""
+
+COL_GUIDE_OTHER = {
+    "Index": "The NSE index.",
+    "Type": "Size & segment (market-cap slices), Thematic, SME, or Benchmark (Nifty 500, the yardstick for everything else).",
+    "State": "The model's verdict for the index today: the box on the rotation graph plus checks on breadth, money flow and the composite. See the state guide below.",
+    "Conviction": "0-100: how sure the model is about the index's direction (layers agree, box held for weeks, recent weeks statistically strong).",
+    "Composite(0-100)": "Where the index ranks today on the overall score among the indices on this tab (100 = strongest). Rows are sorted by it.",
+    "Quadrant": "Box on the rotation graph: Leading, Weakening, Lagging or Improving (confirmed over 2 weeks, with a small buffer around 100).",
+    "RS_Ratio": "Relative strength vs Nifty 500 compared with the index's own last year. Above 100 = stronger than usual against the market.",
+    "RS_Mom": "Is that relative strength speeding up (above 100) or slowing down (below 100)?",
+    "PriceZ": "Price score vs the other indices on this tab today (RS level, momentum, 4/13/26-week relative returns). Above 0 = better than average here.",
+    "BreadthZ": "Breadth score vs the other indices: are many of the index's stocks above their averages, outperforming and making new highs? Above 0 = broader than average.",
+    "FlowZ": "Money-flow score vs the other indices: is the index's share of market trading rising and is more value going into up-days than down-days? Above 0 = money leaning in.",
+    "ContextZ": "Background score vs the other indices: P/E against its own history (cheaper is better), macro sensitivity and change in FII stake. Above 0 = supportive.",
+    "RelRet_4w_%": "Return over the last 4 weeks relative to Nifty 500, in percent (positive = beat the benchmark).",
+    "RelRet_13w_%": "Same over 13 weeks.",
+    "RelRet_26w_%": "Same over 26 weeks.",
+    "Ret_1m_%": "Plain total return over about 1 month (21 trading days), in percent.",
+    "Ret_3m_%": "Plain total return over about 3 months (63 trading days).",
+    "Ret_1y_%": "Plain total return over about 1 year (252 trading days).",
+    "PE": "Latest published price-to-earnings of the index.",
+    "PB": "Latest published price-to-book of the index.",
+    "DivYield": "Latest published dividend yield of the index, in percent.",
+    "PE_pctile": "Where today's P/E sits within the index's own history on file (0 = cheapest it has been, 100 = most expensive). Blank when under about a year of P/E history.",
+    "HistoryFrom": "First date NSE's daily files carry this index. Earlier names of the same index are joined where NSE renamed it.",
+    "Stocks": "Number of current constituents (see the Constituents section; SME Emerge uses the full Emerge listing).",
+}
+
 DATA_HELP = """
 <b>What it is.</b> What data fed this run, how fresh it is, and what could not be used. Check the first row: if market data is stale, refresh before acting.
 """
@@ -2624,14 +2976,21 @@ def _verdict_items(res: dict) -> list:
         d = c13["MeanIC"] - b13["MeanIC"]
         out.append("<b>Versus the simple baseline</b> (rank by 26-week relative strength): composite IC is %s the baseline at 13 weeks (%+.3f difference). %s"
                    % ("above" if d > 0.005 else ("below" if d < -0.005 else "about equal to"), d,
-                      "The extra layers are earning their keep." if d > 0.01 else "So the extra layers are not adding measurable accuracy over plain momentum."))
+                      "The composite is price-only, so this is a small (within-noise) edge from how the price measures are combined." if d > 0.01 else "The composite is price-only and is no better than plain 26-week momentum: it adds structure and explanation, not extra accuracy."))
+    leg = row("Legacy blend 40/25/20/15 (replaced)", "13w")
+    if c13 is not None and leg is not None:
+        out.append("<b>Re-weighting check:</b> the new price-led composite has a 13-week IC of %+.3f versus %+.3f for the old 40/25/20/15 blend (%+.3f difference). "
+                   "The old blend was replaced because its extra layers lowered accuracy." % (c13["MeanIC"], leg["MeanIC"], c13["MeanIC"] - leg["MeanIC"]))
+    e = res.get("edge")
+    if e and e["stats"]:
+        out.append("<b>Recency guard:</b> status <b>%s</b>. %s" % (e["status"], e["text"]))
     layer_bits = []
     for sig in ("Breadth layer", "Flow layer", "Context layer"):
         r = row(sig, "13w")
         if r is not None:
             layer_bits.append("%s IC %+.3f (t %+.1f)" % (sig.split()[0], r["MeanIC"], r["t_stat"]))
     if layer_bits:
-        out.append("<b>Layer by layer (13 weeks):</b> " + "; ".join(layer_bits) + ". Layers with |t| below 2 have not shown value on their own.")
+        out.append("<b>Layer by layer (13 weeks):</b> " + "; ".join(layer_bits) + ". Layers with |t| below 2 have not shown value on their own, which is why flow and context are display-only and breadth is a confirmation filter, not a weight.")
     comp = st[st["Strategy"] == "Composite top-5, 4w rebalance"]
     if len(comp):
         p, b = comp["Perm_p"].iloc[0], comp["Bootstrap_p_excess"].iloc[0]
@@ -2686,14 +3045,15 @@ def glossary_frame() -> pd.DataFrame:
                    ("State precision / recall", COL_GUIDE_PRECISION), ("Event study", COL_GUIDE_EVENTS),
                    ("Probability model", COL_GUIDE_PROB), ("Calibration", COL_GUIDE_CALIB), ("Strategy table", COL_GUIDE_STRAT),
                    ("By year", COL_GUIDE_YEAR), ("By market regime", COL_GUIDE_REGIME), ("Robustness grid", COL_GUIDE_ROB),
-                   ("Stock baskets", COL_GUIDE_BASKET), ("Forward test", COL_GUIDE_FWD)):
+                   ("Stock baskets", COL_GUIDE_BASKET), ("Forward test", COL_GUIDE_FWD), ("Edge health", COL_GUIDE_EDGE), ("Other indices table", COL_GUIDE_OTHER)):
         rows += [(sec, k, v) for k, v in d.items()]
     for sec, txt in (("Week-by-week rotation", WEEKLY_HELP), ("Rotation graph", RRG_HELP), ("Composite score", COMPOSITE_HELP), ("Layer agreement", LAYER_HELP),
-                     ("Is rotation happening at all?", INTENSITY_HELP), ("Probability model", PROB_HELP), ("Stock baskets", BASKET_HELP),
+                     ("Is rotation happening at all?", INTENSITY_HELP), ("Edge health (recency guard)", EDGE_HELP), ("Probability model", PROB_HELP), ("Stock baskets", BASKET_HELP),
                      ("News", NEWS_HELP), ("Forward test", FORWARD_HELP), ("Backtest: rotation rules", BACKTEST_HELP),
                      ("Backtest: signal rank IC", IC_HELP), ("Backtest: forward return by state", STATE_FWD_HELP),
                      ("Backtest: state precision", PRECISION_HELP), ("Backtest: strategy", STRATEGY_HELP), ("Backtest: by year", YEAR_HELP),
-                     ("Backtest: by regime", REGIME_HELP), ("Backtest: robustness", ROBUST_HELP), ("Data status", DATA_HELP)):
+                     ("Backtest: by regime", REGIME_HELP), ("Backtest: robustness", ROBUST_HELP), ("Data status", DATA_HELP),
+                     ("Other indices tab", OTHER_HELP)):
         rows.append((sec, "(overview)", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt.replace("&rarr;", "->").replace("&mdash;", "-"))).strip()))
     return pd.DataFrame(rows, columns=["Section", "Item", "Meaning"])
 
@@ -2706,17 +3066,21 @@ METHODOLOGY = [
     ("Flows", "Sector share of traded value (4w vs 26w), 20-day up/down traded value, NSDL FPI sector flows (3-fortnight sum, z-scored with expanding history, 10-day publication lag; sub-sectors without an NSDL category share their parent's flow)."),
     ("Context (point-in-time)", "Index P/E own-history z (5y window); macro tilt from rolling 104-week ridge regressions of the sector's relative return on INR, Brent, copper, DXY, US 10Y, India VIX, gold; global peer ETF momentum vs SPY; change in FII stake (45-day lag)."),
     ("Overlays", "Earnings growth (Tickertape latest quarter), Moneycontrol news scored by the LLM, LLM macro prior. Not in the composite: no point-in-time history. Calls are logged for forward validation."),
-    ("Composite", "Weights price/breadth/flow/context = %s, renormalised over available layers." % LAYER_W),
+    ("Composite", "Price / relative-strength score only (weights %s). Reason: in a 10-year test it was the only layer with a reliable link to forward sector returns (13-week IC about +0.10, t=2.7) and every blend that added breadth, flow or context scored lower. The previous 40/25/20/15 blend is kept as a comparison row in the backtest." % LAYER_W),
+    ("Breadth", "Used as a confirmation filter, not a weight: BreadthConfirm column, the Early Improving / Confirmed Leading state rules, and a backtest variant that pushes breadth-negative sectors to the bottom of the ranking."),
+    ("Flow and context", "Computed and displayed (FlowZ, ContextZ and the valuation / macro / FII-stake / global-peer columns) but not in the composite or the state rules, because they showed no reliable forward link (IC near zero). They still feed the probability model as features."),
+    ("Recency guard", "Mean rank IC of the composite over the last 52 matured weeks at 4 and 13 weeks: Working (>= 0.04), Weak (0 to 0.04), Not working (< 0). Shown as a banner on each tab."),
     ("States", "Quadrant with +/-%.1f hysteresis and %d-week confirmation, then an evidence overlay (breadth, flow, composite)." % (HYST, CONFIRM_WEEKS)),
-    ("Probability model", "Logistic regression (L2) on price, breadth, flow, context features; target = beats the benchmark over the next h weeks; retrained every 13 weeks with an h-week embargo; out-of-sample scored."),
+    ("Probability model", "A cross-check, not the driver of the ranking. Logistic regression (L2) on price, breadth, flow, context features; target = beats the benchmark over the next h weeks; retrained every 13 weeks with an h-week embargo; out-of-sample scored."),
     ("Rotation index", "Mean rolling-52w percentile of: low 4w rank-correlation, leader turnover, dispersion, low PCA first-component share. >0.67 High, <0.33 Low."),
     ("Change-points", "8-week t-stat of weekly relative return; tabular CUSUM (k=0.5, h=4)."),
     ("True-rotation label", "Sector beats the benchmark by more than 0.5 x its trailing weekly relative-return volatility x sqrt(h) over the next h weeks."),
     ("Backtest", "Features use data <= t only (see --selftest). Top-5 equal weight, 4- or 13-week rebalance; costs 15 bps (indices) / 30 bps (stock baskets) per unit turnover; stock baskets = 10 most liquid members (60-day traded value, lagged, re-ranked monthly)."),
     ("Significance", "Permutation test vs 500 random selections under identical rules; moving-block bootstrap (8w) for excess return; 15-variant robustness grid with Sidak adjustment."),
     ("LLM use", "Never a source of numbers. Classifies Nifty-500 companies (where no official list exists) and headlines, gives a qualitative macro prior from supplied facts, explains the computed table."),
-    ("Conviction", "0-100 heuristic = 50% layer agreement + 25% quadrant persistence (8w cap) + 25% 8-week t-stat significance, scaled by core-layer coverage."),
+    ("Conviction", "0-100 heuristic = 50% price/breadth agreement + 25% quadrant persistence (8w cap) + 25% 8-week t-stat significance, scaled by core-layer coverage."),
     ("Custom universe", "Equal-weight sector baskets vs a cap-weighted benchmark embed a size tilt; read RS there as 'vs the cap-weighted market'."),
+    ("Other indices", "Size, thematic and SME indices form a separate universe with the same price, breadth, flow and context layers, composite, states and transitions as the sector tabs, but scored only against each other and against Nifty 500 total return (no ex-sector benchmark). Newer indices are not back-filled. No probability model, backtests or forward log. Constituents are current members from the NSE index API."),
     ("Caveats", "Current-membership baskets (survivorship); newer indices back-filled; indices not directly investable (use baskets); 2024-26 seen during development; not investment advice."),
 ]
 
@@ -2869,7 +3233,9 @@ def weekly_figures(res: dict) -> dict:
         return [1 if s in sel else FADE for s in names]
     buttons = [dict(label="Show all", method="restyle", args=[{"opacity": [1] * n}, mains]),
                dict(label="Top 5 today", method="restyle", args=[{"opacity": only(names[:5])}, mains]),
+               dict(label="Top 10 today", method="restyle", args=[{"opacity": only(names[:10])}, mains]),
                dict(label="Bottom 5 today", method="restyle", args=[{"opacity": only(names[-5:])}, mains]),
+               dict(label="Bottom 10 today", method="restyle", args=[{"opacity": only(names[-10:])}, mains]),
                dict(label="%d biggest climbers" % k, method="restyle", args=[{"opacity": only(ups)}, mains]),
                dict(label="%d biggest fallers" % k, method="restyle", args=[{"opacity": only(dns)}, mains]),
                dict(label="Fade all", method="restyle", args=[{"opacity": [FADE] * n}, mains])]
@@ -2939,7 +3305,8 @@ def _figures(res: dict) -> dict:
                       height=max(450, 22 * len(heat)), template="plotly_white")
     fig.update_yaxes(autorange="reversed")
     figs["heat"] = fig
-    cal = pd.concat([res["pm"][h]["calib"] for h in HORIZONS if len(res["pm"][h]["calib"])], ignore_index=True) if any(len(res["pm"][h]["calib"]) for h in HORIZONS) else pd.DataFrame()
+    pm = res.get("pm") or {}
+    cal = pd.concat([pm[h]["calib"] for h in HORIZONS if len(pm[h]["calib"])], ignore_index=True) if pm and any(len(pm[h]["calib"]) for h in HORIZONS) else pd.DataFrame()
     if not cal.empty:
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=[0.3, 0.7], y=[0.3, 0.7], mode="lines", line=dict(dash="dot", color="#888"), name="perfect calibration"))
@@ -2960,7 +3327,17 @@ def _figures(res: dict) -> dict:
             fig.add_trace(go.Scatter(x=res["intensity"].index, y=res["intensity"][c], name=c), 2, 1)
         fig.update_layout(height=620, template="plotly_white", title="Is rotation happening at all?")
         figs["intensity"] = fig
-    curves = res["backtest"]["curves"]
+    es = (res.get("edge") or {}).get("series")
+    if es is not None and len(es):
+        fig = go.Figure()
+        for c in es.columns:
+            fig.add_trace(go.Scatter(x=es.index, y=es[c], mode="lines", name=c))
+        fig.add_hline(y=0, line_color="#444", line_width=1)
+        fig.add_hline(y=0.04, line_dash="dot", line_color="#2E7D32", annotation_text="Working (0.04)", annotation_position="top left")
+        fig.update_layout(title="Recency guard: rolling 52-week average rank IC of the composite", height=380, template="plotly_white",
+                          yaxis_title="rank IC", xaxis_title="date of the signal (outcome known 4 / 13 weeks later)")
+        figs["edge"] = fig
+    curves = (res.get("backtest") or {}).get("curves", {})
     show = [k for k in ("Composite top-5, 4w rebalance", "Composite top-5, 13w rebalance", "Baseline 26w rel-mom top-5, 4w",
                         "Probability model P(4w) top-5, 4w", "Composite top-5, 4w - STOCK BASKETS") if k in curves]
     if show:
@@ -2979,10 +3356,29 @@ def _figures(res: dict) -> dict:
 # ─── Excel ───────────────────────────────────────────────────────────────────
 
 
+def _excel_other(w, r: dict) -> None:
+    last = r["last"]
+    r["table"].round(4).to_excel(w, sheet_name="OTH Summary", index=False)
+    r["summary"].round(4).to_excel(w, sheet_name="OTH Detail", index=False)
+    pd.DataFrame({"RS_Ratio": r["P"]["rs_ratio"].loc[last], "RS_Mom": r["P"]["rs_mom"].loc[last], "Price": r["P"]["score"].loc[last],
+                  "Breadth": r["S"]["breadth"].loc[last], "Flow": r["S"]["flow"].loc[last],
+                  "Context": r["ctx"].loc[last] if r["ctx"] is not None else np.nan, "Composite_PIT": r["comp_pit"].loc[last]}).round(3).to_excel(
+        w, sheet_name="OTH Layers")
+    r["events"].to_excel(w, sheet_name="OTH Transitions", index=False)
+    r["states"].tail(26).T.to_excel(w, sheet_name="OTH State History")
+    frames = [d.assign(Index=k) for k, d in r["cons"].items()]
+    if frames:
+        pd.concat(frames)[["Index", "Symbol", "Company", "FFMcap_Cr", "FF_Weight_%", "Source"]].round(3).to_excel(w, sheet_name="OTH Constituents", index=False)
+    r["P"]["rs_ratio"].tail(52).round(2).to_excel(w, sheet_name="OTH RS History")
+
+
 def save_excel(results: dict, S: dict, path: Path) -> None:
     with pd.ExcelWriter(path, engine="openpyxl") as w:
         data_status(S, results).to_excel(w, sheet_name="Data Status", index=False)
         for u, r in results.items():
+            if u == "other":
+                _excel_other(w, r)
+                continue
             p = "NSE" if u == "nse" else "CUS"
             bt, last = r["backtest"], r["last"]
             r["summary"].round(4).to_excel(w, sheet_name="%s Summary" % p, index=False)
@@ -3005,6 +3401,10 @@ def save_excel(results: dict, S: dict, path: Path) -> None:
                               ("strategies", "Backtest Strategy"), ("by_year", "By Year"), ("by_regime", "By Regime"), ("robustness", "Robustness")):
                 if len(bt[key]):
                     bt[key].round(4).to_excel(w, sheet_name="%s %s" % (p, name), index=False)
+            if len(r["edge"]["series"]):
+                es = r["edge"]["series"].round(4)
+                es.to_excel(w, sheet_name="%s Edge Health" % p, startrow=3)
+                w.sheets["%s Edge Health" % p]["A1"] = "Status: %s. %s" % (r["edge"]["status"], r["edge"]["text"])
             if len(r["baskets_now"]):
                 r["baskets_now"].round(4).to_excel(w, sheet_name="%s Baskets" % p, index=False)
             if r["prior"]:
@@ -3051,7 +3451,7 @@ def _tbl(df: pd.DataFrame, nd: int = 3, sortable: bool = False) -> str:
 
 def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
     figs = _figures(res)
-    order = ["wheat", "wbump", "rrg", "comp", "heat", "calib", "intensity", "bt"]
+    order = ["wheat", "wbump", "rrg", "comp", "heat", "calib", "intensity", "edge", "bt"]
     html = {}
     need_js = plotly_first
     for k in order:
@@ -3073,6 +3473,9 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
         return "<h%d id='%s-%s'>%s</h%d>" % (level, u, key, title, level)
     p = ["<h1 id='%s-top'>%s</h1>" % (u, res["label"]),
          "<p>As of <b>%s</b>. Market regime: <b>%s</b>. Rotation regime: <b>%s</b> (index %s).</p>" % (res["last"].date(), res["regime_now"], reg_now, ri_now)]
+    ec = {"Working": ("#E8F5E9", "#2E7D32"), "Weak": ("#FFF8E1", "#F9A825"), "Not working": ("#FDECEA", "#C62828"), "Unknown": ("#eee", "#777")}[res["edge"]["status"]]
+    p.append("<div style='background:%s;border-left:5px solid %s;padding:8px 14px;margin:8px 0;font-size:13px'><b>Model edge health: %s.</b> %s "
+             "<a href='#%s-edge'>Details</a></div>" % (ec[0], ec[1], res["edge"]["status"], res["edge"]["text"], u))
     first_group = True
     if res.get("narrative"):
         p.append(H("reading", "Reading (AI summary, built only from the table below)", group="Right now") +
@@ -3107,6 +3510,11 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
     toc.append((None, "Model evidence", 0))
     toc.append(("evidence", "Model evidence & validation (hidden)", 1))
     ev = []
+    if "edge" in html:
+        est = pd.DataFrame([dict(Horizon="%dw" % h, **{"Recent IC": v["recent"], "Long-run IC": v["long"], "t-stat (recent)": v["t"], "Weeks scored": v["weeks"],
+                                                       "Last scored week": str(v["last_scored"].date())}) for h, v in res["edge"]["stats"].items()])
+        ev += [H("edge", "Edge health (recency guard)"), _help(EDGE_HELP + "<br><b>Status now: %s.</b> %s" % (res["edge"]["status"], res["edge"]["text"])),
+               _tbl(est, 3), _guide("Column guide", COL_GUIDE_EDGE), html["edge"]]
     if any(len(res["pm"][h]["metrics"]) for h in HORIZONS):
         pmt = pd.DataFrame([res["pm"][h]["metrics"] for h in HORIZONS if res["pm"][h]["metrics"]])
         ev += [H("prob", "Probability model (4 and 13 weeks)"), _help(PROB_HELP), _tbl(pmt, 3), _guide("Column guide", COL_GUIDE_PROB)]
@@ -3132,7 +3540,7 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
            H("regime", "By market regime"), _help(REGIME_HELP), _tbl(bt["by_regime"]), _guide("Column guide", COL_GUIDE_REGIME),
            H("robust", "Robustness (15 settings)"), _help(ROBUST_HELP), _tbl(bt["robustness"]), "<p><b>%s</b></p>" % bt["rob_note"], _guide("Column guide", COL_GUIDE_ROB)]
     ic_row = bt["ic"][(bt["ic"]["Signal"] == "Composite (PIT)") & (bt["ic"]["Horizon"] == "13w")]
-    bits = ["rotation regime <b>%s</b> (%s)" % (reg_now, ri_now)]
+    bits = ["edge health <b>%s</b>" % res["edge"]["status"], "rotation regime <b>%s</b> (%s)" % (reg_now, ri_now)]
     if len(ic_row):
         bits.append("composite 13-week rank IC <b>%+.2f</b> (t %+.1f)" % (ic_row["MeanIC"].iloc[0], ic_row["t_stat"].iloc[0]))
     m13 = res["pm"][13]["metrics"]
@@ -3142,10 +3550,10 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
     p += ["<h2 id='%s-evidence'>Model evidence &amp; validation</h2>" % u,
           "<div class='evbar'><button class='evbtn' id='%s-evbtn' onclick=\"toggleEv('%s')\">&#9656; Show model evidence &amp; validation</button>"
           "<span class='evsum'>%s</span></div>" % (u, u, " &middot; ".join(bits)),
-          "<div class='evnote'>Contains: Probability model &middot; Is rotation happening at all? &middot; Forward test &middot; Backtest &middot; Strategy scorecard &middot; Signal rank IC &middot; "
+          "<div class='evnote'>Contains: Edge health &middot; Probability model &middot; Is rotation happening at all? &middot; Forward test &middot; Backtest &middot; Strategy scorecard &middot; Signal rank IC &middot; "
           "Forward return by state &middot; State precision &middot; Events &middot; Year by year &middot; By market regime &middot; Robustness. Hidden by default; the calculations always run.</div>",
           "<div class='evbody' id='%s-evbody' style='display:none'>%s</div>" % (u, "".join(ev))]
-    EV_KEYS = {"prob", "intensity", "forward", "backtest", "scorecard", "ic", "statefwd", "precision", "year", "regime", "robust"}
+    EV_KEYS = {"edge", "prob", "intensity", "forward", "backtest", "scorecard", "ic", "statefwd", "precision", "year", "regime", "robust"}
     nav = ["<nav class='toc' id='%s-toc'><a class='top' href='#%s-top'>&#8593; Top of this tab</a>" % (u, u)]
     for key, title, level in toc:
         if level == 0:
@@ -3157,10 +3565,74 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
     return "".join(nav) + "<div class='main'>%s</div>" % "".join(p), True
 
 
+def other_rel_figure(res: dict):
+    import plotly.graph_objects as go
+    t = res["table"]
+    s = t[t["Type"] != "Benchmark"].dropna(subset=["RelRet_13w_%"]).sort_values("RelRet_13w_%")
+    colors = {"Size & segment": "#1F4E79", "Thematic": "#2E75B6", "SME": "#E94560"}
+    fig = go.Figure(go.Bar(x=s["RelRet_13w_%"], y=s["Index"], orientation="h", marker_color=[colors.get(t, "#777") for t in s["Type"]],
+                           customdata=s["Type"], text=["%+.1f" % v for v in s["RelRet_13w_%"]], textposition="outside", cliponaxis=False,
+                           hovertemplate="%{y} (%{customdata})<br>13-week return vs Nifty 500: %{x:+.1f}%<extra></extra>"))
+    fig.update_layout(title="13-week return relative to Nifty 500 (percent; dark blue = size & segment, light blue = thematic, red = SME)",
+                      height=max(450, 22 * len(s) + 100), template="plotly_white", margin=dict(l=260, r=40))
+    return fig
+
+
+def other_html(res: dict, S: dict, plotly_first: bool) -> tuple:
+    """HTML tab for the other NSE indices: state table, rotation graph, week-by-week rotation, layer agreement,
+    recent transitions, 13-week relative bars and constituent lists."""
+    u, summ, tbl = "other", res["summary"], res["table"].copy()
+    figs = _figures(res)
+    figs["rel"] = other_rel_figure(res)
+    html, need_js = {}, plotly_first
+    for k in ("wheat", "wbump", "rrg", "heat", "rel"):
+        if k in figs:
+            figs[k].update_layout(font=dict(family=FONT_STACK, color=TEXT_COLOR))
+            html[k] = figs[k].to_html(full_html=False, include_plotlyjs=bool(need_js), post_script=(RANKPATH_JS if k == "wbump" else None))
+            need_js = False
+    tbl["Stocks"] = tbl["Stocks"].astype("Int64")
+    toc = []
+
+    def H(key, title, group=None):
+        if group:
+            toc.append((None, group))
+        toc.append((key, title))
+        return "<h2 id='%s-%s'>%s</h2>" % (u, key, title)
+    state_rows = "".join("<tr><td style='white-space:nowrap'><span style='display:inline-block;width:12px;height:12px;border-radius:50%%;background:%s;margin-right:6px'></span>"
+                         "<b>%s</b></td><td>%s</td><td><i>%s</i></td></tr>" % (STATE_COLOR.get(s, "#777"), s, STATE_GUIDE[s], STATE_ACTION[s]) for s in STATE_GUIDE)
+    cons_html = "".join(
+        "<details style='margin:4px 0'><summary><b>%s</b> - %d stocks <span style='color:#777'>(%s)</span></summary>"
+        "<p style='font-size:12px;line-height:1.6;margin:6px 0 10px 12px'>%s</p></details>"
+        % (htmllib.escape(k), len(d), htmllib.escape(d["Source"].iloc[0]), htmllib.escape(", ".join(d["Symbol"]))) for k, d in res["cons"].items())
+    p = ["<h1 id='%s-top'>%s</h1>" % (u, res["label"]),
+         "<p>As of <b>%s</b>. Everything is measured against <b>Nifty 500 total return</b> and scored only against the other indices on this tab.</p>" % res["last"].date(),
+         H("table", "Current state - one row per index", "Right now"), _help(OTHER_HELP), _tbl(tbl, 2, sortable=True),
+         _guide("Column glossary - what every column means", COL_GUIDE_OTHER),
+         "<details open><summary style='cursor:pointer;font-weight:600;font-size:13px'>The seven States</summary><table class='g'><tr><th>State</th><th>Meaning</th><th>Suggested posture</th></tr>%s</table></details>" % state_rows]
+    if "wheat" in html:
+        p += [H("weekly", "Week-by-week rotation", "Rotation"), _help(WEEKLY_HELP + weekly_examples_html(res)), "<h3>1. Heatmap of weekly ranks</h3>", html["wheat"],
+              "<h3>2. Rank paths of every index (click to fade / restore)</h3>", html["wbump"]]
+    p += [H("rrg", "Rotation graph (RRG)", None if "wheat" in html else "Rotation"), state_key_html(), _help(RRG_HELP), html["rrg"],
+          H("layers", "Layer agreement"), _help(LAYER_HELP), html["heat"],
+          H("transitions", "Recent transitions"),
+          _help("A log of the most recent times an index moved from one box of the rotation graph to another. A move is only recorded after it held for 2 weeks (to avoid false alarms), so entries are slightly delayed on purpose."),
+          _tbl(res["events"].sort_values("Date", ascending=False).head(25)), _guide("Column guide", COL_GUIDE_TRANSITIONS),
+          H("rel", "13-week return vs Nifty 500"), _help("Each bar is how much the index beat (right) or lagged (left) Nifty 500 over the last 13 weeks."), html["rel"],
+          H("cons", "Constituents (current members)", "Members"),
+          _help("Current members from NSE's index API, symbols only here. Free-float weights and company names are in the Excel sheet 'OTH Constituents'. "
+                "Members are today's list and say nothing about past membership. Nifty SME Emerge shows the full Emerge listing, which is not necessarily the index's exact member list."),
+          cons_html]
+    nav = ["<nav class='toc' id='%s-toc'><a class='top' href='#%s-top'>&#8593; Top of this tab</a>" % (u, u)]
+    for item in toc:
+        nav.append("<div class='grp'>%s</div>" % item[1] if item[0] is None else "<a href='#%s-%s'>%s</a>" % (u, item[0], re.sub(r"\s*\(.*?\)", "", item[1])))
+    nav.append("<div class='grp'>Elsewhere</div><a href='#data'>Data status &amp; methodology</a></nav>")
+    return "".join(nav) + "<div class='main'>%s</div>" % "".join(p), True
+
+
 def save_html(results: dict, S: dict, path: Path) -> None:
     first, tabs, buttons = True, [], []
     for n, (u, r) in enumerate(results.items()):
-        h, _ = universe_html(r, S, first)
+        h, _ = (other_html if u == "other" else universe_html)(r, S, first)
         first = False
         tid = "tab-%s" % u
         tabs.append("<div id='%s' class='tab%s'>%s</div>" % (tid, " active" if n == 0 else "", h))
@@ -3169,7 +3641,7 @@ def save_html(results: dict, S: dict, path: Path) -> None:
              "(%d business day(s) old). Refresh before acting.</div>" % (S["last_data"].date(), S["stale_days"])) if S["stale_days"] > 1 else ""
     tabbar = "<div class='tabbar'>%s<a class='datalink' href='#data'>Data status &amp; methodology</a></div>" % "".join(buttons)
     intro = _help("This page answers three questions: <b>(1)</b> Is money rotating between sectors at all right now? <b>(2)</b> Which sectors are being rotated into or out of, and how likely are they to beat the market over the next 4 and 13 weeks? "
-                  "<b>(3)</b> Can the model be trusted? (backtests, probabilities, and a live forward record: these sit in a collapsed <b>Model evidence &amp; validation</b> block at the bottom of each tab; click its button to open it). Use the <b>tabs</b> above to switch between the official NSE sector indices and your custom sector baskets, "
+                  "<b>(3)</b> Can the model be trusted? (backtests, probabilities, the recency guard and a live forward record: these sit in a collapsed <b>Model evidence &amp; validation</b> block at the bottom of each tab; click its button to open it). Use the <b>tabs</b> above to switch between the official NSE sector indices, your custom sector baskets and the other NSE indices (size, thematic, SME; scored among themselves, outside the sector model, with no probabilities or backtests), "
                   "and the <b>index on the left</b> of each tab to jump to any section. Under every table and chart there is a short guide in plain language. Sectors are compared with the <b>rest of the market</b> "
                   "(Nifty 500 excluding the sector, total return). Nothing here is investment advice.", "Start here")
     tail = ["<h1 id='data' style='margin-top:40px'>Data status</h1>", _help(DATA_HELP), _tbl(data_status(S, results)),
@@ -3288,6 +3760,7 @@ def print_report(res: dict) -> None:
             r["Sector"][:28], r["State"], "n/a" if pd.isna(r["Conviction"]) else "%.0f" % r["Conviction"],
             "n/a" if pd.isna(r["P_4w"]) else "%.2f" % r["P_4w"], "n/a" if pd.isna(r["P_13w"]) else "%.2f" % r["P_13w"],
             r["Composite(0-100)"], f(r["BreadthZ"]), f(r["FlowZ"]), f(r["ContextZ"]), r["Layers"]))
+    print("\nRecency guard: %s. %s" % (res["edge"]["status"], res["edge"]["text"]))
     print("\nWhat the tests say:")
     for item in _verdict_items(res):
         print("  - " + _plain(item))
@@ -3325,6 +3798,16 @@ def run_selftests(S: dict, args) -> bool:
     w = logistic_fit(X, y)
     check("logistic model recovers a planted signal", auc_score(y, logistic_predict(X, w)) > 0.85)
     full = run_universe("nse", S, args, log=lambda *a, **k: None, light=True)
+    same = (full["comp_pit"] - full["P"]["score"]).abs().max().max()
+    check("composite is the price-led score (LAYER_W)", set(LAYER_W) == {"price"} and (pd.isna(same) or same < 1e-9))
+    idx_t = pd.date_range("2020-01-03", periods=120, freq="W-FRI")
+    rr = np.random.default_rng(3).normal(size=(120, 12))
+    good = pd.DataFrame(rr, index=idx_t)
+    eh = edge_health(good, {4: good + 0.5 * np.random.default_rng(4).normal(size=(120, 12)), 13: good})
+    bad = edge_health(good, {4: -good, 13: -good})
+    check("recency guard separates a working signal from a broken one", eh["status"] == "Working" and bad["status"] == "Not working", "%s / %s" % (eh["status"], bad["status"]))
+    fb = breadth_filtered(pd.DataFrame([[1.0, 2.0]]), pd.DataFrame([[-1.0, 1.0]]))
+    check("breadth filter demotes only breadth-negative sectors", fb.iloc[0, 0] < -5 and fb.iloc[0, 1] == 2.0)
     fridays = [d for d in full["comp_pit"].index if d.weekday() == 4]
     T = fridays[-40]
     cut = run_universe("nse", S, args, log=lambda *a, **k: None, end=T, light=True)
@@ -3349,21 +3832,23 @@ def run_selftests(S: dict, args) -> bool:
 
 def run_all(args) -> dict:
     S = build_shared(args)
-    universes = ["nse", "custom"] if args.universe == "both" else [args.universe]
-    results = {u: run_universe(u, S, args) for u in universes}
+    universes = {"both": ["nse", "custom"], "all": ["nse", "custom", "other"]}.get(args.universe, [args.universe])
+    results = {u: (run_other(S, args) if u == "other" else run_universe(u, S, args)) for u in universes}
     OUTPUT_DIR.mkdir(exist_ok=True)
     xlsx, html = OUTPUT_DIR / (args.output + ".xlsx"), OUTPUT_DIR / (args.output + ".html")
     save_excel(results, S, xlsx)
     save_html(results, S, html)
     for r in results.values():
-        print_report(r)
+        if r["universe"] != "other":
+            print_report(r)
     print("\nFiles:\n  %s\n  %s" % (xlsx, html))
     return results
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Layered, probabilistic sector-rotation detector (standalone).")
-    ap.add_argument("--universe", choices=["nse", "custom", "both"], default="both")
+    ap.add_argument("--universe", choices=["nse", "custom", "other", "both", "all"], default="all",
+                    help="nse | custom | other (size/thematic/SME indices) | both = nse+custom | all = nse+custom+other (default)")
     ap.add_argument("--start", default=DEFAULT_START, help="history start YYYY-MM-DD (default %s)" % DEFAULT_START)
     ap.add_argument("--benchmark", choices=["exsector", "nifty500"], default="exsector",
                     help="exsector = rest of the market excluding the sector (default); nifty500 = whole index")
