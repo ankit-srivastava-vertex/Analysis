@@ -75,13 +75,17 @@ misrepresent its own maths.
 DATA SOURCE
 -----------
 All data comes from `portfolio.premarket_dashboard.compute_sector_breadth()`,
-which covers two sector taxonomies in one download:
+which covers three sector taxonomies in one download:
 
   * the 20 official NSE ``Industry`` buckets (ind_nifty500list.csv, cached
-    weekly) — the macro view, and
+    weekly) — the macro view,
+  * the 32 official NSE sector indices (Bank, IT, Defence, Manufacturing …),
+    shown with an ``I:`` prefix after the Industry panels. Their member lists
+    are written by sector_rotation.py (data/sector_rotation/nse_sector_members.json),
+    so every tab uses the same sector membership, and
   * the 41 curated fine-grained sectors from ``index_constituents.json``
     (PSBs, Transformers, SpecialityChemicals …), shown with a ``C:`` prefix
-    and grouped after the NSE panels.
+    and grouped last.
 
 The custom sectors pull in ~450 symbols from outside the NIFTY 500, so this
 tab now drives a materially larger download than the NSE-only version did.
@@ -169,6 +173,13 @@ BENCHMARK = "NIFTY 500"
 # Marks a panel as coming from index_constituents.json rather than the NSE
 # Industry column; must match premarket_dashboard.CUSTOM_SECTOR_PREFIX.
 CUSTOM_PREFIX = "C: "
+# Official NSE sector indices (Bank, IT, Defence ...); must match premarket_dashboard.INDEX_SECTOR_PREFIX.
+INDEX_PREFIX = "I: "
+
+
+def _group_rank(sector: str) -> int:
+    """Display order of the three taxonomies: NSE Industry, then I: indices, then C: custom."""
+    return 2 if sector.startswith(CUSTOM_PREFIX) else 1 if sector.startswith(INDEX_PREFIX) else 0
 
 # Small-multiples grid: each sector gets its own chart inside every sub-tab.
 # All four are pixels; the figure height and the subplot spacing fraction are
@@ -203,6 +214,12 @@ SHORT_NAMES = {
     "C: HoldingCompanies": "C: Holding Cos",
     "C: AutoComponents": "C: Auto Components",
     "C: OtherIndustrial": "C: Other Industrial",
+    "I: Commercial & Transport Svcs": "I: Comm & Transport",
+    "I: Transportation & Logistics": "I: Transport & Logistics",
+    "I: Telecommunications": "I: Telecom",
+    "I: Financial Services": "I: Fin. Services",
+    "I: Consumer Durables": "I: Cons. Durables",
+    "I: Consumer Services": "I: Cons. Services",
 }
 
 # Sub-tab definitions: (label, value column, y-axis title, hover column,
@@ -339,11 +356,11 @@ def _build_figure(df: pd.DataFrame, value_col: str, y_title: str,
     panel: one runaway sector otherwise flattens all 58 others into hairlines.
     """
     sectors = [s for s in df["Sector"].unique() if s != BENCHMARK]
-    # NSE macro buckets first, curated custom sectors after, each alphabetical:
-    # reading the macro picture before the fine cuts is the whole point of
-    # carrying both taxonomies.
+    # NSE macro buckets first, then the official NSE sector indices (I:), then the
+    # curated custom sectors, each alphabetical: reading the macro picture before
+    # the fine cuts is the whole point of carrying all three taxonomies.
     order = ([BENCHMARK] if BENCHMARK in set(df["Sector"]) else []) + sorted(
-        sectors, key=lambda s: (s.startswith(CUSTOM_PREFIX), s))
+        sectors, key=lambda s: (_group_rank(s), s))
     sizes = df.groupby("Sector")["Members"].last()
 
     rows = max(1, math.ceil(len(order) / GRID_COLS))
@@ -435,7 +452,7 @@ _HTML = """<!DOCTYPE html>
  .note{padding:6px 18px 18px;font-size:11.5px;color:#616161;line-height:1.55}
  .note b{color:#212121}
 </style></head><body>
-<div class="hdr">Sector Market Breadth &mdash; NIFTY 500 by NSE Industry + curated sectors</div>
+<div class="hdr">Sector Market Breadth &mdash; NIFTY 500 by NSE Industry + NSE sector indices + curated sectors</div>
 <div class="sub">__SUBTITLE__</div>
 <div class="subtab-bar">__BUTTONS__</div>
 __PANELS__
@@ -458,6 +475,8 @@ __PANELS__
  lines on the EMA grids mark the 60% / 50% / 30% levels. EMA panels share a
  fixed 0-100 axis; the new-high and A-D panels autoscale per panel, so read
  their shape, not their height, against a neighbour.<br>
+ <b>Panels prefixed <code>I:</code></b> are the official NSE sector indices (Bank, IT, Defence &hellip;),
+ built from each index&rsquo;s current constituents, so they overlap the Industry panels.
  <b>Panels prefixed <code>C:</code></b> come from the curated
  index_constituents.json cuts, not the NSE Industry column.
 </div>
@@ -522,7 +541,7 @@ MIN_VAL_COVER = 0.30
 # A sector is the market in miniature, so its beta is 1 and CoE = risk-free + ERP.
 SECTOR_BETA = 1.0
 
-PE_COLOUR_NSE, PE_COLOUR_CUSTOM = "#1565c0", "#ef6c00"
+PE_COLOUR_NSE, PE_COLOUR_CUSTOM, PE_COLOUR_INDEX = "#1565c0", "#ef6c00", "#2e7d32"
 
 
 def _pe_fetch_remote() -> pd.DataFrame:
@@ -701,7 +720,7 @@ def sector_pe_table(sectors: dict, benchmark_syms, pe_df: pd.DataFrame,
 
     rows = [dict(Sector=BENCHMARK, Group="Benchmark", **stats(benchmark_syms))]
     for name, syms in sectors.items():
-        group = "Custom" if name.startswith(CUSTOM_PREFIX) else "NSE"
+        group = "Custom" if name.startswith(CUSTOM_PREFIX) else "Index" if name.startswith(INDEX_PREFIX) else "NSE"
         rows.append(dict(Sector=name, Group=group, **stats(syms)))
     df = pd.DataFrame(rows)
 
@@ -869,7 +888,7 @@ def _pe_table_html(df: pd.DataFrame, label_fn) -> str:
     d["_k"] = d["Median"].fillna(-1)
     d = d.sort_values(["Group", "_k"], ascending=[True, False])
     bench = df[df["Group"] == "Benchmark"].iloc[0]
-    group_name = {"Benchmark": "Benchmark", "NSE": "NSE Industry", "Custom": "Curated (C:)"}
+    group_name = {"Benchmark": "Benchmark", "NSE": "NSE Industry", "Index": "NSE sector index (I:)", "Custom": "Curated (C:)"}
     head = ("<tr><th class=\"sn\">S.No</th><th>Sector</th><th>Group</th><th>Stocks</th><th>With P/E</th>"
             "<th>Loss-making</th><th>No data</th><th>Median P/E</th>"
             "<th>Weighted P/E</th><th>Mean P/E (&le; %d)</th><th>Median vs N500</th>"
@@ -946,6 +965,7 @@ def _build_pe_panel(sectors: dict, benchmark_syms, label_fn=lambda s: s,
     parts = [_PE_CSS, '<div class="explain">%s</div>'
              % _PE_EXPLAIN.replace("__CAP__", str(int(PE_CAP)))]
     for group, title, colour in (("NSE", "NSE Industry buckets", PE_COLOUR_NSE),
+                                 ("Index", "NSE sector indices (I:)", PE_COLOUR_INDEX),
                                  ("Custom", "Curated sectors (C:)", PE_COLOUR_CUSTOM)):
         sub = table[table["Group"] == group]
         if (sub["WithPE"] >= MIN_PE_STOCKS).sum() == 0:

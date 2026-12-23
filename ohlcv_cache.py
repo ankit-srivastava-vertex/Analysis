@@ -61,6 +61,20 @@ Tail refresh (schema v4)
   day rather than immediately; set ANGEL_CACHE_TAIL_REFRESH_DAILY=0 to restore
   the per-run sweep.
 
+Bhavcopy top-up (Dec 2026, see bhavcopy_topup.py)
+  The newest closed sessions of a symbol that is already cached used to cost one
+  Angel call per symbol per day (~25 min for ~1,000 symbols). When ONLY those
+  sessions are missing, `get()` now asks bhavcopy_topup first: NSE publishes every
+  stock's bar for a session in one file, so the rows come from a single download.
+  It is used only when it can prove the rows continue the stored series (the
+  file's PREV_CLOSE equals our last close, which a split/bonus breaks), no live
+  bar is wanted, the symbol is not due its Angel re-check (every
+  BHAVCOPY_REVERIFY_DAYS days, default 3, staggered per symbol), and the
+  sessions are published; otherwise the Angel path below runs unchanged. It adds
+  sessions, never replaces stored bars, and does not touch the `refreshed` date,
+  so the Angel overlap sweep still runs on each symbol's rotation day.
+  BHAVCOPY_TOPUP=0 turns it off.
+
 The cache never masks a hard failure with an exception: any internal error in
 `get()` is caught by the caller (angel_client) which falls back to a direct
 fetch, so enabling the cache can never break a download.
@@ -76,6 +90,11 @@ import datetime
 from typing import Callable, Optional
 
 import pandas as pd
+
+try:                                  # NSE bhavcopy top-up (see the docstring)
+    import bhavcopy_topup
+except Exception:                     # missing/broken module: behave as before
+    bhavcopy_topup = None
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.environ.get(
@@ -417,6 +436,10 @@ def get(ticker: str, start, end, interval: str,
 
     `fetch_fn` must return a yfinance-shaped DataFrame (same as angel_download):
     DatetimeIndex + columns [Open, High, Low, Close, Volume].
+
+    When only the newest closed sessions are missing, they may be supplied by
+    `bhavcopy_topup.extend` instead of `fetch_fn` (see the module docstring); any
+    doubt means `fetch_fn` is called exactly as before.
     """
     ticker = _normalize_ticker(ticker)
     start_d = _as_date(start)
@@ -445,6 +468,7 @@ def get(ticker: str, start, end, interval: str,
         marks_before = (head, probed, refreshed)
 
         # ---- decide the minimal fetch window ----
+        bhav_rows = None            # rows supplied by the bhavcopy top-up, if any
         if cached is None or cached.empty:
             fetches = [(start_d, end_d)]                       # full build
         else:
@@ -465,6 +489,23 @@ def get(ticker: str, start, end, interval: str,
                 fetches = [(refresh_from, end_d)]
             else:
                 fetches = []                                   # fully covered → 0 calls
+
+            # Bhavcopy top-up: when ONLY the newest closed sessions are missing,
+            # NSE's one-file-for-all-stocks bhavcopy can supply them without an
+            # Angel call. It returns None whenever it cannot prove the rows are
+            # right (see bhavcopy_topup), and then the Angel fetch below runs
+            # exactly as before. It adds sessions; it never replaces stored bars,
+            # and it leaves `refreshed` alone so the Angel sweep still happens on
+            # the symbol's rotation day.
+            if need_tail and not need_head and bhavcopy_topup is not None:
+                try:
+                    bhav_rows = bhavcopy_topup.extend(
+                        ticker, interval, cached, min(end_d, cutoff_d),
+                        refreshed, today, end_d)
+                except Exception:
+                    bhav_rows = None
+                if bhav_rows is not None:
+                    fetches = []
 
         merged = cached
         asked_head = any(fs <= start_d for fs, fe in fetches)
@@ -489,6 +530,10 @@ def get(ticker: str, start, end, interval: str,
                 # one that would suppress future fetches.
                 asked_head = asked_tail = False
 
+        bhav_added = bhav_rows is not None and not bhav_rows.empty
+        if bhav_added:
+            merged = _merge(merged, bhav_rows)
+
         # Clean any individually-bad rows the vendor returned (repair, not reject).
         merged = _repair(merged)
         if merged is None or merged.empty:
@@ -505,7 +550,7 @@ def get(ticker: str, start, end, interval: str,
         # ---- persist closed sessions only (atomic; repairs internally) ----
         # Skip the rewrite when nothing changed: re-gzipping every symbol on a
         # fully-cached run costs more than the fetches it replaced.
-        if fetches or (head, probed, refreshed) != marks_before:
+        if fetches or bhav_added or (head, probed, refreshed) != marks_before:
             to_store = merged[merged.index <= cutoff_ts]
             _atomic_write(to_store, ticker, interval, head, probed, refreshed)
 

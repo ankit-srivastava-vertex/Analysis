@@ -749,13 +749,13 @@ python3 custom_sector_index.py -c my_sectors.json -o custom
 
 ### sector_breadth.py — Sector Breadth & Valuation (scenario 8)
 
-**Purpose:** Sector-level market breadth for the NIFTY 500 grouped by NSE Industry, as the "Breadth" tab of `market_charts.html` (six sub-tabs; the last is Valuation: sector P/E charts, the "All sectors — detail" table and the Comparative RS table). Chart-only; emits no Excel sheets. Runs inside `run_all.py`; the Comparative RS table is injected after all scenarios finish because it needs the merged `Sector RS Ranking`.
+**Purpose:** Sector-level market breadth for the NIFTY 500 grouped by NSE Industry, plus the 32 official NSE sector indices (panels prefixed `I:`, members from `data/sector_rotation/nse_sector_members.json`, written by `sector_rotation.py`) and the curated `C:` sectors, as the "Breadth" tab of `market_charts.html` (six sub-tabs; the last is Valuation: sector P/E charts, the "All sectors — detail" table and the Comparative RS table). Chart-only; emits no Excel sheets. Runs inside `run_all.py`; the Comparative RS table is injected after all scenarios finish because it needs the merged `Sector RS Ranking`.
 
 ---
 
 ### stage_analysis.py — Weinstein Stage Analysis (scenario 9)
 
-**Purpose:** Weinstein 30-week stage analysis of the NIFTY 500 and its NSE Industry composites, plus the window-independent Mansfield RS. Produces `Stage Sectors`, `Stage Stocks`, `Stage Transitions` and `Stage Narrative` sheets and the "Stage Analysis" chart tab. Runs inside `run_all.py`.
+**Purpose:** Weinstein 30-week stage analysis of the NIFTY 500 and its NSE Industry composites, the 32 official NSE sector indices (`I:`, equal-weight composites of current members) and the curated `C:` sectors, plus the window-independent Mansfield RS. Produces `Stage Sectors`, `Stage Stocks`, `Stage Transitions` and `Stage Narrative` sheets and the "Stage Analysis" chart tab. Runs inside `run_all.py`.
 
 ```bash
 python3 stage_analysis.py                 # build xlsx + html
@@ -1038,13 +1038,16 @@ python3 valuation_screen.py --only KEI,FEDERALBNK   # chosen symbols
 
 ### sector_rotation.py — Sector Rotation Detector
 
-**Purpose:** Layered, probabilistic sector-rotation model (price, breadth, flows, context, intensity, states) with calibrated 4/13-week probabilities, a backtest and a forward test. One run writes one workbook and one HTML page covering both the NSE and custom sector universes. Standalone — **not** part of `run_all.py`.
+**Purpose:** Layered, probabilistic sector-rotation model (price, breadth, flows, context, intensity, states) with calibrated 4/13-week probabilities, a backtest and a forward test. One run writes one workbook and one HTML page covering both the NSE and custom sector universes, plus a third tab, **Other NSE indices**
+(29 size/segment, thematic and SME indices such as Nifty 50, Midcap 150, Smallcap 250, Microcap 250, Infrastructure, PSE, MNC, IPO, SME Emerge). That tab has the same layers, composite, states, week-by-week rotation, layer agreement and transitions as the sector tabs, but is scored only among those indices against Nifty 500 total return, with no probabilities or backtests; it is kept out of the sector composite on purpose.
+The NSE tab includes the Defence and Manufacturing indices, whose members come from NSE's index API.
+Constituents come from NSE's index API (current members only, cached 7 days; Excel sheet `OTH Constituents` has free-float weights). Standalone — **not** part of `run_all.py`.
 
 **Output:** `Output/sector_rotation.xlsx`, `Output/sector_rotation.html` (same font and colour theme as `market_charts.html`); writes only to `data/sector_rotation/` and `Output/`.
 
 ```bash
-python3 sector_rotation.py                    # both universes, everything
-python3 sector_rotation.py --universe nse     # nse | custom | both
+python3 sector_rotation.py                    # all three tabs: nse, custom, other
+python3 sector_rotation.py --universe nse     # nse | custom | other | both (nse+custom) | all
 python3 sector_rotation.py --offline          # caches only
 python3 sector_rotation.py --no-llm           # fully deterministic
 python3 sector_rotation.py --selftest
@@ -2124,7 +2127,7 @@ python3 stage_analysis.py       [-o PREFIX] [--lookback N] [--no-llm]
 
 ```bash
 python3 fii_stake_tracker.py    [-o PREFIX] [--no-llm]   # quarterly; default prefix: fii_stake_tracker
-python3 sector_rotation.py      [--universe nse|custom|both] [--offline] [--no-llm] [--selftest] [--start YYYY-MM-DD] [--benchmark exsector|nifty500]
+python3 sector_rotation.py      [--universe nse|custom|other|both|all] [--offline] [--no-llm] [--selftest] [--start YYYY-MM-DD] [--benchmark exsector|nifty500]
 python3 valuation_screen.py     [--only SYM1,SYM2]
 python3 breakout_validation.py  [--folds N] [--collapse] [--unlock-holdout]
 python3 backfill_history.py     [--dry-run] [--years 20] [--limit N] [-v]

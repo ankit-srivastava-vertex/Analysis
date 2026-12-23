@@ -46,11 +46,14 @@ WORKFLOW
 SECTOR BREADTH (public API)
 ---------------------------
 `compute_sector_breadth()` produces a *per-sector* breadth time series over
-two taxonomies at once:
-  * the 20 official NSE ``Industry`` buckets from the constituent CSV, and
+three taxonomies at once:
+  * the 20 official NSE ``Industry`` buckets from the constituent CSV,
   * the 41 curated fine-grained sectors in ``index_constituents.json``
     (PSBs, Transformers, SpecialityChemicals …), labelled with a ``C:``
-    prefix to match `rrg_chart`'s convention.
+    prefix to match `rrg_chart`'s convention, and
+  * the 32 official NSE sector indices (Bank, IT, Defence, Manufacturing …),
+    labelled ``I:``. Their members are written by ``sector_rotation.py`` to
+    data/sector_rotation/nse_sector_members.json (see `_fetch_index_sectors`).
 Because every metric in `_breadth_from_px()` is a row-wise reduction over the
 close matrix, slicing that matrix by sector yields sector breadth with no
 change to the maths. The custom sectors add ~450 symbols from outside the
@@ -273,6 +276,36 @@ def _fetch_nifty500_sectors(min_stocks: int = 1) -> dict:
 
 CUSTOM_SECTORS_FILE = PROJECT_ROOT / "index_constituents.json"
 CUSTOM_SECTOR_PREFIX = "C: "
+INDEX_SECTORS_FILE = PROJECT_ROOT / "data" / "sector_rotation" / "nse_sector_members.json"
+INDEX_SECTOR_PREFIX = "I: "
+
+
+def _fetch_index_sectors(min_stocks: int = 1) -> dict:
+    """Map ``"I: <sector>"`` -> symbols for the official NSE sector indices (Bank, IT, Defence ...).
+
+    The member lists are resolved and written by ``sector_rotation.py`` (official niftyindices lists, the
+    NSE index API for Defence/Manufacturing, an LLM-classified basket where no list exists). If the file is
+    missing it is built once here from the cached official lists, without any network call or LLM. Returns
+    ``{}`` (and the I: group is simply absent) if that is not possible.
+    """
+    if not INDEX_SECTORS_FILE.exists():
+        try:
+            import sector_rotation
+            sector_rotation.export_nse_sector_members(online=False, log=lambda *a, **k: None)
+        except Exception as e:
+            print(f"  [breadth] NSE sector index members unavailable ({e}); no I: sectors")
+            return {}
+    try:
+        raw = json.loads(INDEX_SECTORS_FILE.read_text())["sectors"]
+    except Exception as e:
+        print(f"  [breadth] NSE sector index member file unusable ({e}); no I: sectors")
+        return {}
+    out = {}
+    for name, body in raw.items():
+        syms = sorted({str(s).strip().upper() for s in (body or {}).get("symbols", []) if s})
+        if len(syms) >= min_stocks:
+            out[INDEX_SECTOR_PREFIX + str(name).strip()] = syms
+    return dict(sorted(out.items(), key=lambda kv: -len(kv[1])))
 
 
 def _fetch_custom_sectors(min_stocks: int = 1) -> dict:
@@ -297,15 +330,19 @@ def _fetch_custom_sectors(min_stocks: int = 1) -> dict:
     return dict(sorted(out.items(), key=lambda kv: -len(kv[1])))
 
 
-def _fetch_all_sectors(min_stocks: int = 1, include_custom: bool = True) -> dict:
-    """NSE ``Industry`` buckets plus the curated custom sectors.
+def _fetch_all_sectors(min_stocks: int = 1, include_custom: bool = True,
+                       include_index: bool = True) -> dict:
+    """NSE ``Industry`` buckets, the official NSE sector indices (``I:``) and the curated custom sectors.
 
-    The two taxonomies deliberately overlap: a stock can sit in one NSE macro
-    bucket *and* one custom sector, so callers needing a symbol -> sector
-    lookup must treat it as one-to-many. Within each taxonomy the mapping is
-    still one-to-one.
+    The taxonomies deliberately overlap: a stock can sit in one NSE macro
+    bucket, one or more official sector indices *and* one custom sector, so
+    callers needing a symbol -> sector lookup must treat it as one-to-many.
+    Within the NSE-Industry and custom taxonomies the mapping is still
+    one-to-one.
     """
     out = dict(_fetch_nifty500_sectors(min_stocks=min_stocks))
+    if include_index:
+        out.update(_fetch_index_sectors(min_stocks=min_stocks))
     if include_custom:
         out.update(_fetch_custom_sectors(min_stocks=min_stocks))
     return out
@@ -517,11 +554,13 @@ def compute_sector_breadth(lookback_days: int = 180,
                            verbose: bool = True,
                            min_stocks: int = 5,
                            min_last_coverage: float = 0.95,
-                           include_custom: bool = True) -> pd.DataFrame:
-    """Per-sector daily breadth over both sector taxonomies.
+                           include_custom: bool = True,
+                           include_index: bool = True) -> pd.DataFrame:
+    """Per-sector daily breadth over the three sector taxonomies.
 
     Sectors come from :func:`_fetch_all_sectors`: the 20 official NSE
-    ``Industry`` buckets plus, when `include_custom`, the 41 curated
+    ``Industry`` buckets, when `include_index` the 32 official NSE sector
+    indices (prefixed ``I:``) and, when `include_custom`, the 41 curated
     fine-grained sectors from ``index_constituents.json`` (prefixed ``C:``).
     The close matrix is downloaded once and sliced per sector, so the same
     row-wise reductions produce both taxonomies for one download cost.
@@ -537,7 +576,8 @@ def compute_sector_breadth(lookback_days: int = 180,
     custom sectors pull in several hundred symbols from outside it.
     """
     sectors = _fetch_all_sectors(min_stocks=min_stocks,
-                                 include_custom=include_custom)
+                                 include_custom=include_custom,
+                                 include_index=include_index)
     if not sectors:
         if verbose:
             print("  [breadth] No sector map available; skipping")
@@ -546,8 +586,10 @@ def compute_sector_breadth(lookback_days: int = 180,
     universe = sorted({s for syms in sectors.values() for s in syms})
     if verbose:
         n_custom = sum(1 for k in sectors if k.startswith(CUSTOM_SECTOR_PREFIX))
+        n_index = sum(1 for k in sectors if k.startswith(INDEX_SECTOR_PREFIX))
         print(f"  [breadth] {len(sectors)} sectors "
-              f"({len(sectors) - n_custom} NSE + {n_custom} custom), "
+              f"({len(sectors) - n_custom - n_index} NSE industry + {n_index} NSE index + "
+              f"{n_custom} custom), "
               f"{len(universe)} stocks (min {min_stocks} per sector)")
 
     start = (dt.date.today() - dt.timedelta(days=lookback_days + 400)).isoformat()

@@ -18,14 +18,23 @@ and — most importantly — which entities *changed stage this week*.
 DATA SOURCE
 -----------
 - Universe + sector map: ``portfolio.premarket_dashboard._fetch_all_sectors``,
-  which merges two taxonomies — the official NSE ``ind_nifty500list.csv``
-  ``Industry`` column (20 macro buckets, 500 names) and the curated
+  which merges three taxonomies — the official NSE ``ind_nifty500list.csv``
+  ``Industry`` column (20 macro buckets, 500 names), the 32 official NSE sector
+  indices (Bank, IT, Defence, Manufacturing …, labelled with an ``I:`` prefix;
+  members written by sector_rotation.py to
+  data/sector_rotation/nse_sector_members.json) and the curated
   ``index_constituents.json`` (41 fine-grained sectors, 697 names, labelled
   with a ``C:`` prefix). Roughly 450 of the curated names sit outside the
-  NIFTY 500, so the universe is about double the old one.
-  A stock therefore belongs to **one NSE industry and at most one custom
-  sector**; the symbol -> sector lookup is one-to-many and the stock sheet
-  reports each qualifying stock under its best-ranked focus sector.
+  NIFTY 500, so the universe is about double the old one; the ``I:`` sectors
+  add almost no new stocks.
+  A stock therefore belongs to **one NSE industry, any number of NSE sector
+  indices and at most one custom sector**; the symbol -> sector lookup is
+  one-to-many and the stock sheet reports each qualifying stock under its
+  best-ranked focus sector. Because the three taxonomies overlap, the
+  "Market Stage Mix" percentages count overlapping sectors more than once.
+  Each ``I:`` row is an equal-weight composite of the index's CURRENT members,
+  not the published cap-weighted index (which has no volume), so it can differ
+  noticeably from the real index.
 - Daily OHLCV: ``angel_client.angel_download_many`` (Angel One SmartAPI,
   served through the persistent ohlcv_cache), falling back per-symbol to
   ``data_provider.download`` (jugaad-data → yfinance) for anything Angel
@@ -1655,7 +1664,7 @@ sector. Read left-to-right, it has been losing ground for four straight weeks.</
 <h4>The <code>Source</code> column</h4>
 <p>Do this <b>within</b> each <code>Source</code> group, not across it:</p>
 <ul>
- <li><b><code>NSE Official</code></b> &mdash; the 30 real, free-float-weighted, tradeable NSE
+ <li><b><code>NSE Official</code></b> &mdash; the 32 real, free-float-weighted, tradeable NSE
  indices. Start here.</li>
  <li><b><code>Custom Sector</code></b> &mdash; equal-weighted baskets from
  <code>index_constituents.json</code>, finer cuts (Defence, Transmission, PSBs&hellip;). Use as a
@@ -1927,7 +1936,8 @@ def _stage_table_html(sector_df: pd.DataFrame) -> str:
     rows = []
     for _, r in sector_df.iterrows():
         sector = str(r.get("Sector", ""))
-        group = "Curated (C:)" if sector.startswith("C: ") else "NSE Industry"
+        group = ("Curated (C:)" if sector.startswith("C: ")
+                 else "NSE sector index (I:)" if sector.startswith("I: ") else "NSE Industry")
         stage_name = str(r.get("Stage Name", ""))
         stage_no = int(stage_name[0]) if stage_name[:1].isdigit() else 0
         chip = '<span class="st-chip" style="background:%s">%s</span>' % (
@@ -2031,10 +2041,11 @@ def analyse(lookback_days: int = LOOKBACK_DAYS,
     symbols = sorted({s for syms in sector_map.values() for s in syms})
     if verbose:
         n_custom = sum(1 for k in sector_map if k.startswith("C: "))
+        n_index = sum(1 for k in sector_map if k.startswith("I: "))
         print("  [stage] universe: %d stocks across %d sectors "
-              "(%d NSE industries + %d custom)"
+              "(%d NSE industries + %d NSE sector indices + %d custom)"
               % (len(symbols), len(sector_map),
-                 len(sector_map) - n_custom, n_custom))
+                 len(sector_map) - n_custom - n_index, n_index, n_custom))
 
     bench_daily = _fetch_daily([BENCHMARK], start, end, verbose=False)
     if BENCHMARK not in bench_daily:

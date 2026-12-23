@@ -6,7 +6,7 @@ SUMMARY
 -------
 Computes comparative Relative Strength for the *ready-made* NSE sectoral
 index family (Nifty Auto, Bank, IT, Power, Capital Goods, Telecom,
-Hospitals, Insurance, NBFC, … 30 sectors) versus two benchmarks —
+Hospitals, Insurance, NBFC, Defence, Manufacturing, … 32 sectors) versus two benchmarks —
 Nifty 500 (primary) and Nifty MidSmall 400 (secondary).  Unlike
 sector_momentum.py (which builds equal-weighted custom baskets from
 index_constituents.json), this uses the *official* free-float index
@@ -63,10 +63,7 @@ OUTPUT (default prefix: nse_sector_rs)
 --------------------------------------
 - nse_sector_rs.xlsx        — RS Ranking, RS History (vs 500),
                               RS History vs MidSmall 400, Index Values
-- nse_sector_rs_chart.html  — single tabbed chart with 3 views:
-                              1. RS vs Nifty 500
-                              2. RS vs Nifty MidSmall 400
-                              3. Per-Sector (both benchmarks)
+- nse_sector_rs_chart.html  — chart of each sector's RS vs both benchmarks
 
 USAGE
 -----
@@ -168,6 +165,10 @@ SECTORS = [
     ("Telecommunications", "NIFTY TELECOMMUNICATIONS", "Nifty Telecommunications"),
     ("Transportation & Logistics", "NIFTY TRANSPORTATION & LOGISTICS",
      "Nifty Transportation & Logistics"),
+    # Defence and Manufacturing: niftyindices names are best guesses; the bhavcopy name is the verified one
+    # (it appears in the NSE daily index files), so the bhavcopy fallback is what serves them if niftyindices fails.
+    ("Defence", "NIFTY INDIA DEFENCE", "Nifty India Defence"),
+    ("Manufacturing", "NIFTY INDIA MANUFACTURING", "Nifty India Manufacturing"),
 ]
 
 
@@ -542,18 +543,19 @@ def run(output_prefix=None):
     save_to_excel(all_rs, all_indices, ranking_df, excel_path,
                   all_rs_secondary=all_rs2, secondary_name=s_disp)
 
-    sections = [("RS vs %s" % p_disp, fig)]
+    # Only the per-sector view (each sector vs BOTH benchmarks).  The combined
+    # "RS vs Nifty 500" / "RS vs Nifty MidSmall 400" tabs were removed; the Nifty 500
+    # chart is kept only as a fallback when MidSmall data is missing.
     if all_rs2:
-        fig2 = create_rs_chart(all_rs2, all_indices, benchmark_name=s_disp)
         fig3 = create_individual_dual_chart(all_rs, all_rs2, p_disp, s_disp)
-        sections.append(("RS vs %s" % s_disp, fig2))
-        sections.append(("Per-Sector (%s vs %s)" % (p_disp, s_disp), fig3,
-                         dual_chart_note(p_disp, s_disp,
-                                         "Each sector here is an official NSE sectoral index "
-                                         "(free-float weighted), so the lines are the true index RS.")))
+        sections = [("Per-Sector (%s vs %s)" % (p_disp, s_disp), fig3,
+                     dual_chart_note(p_disp, s_disp,
+                                     "Each sector here is an official NSE sectoral index "
+                                     "(free-float weighted), so the lines are the true index RS."))]
     else:
         print("  WARN: %s data unavailable; combined chart shows %s only"
               % (s_disp, p_disp))
+        sections = [("RS vs %s" % p_disp, fig)]
 
     save_combined_chart_html(sections, html_path)
 

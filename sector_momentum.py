@@ -48,10 +48,7 @@ DATA SOURCES
 OUTPUT
 ------
 - sector_momentum.xlsx                       — RS Ranking, RS History, Index Values sheets
-- sector_momentum_chart.html                 — Single tabbed chart with 3 views:
-                                                 1. RS vs Nifty 500
-                                                 2. RS vs Nifty MidSmall 400
-                                                 3. Per-sector RS vs both benchmarks
+- sector_momentum_chart.html                 — Per-sector RS vs both benchmarks
 
 USAGE
 -----
@@ -587,7 +584,7 @@ def save_combined_chart_html(sections, output_file):
 </style>
 </head>
 <body>
-<div class="tabs">{buttons}</div>
+<div class="tabs"{tabs_style}>{buttons}</div>
 {panels}
 <script>
 function showTab(i) {{
@@ -601,7 +598,8 @@ function showTab(i) {{
 }}
 </script>
 </body>
-</html>""".format(buttons="\n".join(buttons), panels="\n".join(panels))
+</html>""".format(buttons="\n".join(buttons), panels="\n".join(panels),
+           tabs_style=' style="display:none"' if len(sections) == 1 else "")
 
     with open(output_file, "w") as f:
         f.write(html)
@@ -716,20 +714,19 @@ def run(constituents_file=None, output_prefix=None):
     save_to_excel(all_rs, all_indices, ranking_df, excel_path,
                   all_rs_secondary=all_rs2, secondary_name=s_name)
 
-    # Combine all views into a single tabbed HTML (sector_momentum_chart.html):
-    #   1. RS vs Nifty 500   2. RS vs Nifty MidSmall 400   3. Per-sector (both)
-    sections = [("RS vs %s" % p_name, fig)]
+    # HTML (sector_momentum_chart.html): only the per-sector view (each sector vs BOTH
+    # benchmarks).  The combined "RS vs Nifty 500" / "RS vs Nifty MidSmall 400" tabs were
+    # removed; the Nifty 500 chart is kept only as a fallback when MidSmall data is missing.
     if all_rs2:
-        fig2 = create_rs_chart(all_rs2, all_indices, benchmark_name=s_name)
         fig3 = create_individual_dual_chart(all_rs, all_rs2, p_name, s_name)
-        sections.append(("RS vs %s" % s_name, fig2))
-        sections.append(("Per-CustomSector (%s vs %s)" % (p_name, s_name), fig3,
-                         dual_chart_note(p_name, s_name,
-                                         "Each sector here is an equal-weighted basket of hand-picked "
-                                         "stocks from <code>index_constituents.json</code>.")))
+        sections = [("Per-CustomSector (%s vs %s)" % (p_name, s_name), fig3,
+                     dual_chart_note(p_name, s_name,
+                                     "Each sector here is an equal-weighted basket of hand-picked "
+                                     "stocks from <code>index_constituents.json</code>."))]
     else:
         print("  WARN: %s data unavailable; combined chart shows %s only"
               % (s_name, p_name))
+        sections = [("RS vs %s" % p_name, fig)]
 
     save_combined_chart_html(sections, html_path)
 

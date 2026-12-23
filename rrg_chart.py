@@ -7,6 +7,10 @@ the Nifty 50 benchmark.  Sectors rotate clockwise through four
 quadrants: Leading → Weakening → Lagging → Improving.
 
 Features:
+- The 32 official NSE sector indices (the same list as nse_ready_sectors / sector_rotation) are
+  plotted from their official daily closes; yfinance only supplies the benchmark, the extra
+  thematic indices (Infra, PSE, MNC), the ETF proxies and, as a fallback, any official index
+  whose data could not be fetched.
 - 6 timeframes (7-day, 12-day, 2-week, weekly, monthly, quarterly).
   Weekly is the primary sector-selection timeframe and is selected on
   page load; the daily-based frames are for entry timing only and the
@@ -15,7 +19,7 @@ Features:
 - Constituent drill-down: click any custom sector dot to see per-stock
   mini-RRG with independent timeframe selector and stock checkboxes
 - Only custom sectors (from index_constituents.json) have drill-down;
-  standard Nifty sub-indices show "No constituent data available"
+  the official NSE sector indices show "No constituent data available"
 """
 
 import os
@@ -99,6 +103,9 @@ COLORS = [
     "#795548", "#607D8B", "#F44336", "#3F51B5", "#009688",
     "#FFC107", "#03A9F4",
 ]
+# ~70 dots on the chart: cycle through a long palette before any colour repeats.
+import plotly.colors as _pc  # noqa: E402
+COLORS_ALL = COLORS + list(_pc.qualitative.Dark24) + list(_pc.qualitative.Alphabet)
 
 
 # ─── Data Fetching ───────────────────────────────────────────────────────────
@@ -154,6 +161,47 @@ def fetch_all_prices():
         len(valid.columns) - 1, len(valid)))
 
     return valid
+
+
+def _add_official_sectors(daily):
+    """Join the official NSE sector index closes onto `daily` (the yfinance frame).
+
+    Uses nse_ready_sectors' provider and cache, so every tab shows the same series. An official
+    series replaces the yfinance column of the same name (Bank, IT, Healthcare ...); if it cannot
+    be fetched the yfinance column, where one exists, stays as the fallback. Short histories are
+    fine: compute_all_rs simply skips a timeframe an index has too few bars for.
+    """
+    try:
+        import nse_ready_sectors as nrs
+    except Exception as e:
+        print("  Official NSE sector indices unavailable (%s); yfinance sectors only" % e)
+        return daily
+    end = TODAY
+    session = nrs.create_session()
+    got = {}
+    for disp, nifty_name, official in nrs.SECTORS:
+        try:
+            s = nrs.get_index_close(nifty_name, official, nrs.START_DATE, end, session=session)
+        except Exception as e:
+            print("  [official] %s failed (%s)" % (disp, e))
+            continue
+        if s is not None and not s.empty:
+            s = s[~s.index.duplicated(keep="last")]
+            got[disp] = s.rename(disp)
+    if not got:
+        print("  No official NSE sector series fetched; yfinance sectors only")
+        return daily
+    official_df = pd.DataFrame(got)
+    official_df.index = pd.DatetimeIndex(official_df.index).tz_localize(None)
+    if getattr(daily.index, "tz", None) is not None:
+        official_df.index = official_df.index.tz_localize(daily.index.tz)
+    base = daily.drop(columns=[c for c in official_df.columns if c in daily.columns])
+    merged = base.join(official_df, how="left")
+    for c in official_df.columns:
+        merged[c] = merged[c].ffill()
+    print("  Official NSE sector indices: %d plotted (%d replaced a yfinance series)"
+          % (len(official_df.columns), len(official_df.columns) - len(set(official_df.columns) - set(daily.columns))))
+    return merged
 
 
 def _build_custom_indices(benchmark_series):
@@ -441,7 +489,7 @@ def create_rrg_chart(all_timeframe_data, title="Relative Rotation Graph \u2014 I
     for sector_data in all_timeframe_data.values():
         all_sector_names.update(sector_data.keys())
     sorted_sectors = sorted(all_sector_names)
-    color_map = {s: COLORS[i % len(COLORS)] for i, s in enumerate(sorted_sectors)}
+    color_map = {s: COLORS_ALL[i % len(COLORS_ALL)] for i, s in enumerate(sorted_sectors)}
 
     for tf_name, sector_data in all_timeframe_data.items():
         _, _, tail_len = TIMEFRAMES[tf_name]
@@ -1013,7 +1061,7 @@ def save_chart_html(fig, trace_meta, sorted_sectors, constituents_data, output_p
     fig_data = json.dumps(fig_dict["data"], default=str)
     fig_layout = json.dumps(fig_dict["layout"], default=str)
 
-    color_map = {s: COLORS[i % len(COLORS)] for i, s in enumerate(sorted_sectors)}
+    color_map = {s: COLORS_ALL[i % len(COLORS_ALL)] for i, s in enumerate(sorted_sectors)}
     timeframe_names = list(trace_meta.keys())
 
     html = _RRG_HTML_TEMPLATE
@@ -1045,6 +1093,7 @@ def run(output_prefix=None):
     if daily.empty or BENCHMARK_NAME not in daily.columns:
         print("  ERROR: Could not fetch price data.")
         return None
+    daily = _add_official_sectors(daily)
 
     # 1b. Build custom sector indices and get constituent prices
     print("\n[1b] Building custom sector indices ...")

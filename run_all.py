@@ -43,7 +43,7 @@ WORKFLOW
                                                           (RS History; its ranking is
                                                           folded into "Sector RS Ranking").
    f. nse_sector_rs     → nse_ready_sectors.run()       — Comparative RS on the official
-                                                          NSE sector indices (30 indices)
+                                                          NSE sector indices (32 indices)
                                                           (NSE Sector RS History; its
                                                           ranking is folded into
                                                           "Sector RS Ranking").
