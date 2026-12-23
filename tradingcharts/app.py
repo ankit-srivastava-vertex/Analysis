@@ -463,10 +463,87 @@ _INDEX_YF_MAP = {
     "NIFTY PSU BANK":     "^CNXPSUBANK",
     "NIFTY PVT BANK":     "^NSEPVTBANK",
     "NIFTY CPSE":         "^NSECPSE",
+    # NSE sector / thematic indices that neither Angel nor yfinance carries. "NSEIDX:<NSE index name>" charts them
+    # from the local NSE index file (see _local_nse_index_ohlc); daily and above only.
+    "NIFTY PRIVATE BANK":                        "NSEIDX:Nifty Private Bank",
+    "NIFTY FINANCIAL SERVICES":                  "NSEIDX:Nifty Financial Services",
+    "NIFTY HEALTHCARE INDEX":                    "NSEIDX:Nifty Healthcare Index",
+    "NIFTY OIL & GAS":                           "NSEIDX:Nifty Oil & Gas",
+    "NIFTY CONSUMER DURABLES":                   "NSEIDX:Nifty Consumer Durables",
+    "NIFTY CAPITAL GOODS":                       "NSEIDX:Nifty Capital Goods",
+    "NIFTY CAPITAL MARKETS":                     "NSEIDX:Nifty Capital Markets",
+    "NIFTY CEMENT":                              "NSEIDX:Nifty Cement",
+    "NIFTY CHEMICALS":                           "NSEIDX:Nifty Chemicals",
+    "NIFTY CONSTRUCTION":                        "NSEIDX:Nifty Construction",
+    "NIFTY CONSUMER SERVICES":                   "NSEIDX:Nifty Consumer Services",
+    "NIFTY COMMERCIAL & TRANSPORT SERVICES":     "NSEIDX:Nifty Commercial & Transport Services",
+    "NIFTY HOSPITALS":                           "NSEIDX:Nifty Hospitals",
+    "NIFTY HOUSING FINANCE":                     "NSEIDX:Nifty Housing Finance",
+    "NIFTY INSURANCE":                           "NSEIDX:Nifty Insurance",
+    "NIFTY NBFC":                                "NSEIDX:Nifty NBFC",
+    "NIFTY POWER":                               "NSEIDX:Nifty Power",
+    "NIFTY RETAIL":                              "NSEIDX:Nifty Retail",
+    "NIFTY TELECOMMUNICATIONS":                  "NSEIDX:Nifty Telecommunications",
+    "NIFTY TRANSPORTATION & LOGISTICS":          "NSEIDX:Nifty Transportation & Logistics",
+    "NIFTY INDIA DEFENCE":                       "NSEIDX:Nifty India Defence",
+    "NIFTY INDIA MANUFACTURING":                 "NSEIDX:Nifty India Manufacturing",
+    "NIFTY SMALLCAP 500":                        "NSEIDX:Nifty Smallcap 500",
+    "NIFTY MIDSMALLCAP 400":                     "NSEIDX:Nifty MidSmallcap 400",
+    "NIFTY MICROCAP 250":                        "NSEIDX:Nifty Microcap 250",
+    "NIFTY MIDSMALL HEALTHCARE":                 "NSEIDX:Nifty MidSmall Healthcare",
+    "NIFTY MIDSMALL FINANCIAL SERVICES":         "NSEIDX:Nifty MidSmall Financial Services",
+    "NIFTY MIDSMALL IT & TELECOM":               "NSEIDX:Nifty MidSmall IT & Telecom",
+    "NIFTY MIDSMALL INDIA CONSUMPTION":          "NSEIDX:Nifty MidSmall India Consumption",
+    "NIFTY500 HEALTHCARE":                       "NSEIDX:Nifty500 Healthcare",
+    "NIFTY INDIA CONSUMPTION":                   "NSEIDX:Nifty India Consumption",
+    "NIFTY INFRASTRUCTURE":                      "NSEIDX:Nifty Infrastructure",
+    "NIFTY INDIA DIGITAL":                       "NSEIDX:Nifty India Digital",
+    "NIFTY INDIA TOURISM":                       "NSEIDX:Nifty India Tourism",
+    "NIFTY EV & NEW AGE AUTOMOTIVE":             "NSEIDX:Nifty EV & New Age Automotive",
+    "NIFTY MOBILITY":                            "NSEIDX:Nifty Mobility",
+    "NIFTY HOUSING":                             "NSEIDX:Nifty Housing",
+    "NIFTY IPO":                                 "NSEIDX:Nifty IPO",
+    "NIFTY INDIA INTERNET":                      "NSEIDX:Nifty India Internet",
+    "NIFTY INDIA INFRASTRUCTURE & LOGISTICS":    "NSEIDX:Nifty India Infrastructure & Logistics",
+    "NIFTY SME EMERGE":                          "NSEIDX:NIFTY SME EMERGE",
 }
 
 # Legacy ^tickers saved in old pane state resolve to their index name.
 _INDEX_CANON = {v: k for k, v in _INDEX_YF_MAP.items()}
+
+# ─── NSE indices charted from the local NSE index file ───────────────────────
+# data/sector_rotation/index_ohlc.csv.gz (Date, Index, Open, High, Low, Close, Volume) is kept current by
+# sector_rotation.py from NSE's daily index files. Read only for "NSEIDX:" names in _INDEX_YF_MAP; reloaded
+# when the file changes. Missing file or unknown name -> None (an empty chart), never an exception.
+_NSE_IDX_FILE = os.path.join(_ANALYSIS_ROOT, "data", "sector_rotation", "index_ohlc.csv.gz")
+_nse_idx_cache = {"mtime": None, "by_key": {}}
+_nse_idx_lock = threading.Lock()
+
+
+def _nse_idx_key(name):
+    return "".join(ch for ch in str(name).lower() if ch.isalnum())
+
+
+def _local_nse_index_ohlc(name, start, end):
+    try:
+        mtime = os.path.getmtime(_NSE_IDX_FILE)
+        with _nse_idx_lock:
+            if _nse_idx_cache["mtime"] != mtime:
+                raw = pd.read_csv(_NSE_IDX_FILE, parse_dates=["Date"])
+                raw["_k"] = raw["Index"].map(_nse_idx_key)
+                _nse_idx_cache["by_key"] = {k: g.drop(columns=["_k", "Index"]).sort_values("Date").set_index("Date")
+                                            for k, g in raw.groupby("_k")}
+                _nse_idx_cache["mtime"] = mtime
+            df = _nse_idx_cache["by_key"].get(_nse_idx_key(name))
+    except Exception:
+        return None
+    if df is None or df.empty:
+        return None
+    df = df.loc[(df.index >= pd.Timestamp(start)) & (df.index <= pd.Timestamp(end))].copy()
+    for c in ("Open", "High", "Low"):
+        df[c] = df[c].fillna(df["Close"])
+    df["Volume"] = df["Volume"].fillna(0)
+    return df[["Open", "High", "Low", "Close", "Volume"]]
 
 
 _all_symbols_cache = None
@@ -1034,6 +1111,12 @@ def api_historical():
             # Cached + concurrency-capped so a burst of cold CIDX loads can't
             # starve the worker pool.
             df = _build_custom_index_cached(symbol[5:], start, end)
+        elif yf_index and yf_index.startswith("NSEIDX:"):
+            # NSE index with no Angel/yfinance feed: daily bars from the local NSE index file.
+            if fetch_interval != '1d':
+                return jsonify({"candles": [],
+                                "note": "This index is daily and above only. Switch to 1D, 1W or 1M."})
+            df = _local_nse_index_ohlc(yf_index[7:], start, end)
         elif yf_index:
             # Named index: try Angel first (^NSEI/^CRSLDX/^NSEBANK/^BSESN have
             # tokens in INDEX_OVERRIDES); fall back to yfinance otherwise.

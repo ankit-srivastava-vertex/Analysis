@@ -516,6 +516,82 @@ def load_index_panel(start: dt.date, online: bool = True, log=print) -> pd.DataF
     return df
 
 
+INDEX_OHLC = OWN_DIR / "index_ohlc.csv.gz"
+
+
+def _fetch_ohlc_day(sess, day: pd.Timestamp):
+    """Open/High/Low/Close/Volume of every index for one session (None on a transient error, 'missing' on a holiday)."""
+    r = None
+    for attempt in range(3):
+        try:
+            r = sess.get(_BHAV_URL % day.strftime("%d%m%Y"), timeout=15)
+            if r.status_code in (403, 429):
+                return "blocked"
+            if r.status_code == 404 or (r.status_code == 200 and "Index Name" in r.text[:300]):
+                break
+        except Exception:
+            r = None
+        time.sleep(1.0 * (attempt + 1))
+    if r is None:
+        return None
+    if r.status_code == 404:
+        return "missing"
+    if r.status_code != 200 or "Index Name" not in r.text[:300]:
+        return None
+    try:
+        df = pd.read_csv(io.StringIO(r.text))
+        df.columns = [c.strip() for c in df.columns]
+        num = lambda c: pd.to_numeric(df.get(c), errors="coerce")
+        out = pd.DataFrame({"Date": day, "Index": df["Index Name"].astype(str).str.strip(), "Open": num("Open Index Value"),
+                            "High": num("High Index Value"), "Low": num("Low Index Value"), "Close": num("Closing Index Value"),
+                            "Volume": num("Volume")})
+        return out.dropna(subset=["Close"])
+    except Exception:
+        return None
+
+
+def update_index_ohlc(panel: pd.DataFrame, online: bool = True, log=print) -> None:
+    """Keep data/sector_rotation/index_ohlc.csv.gz (Date, Index, Open, High, Low, Close, Volume for every NSE index) current.
+
+    tradingcharts reads this file to chart NSE indices that Angel and yfinance do not carry. It is built
+    incrementally from the same NSE daily index files as the price panel; only sessions not yet stored are fetched,
+    and a failed day is retried on the next run. Nothing else reads or depends on it.
+    """
+    if not online or panel.empty:
+        return
+    store = pd.DataFrame(columns=["Date", "Index", "Open", "High", "Low", "Close", "Volume"])
+    if INDEX_OHLC.exists():
+        try:
+            store = pd.read_csv(INDEX_OHLC, parse_dates=["Date"])
+        except Exception:
+            pass
+    have = set(store["Date"].dt.strftime("%Y-%m-%d")) if len(store) else set()
+    # newest first, so recent charts work before the long history is complete
+    want = [d for d in sorted(panel["Date"].unique(), reverse=True) if pd.Timestamp(d).strftime("%Y-%m-%d") not in have]
+    if not want:
+        return
+    log("      index OHLC file for tradingcharts: fetching %d session(s) ..." % len(want))
+    sess, fails, blocked = _http(), 0, False
+    for i in range(0, len(want), 60):
+        chunk = [pd.Timestamp(d) for d in want[i:i + 60]]
+        new = []
+        with cf.ThreadPoolExecutor(max_workers=2) as ex:
+            for res in ex.map(lambda x: _fetch_ohlc_day(sess, x), chunk):
+                if isinstance(res, pd.DataFrame):
+                    new.append(res)
+                else:
+                    fails += 1
+                    blocked = blocked or res == "blocked"
+        if new:
+            store = pd.concat([store] + new, ignore_index=True).drop_duplicates(["Date", "Index"], keep="last").sort_values(["Index", "Date"])
+            store.to_csv(INDEX_OHLC, index=False, compression="gzip")
+        if blocked:
+            log("      (NSE is throttling downloads - the remaining OHLC history will be fetched on a later run)")
+            break
+    if fails and not blocked:
+        log("      (%d session(s) had no OHLC file - retried next run)" % fails)
+
+
 def panel_series(panel: pd.DataFrame, name: str, field: str = "Close") -> pd.Series:
     if panel.empty:
         return pd.Series(dtype=float)
@@ -645,7 +721,26 @@ def build_nse_baskets(n500: pd.DataFrame, custom: dict) -> dict:
 CONST_DIR = OWN_DIR / "constituents"
 OTHER_CONST_JSON = OWN_DIR / "other_constituents.json"
 NSE_MEMBERS_JSON = OWN_DIR / "nse_sector_members.json"
-OTHER_CONST_TTL = 7 * 86400
+# Constituent lists are re-downloaded on every online run (a list younger than this is reused so back-to-back runs
+# do not hammer NSE). If a download fails, the previous list is kept, so a run never loses members.
+OTHER_CONST_TTL = 2 * 3600
+CONST_MIN_AGE = OTHER_CONST_TTL
+CONST_CHANGES_CSV = OWN_DIR / "constituent_changes.csv"
+
+
+def _log_member_changes(index: str, old, new, log=print) -> None:
+    """Record added / removed members when a refreshed list differs from the previous one."""
+    old, new = {str(x).strip().upper() for x in (old or [])}, {str(x).strip().upper() for x in (new or [])}
+    if not old or not new or old == new:
+        return
+    add, rem = sorted(new - old), sorted(old - new)
+    log("      MEMBERSHIP CHANGE %s: +%s -%s" % (index, ",".join(add) or "none", ",".join(rem) or "none"))
+    try:
+        hdr = not CONST_CHANGES_CSV.exists()
+        pd.DataFrame([dict(Date=str(dt.date.today()), Index=index, Added=",".join(add), Removed=",".join(rem))]).to_csv(
+            CONST_CHANGES_CSV, mode="a", header=hdr, index=False)
+    except Exception:
+        pass
 _EMERGE_URL = "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv"
 _SLUG_KNOWN = {
     "Auto": ["ind_niftyautolist"], "Bank": ["ind_niftybanklist"], "Private Bank": ["ind_nifty_privatebanklist"],
@@ -674,7 +769,7 @@ def _slug_candidates(display: str, nifty_name: str) -> list:
 
 
 def load_official_constituents(online: bool = True, log=print) -> dict:
-    """display name -> list of symbols from niftyindices constituent CSVs (cached 14 days)."""
+    """display name -> list of symbols from niftyindices constituent CSVs (re-downloaded every online run)."""
     CONST_DIR.mkdir(parents=True, exist_ok=True)
     slug_file = CONST_DIR / "slugs.json"
     slugs = {}
@@ -686,7 +781,15 @@ def load_official_constituents(online: bool = True, log=print) -> dict:
     out = {}
     for display, _, nifty_name in NSE_SECTORS:
         path = CONST_DIR / (_slug(display) + ".csv")
-        fresh = path.exists() and (time.time() - path.stat().st_mtime) < 14 * 86400
+        fresh = path.exists() and (time.time() - path.stat().st_mtime) < CONST_MIN_AGE
+        old_syms = None
+        if path.exists() and not fresh and online:
+            try:
+                o = pd.read_csv(path)
+                o.columns = [c.strip() for c in o.columns]
+                old_syms = list(o["Symbol"].dropna())
+            except Exception:
+                old_syms = None
         text = None
         if not fresh and online:
             cands = [slugs[display]] if display in slugs else _slug_candidates(display, nifty_name)
@@ -705,6 +808,12 @@ def load_official_constituents(online: bool = True, log=print) -> dict:
                         continue
             if text:
                 path.write_bytes(text)
+                try:
+                    nd = pd.read_csv(io.BytesIO(text))
+                    nd.columns = [c.strip() for c in nd.columns]
+                    _log_member_changes(display, old_syms, list(nd["Symbol"].dropna()), log)
+                except Exception:
+                    pass
             elif display in slugs and not path.exists():
                 slugs.pop(display, None)
         if path.exists():
@@ -755,8 +864,8 @@ def _panel_series_multi(panel: pd.DataFrame, names: tuple, field: str = "Close")
 def load_other_constituents(online: bool, names: dict, log=print) -> dict:
     """display -> DataFrame(Symbol, Company, FFMcap_Cr, FF_Weight_%, Source) for the other NSE indices.
 
-    Current members only (NSE publishes no membership history). Cached 7 days; a stale cache is used when
-    offline or when NSE refuses. The SME index has no member list on the NSE API, so the Emerge master list is used.
+    Current members only (NSE publishes no membership history). Re-downloaded on every online run (a list under
+    2 hours old is reused); the previous list is used when offline or when NSE refuses. The SME index has no member list on the NSE API, so the Emerge master list is used.
     """
     OWN_DIR.mkdir(parents=True, exist_ok=True)
     cache = {}
@@ -790,6 +899,8 @@ def load_other_constituents(online: bool, names: dict, log=print) -> dict:
             except Exception:
                 rows = []
         if rows:
+            if ent:
+                _log_member_changes(disp, [r[0] for r in ent.get("rows", [])], [r[0] for r in rows], log)
             cache[sym] = dict(t=time.time(), rows=rows, src=src)
             changed = True
         time.sleep(0.5)
@@ -834,7 +945,8 @@ def export_nse_sector_members(baskets: dict | None = None, online: bool = False,
         if len(syms) >= 5:
             out[disp] = dict(symbols=syms, source=b.get("source", ""))
     OWN_DIR.mkdir(parents=True, exist_ok=True)
-    NSE_MEMBERS_JSON.write_text(json.dumps(dict(asof=str(dt.date.today()), sectors=out), indent=1))
+    NSE_MEMBERS_JSON.write_text(json.dumps(dict(asof=str(dt.date.today()), generated=dt.datetime.now().isoformat(timespec="minutes"),
+                                                sectors=out), indent=1))
     log("      NSE sector members exported: %d of %d sectors" % (len(out), len(NSE_SECTORS)))
     return out
 
@@ -2212,6 +2324,10 @@ def build_shared(args, log=print) -> dict:
 
     log("[data] index history ...")
     panel = load_index_panel(start, online, log)
+    try:
+        update_index_ohlc(panel, online, log)
+    except Exception as e:
+        log("      (index OHLC file not updated: %s)" % e)
     bench_close = panel_series(panel, BENCH_NAME)
     if bench_close.empty:
         bench_close = local_close("NIFTY 500")
@@ -2596,7 +2712,7 @@ def data_status(S: dict, results: dict) -> pd.DataFrame:
     if "other" in results:
         o = results["other"]
         rows.append(("Other-index constituents", "%d of %d indices" % (len(o["cons"]), len(OTHER_INDICES) + 1),
-                     "NSE index API, current members only, cached %d days" % (OTHER_CONST_TTL // 86400)))
+                     "NSE index API, current members only, refreshed on every online run"))
     return pd.DataFrame(rows, columns=["Item", "Value", "Note"])
 
 
@@ -3356,6 +3472,22 @@ def _figures(res: dict) -> dict:
 # ─── Excel ───────────────────────────────────────────────────────────────────
 
 
+def sector_members_table(res: dict, names: dict) -> pd.DataFrame:
+    """One row per (sector, stock): the member lists the NSE tab was computed on, with each basket's source."""
+    rows = []
+    for sec, syms in res["members"].items():
+        for sym in sorted(syms):
+            rows.append(dict(Sector=sec, Symbol=sym, Company=names.get(sym, ""), Source=res["baskets_src"].get(sec, "")))
+    return pd.DataFrame(rows, columns=["Sector", "Symbol", "Company", "Source"])
+
+
+def recent_member_changes(limit: int = 20) -> pd.DataFrame:
+    try:
+        return pd.read_csv(CONST_CHANGES_CSV).tail(limit).iloc[::-1].reset_index(drop=True)
+    except Exception:
+        return pd.DataFrame()
+
+
 def _excel_other(w, r: dict) -> None:
     last = r["last"]
     r["table"].round(4).to_excel(w, sheet_name="OTH Summary", index=False)
@@ -3387,6 +3519,8 @@ def save_excel(results: dict, S: dict, path: Path) -> None:
                           "Context": r["ctx"].loc[last] if r["ctx"] is not None else np.nan, "Composite_PIT": r["comp_pit"].loc[last]}).round(3).to_excel(
                 w, sheet_name="%s Layers" % p)
             r["events"].to_excel(w, sheet_name="%s Transitions" % p, index=False)
+            if u == "nse":
+                sector_members_table(r, S["names"]).to_excel(w, sheet_name="NSE Constituents", index=False)
             r["intensity"].round(4).to_excel(w, sheet_name="%s Intensity" % p)
             r["states"].tail(26).T.to_excel(w, sheet_name="%s State History" % p)
             pm_rows = [dict(r["pm"][h]["metrics"]) for h in HORIZONS if r["pm"][h]["metrics"]]
@@ -3506,6 +3640,23 @@ def universe_html(res: dict, S: dict, plotly_first: bool) -> tuple:
         if len(nt):
             nt2 = nt.head(25).drop(columns=["Link"])
             p += [H("news", "News (Moneycontrol, scored by the AI)"), _help(NEWS_HELP), _tbl(nt2)]
+    if u == "nse" and res.get("members"):
+        order_secs = [x for x in summ["Sector"] if x in res["members"]] + [x for x in res["members"] if x not in set(summ["Sector"])]
+        cons_html = "".join(
+            "<details style='margin:4px 0'><summary><b>%s</b> - %d stocks <span style='color:#777'>(%s)</span></summary>"
+            "<p style='font-size:12px;line-height:1.6;margin:6px 0 10px 12px'>%s</p></details>"
+            % (htmllib.escape(sec), len(res["members"][sec]), htmllib.escape(res["baskets_src"].get(sec, "")),
+               ", ".join("<span title='%s'>%s</span>" % (htmllib.escape(S["names"].get(x, ""), quote=True), htmllib.escape(x)) for x in sorted(res["members"][sec])))
+            for sec in order_secs)
+        chg = recent_member_changes()
+        chg_html = ("<p><b>Membership changes detected on recent runs</b> (a refresh that found members added or removed):</p>" + _tbl(chg)) if len(chg) else \
+            "<p><i>No membership change has been detected since this log began.</i></p>"
+        p += [H("cons", "Constituents (current members)", 2, "Members"),
+              _help("The stocks inside each sector index, in the order of today's composite ranking (strongest first); hover a symbol for the company name. "
+                    "The lists are re-downloaded from NSE on every run, so a reconstitution appears here automatically; if NSE cannot be reached the previous list is kept. "
+                    "The bracket shows where each list came from: 'official' = NSE's own constituent file; anything else is an approximate or AI-completed basket. "
+                    "These are today's members and say nothing about past membership. Company names and the full table are in the Excel sheet 'NSE Constituents'."),
+              cons_html, chg_html]
     # model evidence & validation: clubbed into one collapsed block (calculations are unchanged)
     toc.append((None, "Model evidence", 0))
     toc.append(("evidence", "Model evidence & validation (hidden)", 1))
@@ -3808,6 +3959,16 @@ def run_selftests(S: dict, args) -> bool:
     check("recency guard separates a working signal from a broken one", eh["status"] == "Working" and bad["status"] == "Not working", "%s / %s" % (eh["status"], bad["status"]))
     fb = breadth_filtered(pd.DataFrame([[1.0, 2.0]]), pd.DataFrame([[-1.0, 1.0]]))
     check("breadth filter demotes only breadth-negative sectors", fb.iloc[0, 0] < -5 and fb.iloc[0, 1] == 2.0)
+    import tempfile
+    global CONST_CHANGES_CSV
+    keep, CONST_CHANGES_CSV = CONST_CHANGES_CSV, Path(tempfile.mkdtemp()) / "chg.csv"
+    try:
+        _log_member_changes("TESTIDX", ["A", "B", "C"], ["A", "B", "D"], log=lambda *x, **k: None)
+        _log_member_changes("SAMEIDX", ["A", "B"], ["B", "A"], log=lambda *x, **k: None)
+        ch = recent_member_changes()
+    finally:
+        CONST_CHANGES_CSV = keep
+    check("membership change is logged only when a refreshed list differs", len(ch) == 1 and ch["Added"].iloc[0] == "D" and ch["Removed"].iloc[0] == "C")
     fridays = [d for d in full["comp_pit"].index if d.weekday() == 4]
     T = fridays[-40]
     cut = run_universe("nse", S, args, log=lambda *a, **k: None, end=T, light=True)
